@@ -117,7 +117,7 @@ fi
 # `<user>@` is dropped from the flake key: nixosConfigurations are keyed by host name.
 if command -v nixos-rebuild >/dev/null; then
   tool=nixos-rebuild
-  cmd=(sudo nixos-rebuild boot --install-bootloader --flake "$PWD#${target#@}")
+  cmd=(sudo nixos-rebuild boot --install-bootloader --flake "$PWD#${target#*@}")
 else
   tool=home-manager
   cmd=(home-manager switch --flake "$PWD#$target")
