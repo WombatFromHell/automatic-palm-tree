@@ -5,15 +5,20 @@ slug: bootstrap-sh-picks-the-rebuild-tool-by-what-the
 title: bootstrap.sh picks the rebuild tool by what the box has
 created: 2026-11-28T17:50:36Z
 author: josh@methyl-bazzite
-status: proposed
+status: accepted
 scope:
   - bootstrap.sh
   - tests/bootstrap.bats
 constraint: |
   bootstrap.sh runs sudo nixos-rebuild boot --install-bootloader whenever nixos-rebuild is present, dropping the user component from the flake key, and uses home-manager switch only where nixos-rebuild is absent; registry urls and keys still travel as --option, never env.
 amends: [ADR-c676ea61920f]
+ratified: 6957814a7168
+anchor: e3ff098aadc0f2a8f3a7ea8193c5d0c8920c8339
+verified:
+  - by: josh@methyl-bazzite
+    at: 2026-11-28T17:51:53Z
 schema: 4
-version: 1
+version: 2
 ---
 
 ADR-c676ea61920f's constraint still binds and is unchanged here: the bootloader flag travels as --install-bootloader and the caches as --option, because nixos-rebuild-ng activates under env -i and sudo's env_reset drops NIX_CONFIG. What changed is how the tool is chosen. The old body routed a <user>@<host> target to home-manager switch, which activates only its own generation: a host-scoped feature could never take effect on a box that has nixos-rebuild, since the module reaches only the NixOS activation (ADR-5c6457edc158 makes every host record that activation, and nixosBase is on all three hosts). The argument shape was never the question - the box is.
