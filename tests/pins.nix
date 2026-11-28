@@ -11,6 +11,16 @@ let
   inherit (s) lib;
   pinMeta = import ../lib/pin-meta.nix {inherit lib;};
 
+  # The pilot pin migrated to tack. This is the vendored resolver the flake ships, read the same
+  # way a derivation reads it through the package set.
+  tackPins = import ../.tack;
+
+  # What features/hm-tmux/metadata.json carried before the pin moved. The pilot's proof is that
+  # tack resolved the same tree: the version it read off the tag and the nar hash byte-for-byte.
+  tmuxMigration = {
+    version = "3.8";
+    narHash = "sha256-pv2wlr3coo+E0pfpb58giJJQn9PGgMFqtVA6nk+9JdE=";
+  };
   features = builtins.attrNames (builtins.readDir ../features);
   pinned = lib.filter (f: builtins.pathExists ../features/${f}/metadata.json) features;
 
@@ -53,6 +63,29 @@ in {
   testArchesIsAbsentOrASet = {
     expr = lib.all (f: lib.isAttrs ((pin f).arches or {})) pinned;
     expected = true;
+  };
+
+  # The migrated pin must resolve to the release metadata.json pinned, or the derivation would
+  # build a different tree while the gate stayed green.
+  testTackPilotCarriesTheVersionAndHashItReplaced = {
+    expr = {inherit (tackPins._meta.tmux) version narHash;};
+    expected = tmuxMigration;
+  };
+
+  # metadata.json carried strategy = "none", so an ordinary update never moved the pin. tack
+  # freezes by rev in pins.toml, and the freeze has to name the rev the lock actually resolved.
+  testTackPilotStaysFrozenAtTheLockedRev = {
+    expr =
+      (builtins.fromTOML (builtins.readFile ../.tack/pins.toml)).inputs.tmux.frozen
+      == tackPins._meta.tmux.rev;
+    expected = true;
+  };
+
+  # The derivation reads its source and version through the package set member, the way it read
+  # pinMeta. Version comes off the lock, so no metadata.json is left to read.
+  testTackPilotDerivationReadsTheResolver = {
+    expr = (s.pkgs.callPackage ../features/hm-tmux/_package.nix {}).version;
+    expected = "3.8";
   };
   # features/<name>/update.sh is a symlink to lib/updater.sh. update-all.sh refuses a copy at
   # update time, but nothing gated the invariant, so a hand-copied script drifted silently

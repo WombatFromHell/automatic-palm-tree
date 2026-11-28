@@ -7,7 +7,9 @@
 set -euo pipefail
 
 fd -g '*.nix' -0 | xargs -0 -r alejandra -q
-statix check
+# .tack/ is tack's generated resolver, vendored verbatim: it is tack's file, not ours, so linting
+# it raises findings we must not fix. fd hides the dotdir from alejandra already.
+statix check -i '.tack/**'
 
 fd -g '*.{sh,bats,bash}' -0 | xargs -0 -r shfmt -w -s -i 2
 # bats assigns its variables in setup()/teardown(), which shellcheck's dataflow analysis treats as

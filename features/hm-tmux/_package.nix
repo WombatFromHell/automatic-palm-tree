@@ -1,8 +1,7 @@
 {
   lib,
   stdenv,
-  fetchFromGitHub,
-  pinMeta,
+  tackPins,
   autoreconfHook,
   bison,
   pkg-config,
@@ -12,10 +11,11 @@
   systemdLibs,
   libutempter,
 }: let
-  # Mutable pin metadata, updated by ./update.sh (version = tag or commit hash).
-  pin = lib.importJSON ./metadata.json;
-
-  src = fetchFromGitHub (pinMeta.gitSource pin stdenv.hostPlatform.system);
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. tack reads the tag off the lock, so
+  # the version here is the tag it resolved; fetch_mode = "build" keeps the download at build time,
+  # exactly as fetchFromGitHub did, so evaluating a config never fetches.
+  pin = tackPins._meta.tmux;
+  src = tackPins.tmux;
 in
   stdenv.mkDerivation {
     pname = "tmux";
