@@ -72,7 +72,8 @@ lint=run
 command -v shellcheck >/dev/null 2>&1 || lint=skip
 if [ "$lint" = run ]; then
   (
-    { shellcheck -f gcc "${lint_files[@]}" 2>&1 && echo "ok   shipped shell lint  ${#lint_files[@]} files"; } >"$wave/lint" 2>&1
+    lint0=$SECONDS
+    { shellcheck -f gcc "${lint_files[@]}" 2>&1 && echo "ok   shipped shell lint  ${#lint_files[@]} files  secs=$((SECONDS - lint0))s"; } >"$wave/lint" 2>&1
     printf '%s' "$?" >"$wave/lint.rc"
   ) &
 fi
@@ -88,6 +89,16 @@ collect() {
     tail -20 "$out"
     fail=1
   fi
+}
+# stamp <file> / secs <file> — per-tier wall time. The gate runs tiers concurrently, so a tier's
+# own clock is the only way to see which one is slow; verdict lines carry it in the gate's output.
+stamp() { printf '%s' "$SECONDS" > "$1"; }
+secs() {
+  local t e
+  t=$(cat "$1" 2>/dev/null || true)
+  [ -n "$t" ] || t=0
+  e=$(cat "$1.end" 2>/dev/null || true)
+  printf 'secs=%ss' "$(( ${e:-SECONDS} - t ))"
 }
 
 # bats_verdict <label> <tap-file> <assert-floor> [peak] — a bats TAP file becomes one verdict line
@@ -113,6 +124,7 @@ bats_verdict() {
 # the suites, so it runs as a job inside the wave window rather than after every verdict.
 parity() {
   local par=0 pins
+  local par0=$SECONDS
   local parout
   # The single quotes are deliberate: `${f}` and the `./` paths must reach Nix unexpanded.
   # shellcheck disable=SC2016
@@ -159,7 +171,7 @@ parity() {
     fi
   done <<<"$pins"
   if [ "$par" = 0 ]; then
-    echo "ok   expander parity  $peak"
+    echo "ok   expander parity  $peak  secs=$((SECONDS - par0))s"
   fi
   return "$par"
 }
@@ -187,9 +199,10 @@ gate() {
   local label="$1" scope="$2"
   shift 2
   local out
+  local t0=$SECONDS
   if out=$(TEST_SCOPE_NAME="$scope" tests/nix-eval.sh "$mem" -- "$@" 2>&1); then
     split_peak "$out"
-    echo "ok   $label  $shown  $peak"
+    echo "ok   $label  $shown  $peak  secs=$((SECONDS - t0))s"
   else
     split_peak "$out"
     echo "FAIL $label  $peak"
@@ -207,6 +220,7 @@ gate_job() {
   (
     TEST_SCOPE_NAME="$scope" tests/nix-eval.sh "$mem" -- "$@" >"$out" 2>&1
     printf '%s' "$?" >"$out.rc"
+    stamp "$out.t.end"
   ) &
 }
 
@@ -214,7 +228,7 @@ verdict() {
   local label="$1" out="$2"
   split_peak "$(cat "$out")"
   if [ "$(cat "$out.rc")" = 0 ]; then
-    echo "ok   $label  $shown  $peak"
+    echo "ok   $label  $shown  $peak  $(secs "$out.t")"
   else
     echo "FAIL $label  $peak"
     printf '%s\n' "$body" | tail -20
@@ -312,6 +326,7 @@ launch() {
   scope="${entry%%|*}"
   label="${entry#*|}"
   label="${label%%|*}"
+  stamp "$wave/$i.t"
   gate_job "$wave/$i" "$scope" bash -c "${entry#*|*|}"
 }
 
@@ -453,8 +468,10 @@ else
       PATH="$(dirname "$parallel_path"):$PATH"
       jobs=(--jobs 8 --no-parallelize-within-files)
     fi
+    stamp "$tiers/stub.t"
     bats "${jobs[@]}" "${stub_suites[@]}" >"$tiers/stub" 2>&1
     printf '%s' "$?" >"$tiers/stub.rc"
+    stamp "$tiers/stub.t.end"
   ) &
   # terraform.bats is not stub-driven: it runs real mkfs, blkid, mtools and sfdisk on sparse files,
   # so it runs in the devShell, which is the environment that carries those tools
@@ -468,26 +485,30 @@ else
     byte=skip
   else
     (
+      stamp "$tiers/byte.t"
       TEST_SCOPE_NAME=terraform tests/nix-eval.sh "$mem" -- nix develop --command \
         bash -c 'bats --jobs 16 tests/terraform.bats' >"$tiers/byte" 2>&1
       printf '%s' "$?" >"$tiers/byte.rc"
+      stamp "$tiers/byte.t.end"
     ) &
   fi
   wait
   stub_asserts=$(printf '%s\n' "$floors" | awk '$2 == "assert" && $1 != "tests/terraform.bats" {s+=$3} END{print s+0}')
-  bats_verdict "stub bats suites" "$tiers/stub" "$stub_asserts"
+  bats_verdict "stub bats suites" "$tiers/stub" "$stub_asserts" "$(secs "$tiers/stub.t")"
   if [ "$byte" = skip ]; then
     missing "tests/terraform.bats" "nix not installed"
   else
     # The scope's peak line is not part of the TAP output, so split it off before reporting.
     split_peak "$(cat "$tiers/byte")"
     byte_asserts=$(printf '%s\n' "$floors" | awk '$2 == "assert" && $1 == "tests/terraform.bats" {s+=$3} END{print s+0}')
-    bats_verdict "tests/terraform.bats" "$tiers/byte" "$byte_asserts" "$peak"
+    bats_verdict "tests/terraform.bats" "$tiers/byte" "$byte_asserts" "$peak  $(secs "$tiers/byte.t")"
   fi
   rm -rf "$tiers"
 fi
 
 # Byte-parity and the shipped-shell lint both ran after every verdict, alone; they are jobs in the
 # wave above now, so their verdict lines are printed inside the wave window.
+
+echo "gate wall secs=${SECONDS}s"
 
 exit "$fail"
