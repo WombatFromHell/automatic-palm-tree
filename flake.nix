@@ -5,14 +5,15 @@
     nixpkgs.url = "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1";
     nixpkgs-unstable.url = "https://flakehub.com/f/NixOS/nixpkgs/0.1";
     #
-    # Six more inputs bring their own nixpkgs, so the lock carries seven trees in total
-    # (ours x2, beryl-utils, kait2en, niri-spicy, nix-cachyos-kernel, xilo). None of
-    # them uses `follows`, and that is the boundary: forcing one to follow ours would evaluate
-    # it against a rev its CI never built, so every path it publishes from its own cache stops
-    # matching — the CachyOS kernel and KaiT2en's kernel/firmware would rebuild locally, on
-    # the host with the least RAM. The caches named in modules/cache-registry.nix are the
-    # same story: each is somebody else's build of their own rev, so nothing here may repin
-    # them.
+    # Four inputs still bring their own nixpkgs: kait2en, niri-spicy, nix-cachyos-kernel, and
+    # kait2en's `nixpkgs-zfs`. Those are the boundary -- each publishes binaries built against
+    # its own rev (nix.channings.me, wombatfromhell.cachix.org, cache.lantian.pub, all named in
+    # modules/cache-registry.nix), so repinning one to ours would evaluate it against a rev its
+    # CI never built and rebuild locally on the host with the least RAM.
+    #
+    # Everything else follows ours: beryl-utils/beryl-gamemode are on the same chilled channel
+    # and publish no cache, and xilo is on the same nixos-unstable channel and publishes no
+    # cache of its own. Deduping them takes the lock from ten `nixpkgs` nodes down to seven.
     #
     kait2en.url = "github:LukeChannings/KaiT2en-NixOS";
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
@@ -20,10 +21,25 @@
     # head has no substituter and no .drv there, so a moving ref means a Rust build on the host.
     # Its own nixpkgs resolves through tack's vendored resolver at eval, so the lock gains no tree.
     tack.url = "github:manic-systems/tack?ref=v2.0.0";
-    xilo.url = "github:stubbedev/xilo?rev=4528483a1a261f5ed6578606d30526c6a908d1b4"; # v1.2.2
+    xilo = {
+      # Channel-compatible: xilo pins github:NixOS/nixpkgs/nixos-unstable, which is what
+      # `nixpkgs-unstable` is. Its overrides are channel-wide, not snapshot-specific (go.mod
+      # wants 1.27 while nixpkgs' default `go` is 1.26, so it uses go_latest; riscv64 gets the
+      # client only because nixpkgs has no tailwindcss_4 there). Builds against our snapshot.
+      url = "github:stubbedev/xilo?rev=4528483a1a261f5ed6578606d30526c6a908d1b4"; # v1.2.2
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
     #
-    beryl-utils.url = "github:WombatFromHell/beryl-utils";
-    beryl-gamemode.url = "github:WombatFromHell/beryl-gamemode";
+    # Both are on our chilled channel and publish no cache, so following ours costs them nothing;
+    # beryl-gamemode's `gamemode` package is built here, not downloaded.
+    beryl-utils = {
+      url = "github:WombatFromHell/beryl-utils";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    beryl-gamemode = {
+      url = "github:WombatFromHell/beryl-gamemode";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     niri-spicy.url = "github:WombatFromHell/niri-spicy-builder";
 
     home-manager = {
