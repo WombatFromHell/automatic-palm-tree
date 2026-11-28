@@ -45,13 +45,21 @@ run_boot() { PATH="$stubs:$PATH" bash "$repo/bootstrap.sh" "$@"; }
   assert_call "--option extra-trusted-public-keys cache.example:2"
 }
 
-@test "user@host: home-manager switch, caches injected" {
+@test "user@host on a box that has nixos-rebuild: rebuild the host, which activates home too" {
+  run run_boot josh@example.test
+  [ "$status" -eq 0 ]
+  assert_call "sudo nixos-rebuild boot --install-bootloader --flake .*#example.test"
+  assert_no_call "home-manager switch"
+  assert_call "--option extra-substituters https://cache.example/x 1"
+}
+
+@test "user@host on a box without nixos-rebuild: home-manager switch, caches injected" {
+  rm "$stubs/nixos-rebuild"
   run run_boot josh@example.test
   [ "$status" -eq 0 ]
   assert_call "home-manager switch --flake .*#josh@example.test"
   assert_call "--option extra-substituters"
 }
-
 @test "--standalone refuses a bare host: it has no NixOS config to rebuild" {
   run run_boot --standalone methyl
   [ "$status" -eq 2 ]
@@ -97,6 +105,7 @@ EOF
 
 @test "an untrusted switch names the daemon, not just the user" {
   printf '0\n' >"$stubs/trusted"
+  rm "$stubs/nixos-rebuild"
   run run_boot josh@example.test
   [ "$status" -eq 2 ]
   assert_out "nix daemon"
@@ -104,6 +113,7 @@ EOF
 
 @test "a daemon that does not answer is not reported as an untrusted user" {
   printf '1\n' >"$stubs/nix_info_exit"
+  rm "$stubs/nixos-rebuild"
   run run_boot josh@example.test
   [ "$status" -eq 2 ]
   assert_out "nix store info"
@@ -147,6 +157,7 @@ EOF
   # symlink is a pointer, not the directory home-manager was installed into.
   mkdir -p "$tmp/state/nix/profile/bin"
   ln -s "$tmp/state/nix/profile" "$tmp/.nix-profile"
+  rm "$stubs/nixos-rebuild"
   # The switch is exec'd through a systemd-run scope, so that stub is where PATH is visible.
   stub systemd-run <<EOF
 #!/usr/bin/env bash

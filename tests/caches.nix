@@ -93,4 +93,12 @@ in {
     expr = none.nix.settings.extra-trusted-public-keys;
     expected = [];
   };
+  testTackCacheCarriesTheTaggedBuildsKey = {
+    # The key is what makes substitution happen; a typo here means the 509 MB Rust build instead.
+    expr = [registry.tack.url registry.tack.publicKey];
+    expected = [
+      "https://cache.manic.systems?priority=95"
+      "cache.manic.systems-1:s6OZanN8Us8vRi0jVivP3qlMn0cYHBjBALKrNe5nH8s="
+    ];
+  };
 }

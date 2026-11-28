@@ -17,6 +17,11 @@ let
       publicKey = "garage:JZet/fsItH8cJ6SKLci1+BuMIQGDfZSa/8GxGpKcxss=";
       note = "KaiT2en's CI-built T2 kernel, out-of-tree modules and brcm blobs (rev 02c087f3).";
     };
+    tack = {
+      url = "https://cache.manic.systems?priority=95";
+      publicKey = "cache.manic.systems-1:s6OZanN8Us8vRi0jVivP3qlMn0cYHBjBALKrNe5nH8s=";
+      note = "tack 2.x releases; only builds of the tagged ref are published here.";
+    };
     nix-community = {
       url = "https://nix-community.cachix.org/?priority=60";
       publicKey = "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=";

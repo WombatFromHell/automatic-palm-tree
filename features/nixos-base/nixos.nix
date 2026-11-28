@@ -1,4 +1,4 @@
-{pkgs, ...}: {
+{config, lib, pkgs, ...}: {
   time.timeZone = "America/Denver";
 
   i18n = {
@@ -23,7 +23,16 @@
     helix
     python3
     wget
-  ];
+  ]
+  # tack 2.x is read through its own input, gated on the cache that publishes the tagged build:
+  # without it the alternative is a 509 MB Rust build on the host. `programs.tack.enable` is not
+  # used -- upstream's module installs tack 1.x, whose CLI has no `tag`/`tags_from`.
+  ++ lib.optionals
+    (pkgs.stdenv.hostPlatform.isx86_64 && lib.elem "tack" config.flakeCache.enable)
+    [pkgs.flakePackages.tack.x86_64-linux.tack];
+
+  # A host that turns the cache off gets the registry's warning, not a silent slow build.
+  flakeCache.required.tack = pkgs.stdenv.hostPlatform.isx86_64;
 
   programs = {
     firefox.enable = true;

@@ -3,8 +3,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 # Usage: bootstrap.sh <host>                  NixOS: nixos-rebuild boot
-#        bootstrap.sh <user>@<host>           non-NixOS: home-manager switch
-#        bootstrap.sh --standalone [--install] [--rebind[=DIR]] [<user>@<host>]
+#        bootstrap.sh <host>                  NixOS box: nixos-rebuild boot (activates home too)
+#        bootstrap.sh <user>@<host>           same box if it has nixos-rebuild; else home-manager
 #
 # --standalone prepares a non-NixOS box first; with no target the script stops after that.
 #   (default)       install Nix via the installer's `ostree` plan when `nix` is not on PATH, and
@@ -111,12 +111,16 @@ fi
 # --- switch ---
 # nixos-rebuild-ng sets NIXOS_INSTALL_BOOTLOADER itself and activates under `env -i`, so only the
 # --install-bootloader flag reaches it.
-if [[ $target == *@* ]]; then
+# The tool is chosen by what the box has, not by the argument shape: on NixOS the home configs
+# reach the system through the home-manager nixosModule (lib/builders.nix), so one rebuild covers
+# system *and* home. Switching home alone on a NixOS box would leave the system config stale.
+# `<user>@` is dropped from the flake key: nixosConfigurations are keyed by host name.
+if command -v nixos-rebuild >/dev/null; then
+  tool=nixos-rebuild
+  cmd=(sudo nixos-rebuild boot --install-bootloader --flake "$PWD#${target#@}")
+else
   tool=home-manager
   cmd=(home-manager switch --flake "$PWD#$target")
-else
-  tool=nixos-rebuild
-  cmd=(sudo nixos-rebuild boot --install-bootloader --flake "$PWD#$target")
 fi
 command -v "$tool" >/dev/null || die "$tool is not on PATH"
 # NixOS builds run as root under sudo; a standalone switch runs as us.

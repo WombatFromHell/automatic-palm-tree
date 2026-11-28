@@ -16,6 +16,10 @@
     #
     kait2en.url = "github:LukeChannings/KaiT2en-NixOS";
     nix-cachyos-kernel.url = "github:xddxdd/nix-cachyos-kernel/release";
+    # Frozen to the tag: only the tag build substitutes from cache.manic.systems, and the branch
+    # head has no substituter and no .drv there, so a moving ref means a Rust build on the host.
+    # Its own nixpkgs resolves through tack's vendored resolver at eval, so the lock gains no tree.
+    tack.url = "github:manic-systems/tack?ref=v2.0.0";
     xilo.url = "github:stubbedev/xilo?rev=4528483a1a261f5ed6578606d30526c6a908d1b4"; # v1.2.2
     #
     beryl-utils.url = "github:WombatFromHell/beryl-utils";

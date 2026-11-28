@@ -83,7 +83,7 @@ let
     methyl = {
       kernel = cachyosKernel;
       packages = ["steam" "gamescope" "scx-loader" "lsfg-vk"];
-      required = {nix-community = true;};
+      required = {nix-community = true; tack = true;};
       mounts = {};
       efiVariables = true;
     };
@@ -94,6 +94,7 @@ let
       required = {
         nix-community = true;
         wombatfromhell = true;
+        tack = true;
       };
       # The mount set the generated hardware-configuration.nix declares today, expressed as
       # (mountpoint -> subvol), which is what the recipe terraform.sh reproduces must equal (ADR-eaca61b8).
@@ -112,7 +113,7 @@ let
     propyl = {
       kernel = null;
       packages = ["fprintd"];
-      required = {kait2en = true;};
+      required = {kait2en = true; tack = true;};
       mounts = {};
       # Shared ESP with another OS: NixOS must not rewrite the firmware boot order.
       efiVariables = false;
@@ -256,6 +257,8 @@ let
 
       # --- this host's own profile effects -------------------------------------
       (ck "${host}: its packages are installed" (lib.all (p: sysPkg cfg p) e.packages))
+      (ck "${host}: tack 2.x ships as a package, not as programs.tack"
+        (sysPkg cfg "tack" && !cfg.programs.tack.enable))
       (ck "${host}: feature namespaces exist on their owning hosts only"
         (lib.all (f: hasNs cfg f == lib.elem host featureOwners.${f}) (lib.attrNames featureOwners)))
       # The namespace exists on every host now that one module declares both tiers, so the

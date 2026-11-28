@@ -4,7 +4,7 @@
 # only: deleting a check is a deliberate edit to this file, so it shows up in the diff.
 # Build suites (appdir, brave-layout, shellwrap, yazi-install) are absent on purpose -- they assert
 # by throwing inside a build, so there is no count to floor.
-tests/bootstrap.bats assert 19
+tests/bootstrap.bats assert 22
 tests/build-harness.bats assert 6
 tests/cache-check.bats assert 13
 tests/creds.bats assert 44
@@ -15,13 +15,13 @@ tests/nix-eval.bats assert 8
 tests/terraform.bats assert 251
 tests/updater.bats assert 13
 tests/xilo.bats assert 42
-tests/configs.nix checks 27
-tests/home.nix checks 22
+tests/configs.nix checks 28
+tests/home.nix checks 23
 tests/mounts.nix checks 8
 tests/outputs.nix checks 11
 tests/wrap.nix checks 15
 tests/ank.nix attrs 5
-tests/caches.nix attrs 13
+tests/caches.nix attrs 14
 tests/dsh.nix attrs 4
 tests/filesystems.nix attrs 60
 tests/loader.nix attrs 52

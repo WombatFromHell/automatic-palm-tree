@@ -26,6 +26,8 @@ let
   # hm-nixgl is part of the ask: ghostty's GPU wrapper is a no-op without it, exactly as on NixOS.
   # dcal is resolved the way features/hm-dcal/home.nix resolves it.
   dcal = s.pkgs.unstable.flakePackages.dcal.${s.pkgs.unstable.stdenv.hostPlatform.system}.default;
+  # hm-base reads tack through the input's own package set, the same way dcal reads dcal.
+  tack = s.pkgs.flakePackages.tack.x86_64-linux.tack;
   fx = s.hmCfg (s.fixtureHost false ["hm-dcal" "hm-ghostty" "hm-nixgl" "hm-pibolt"] {});
   # The copies of one derivation that reached a package list, by the name the package reports
   # (support.nix's pkgName). One rule, used on both sides of the builder: a fixture and a host must
@@ -93,6 +95,10 @@ let
       in
         authored != [] && lib.all (p: lib.elem p cfg.home.packages) authored))
     (ck "profile features reach the configuration" (lib.all (s.hasPkg cfg.home.packages) ["fish" "tmux" "sops"]))
+    # Home Manager release-26.05 has no programs.tack, so the 1.x clash is a NixOS-side risk
+    # (asserted in tests/configs.nix); here the claim is that the tagged package lands once.
+    (ck "hm-base ships tack 2.x once, from its own input"
+      (installed tack == [tack]))
     (ck "the age utilities sit beside the sops wrappers, so age-keygen and `sops edit` work from a shell"
       (lib.all (s.hasPkg cfg.home.packages) ["age"]))
     (ck "hm-nixgl installs its wrappers"

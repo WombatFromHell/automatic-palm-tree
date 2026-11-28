@@ -562,6 +562,7 @@
         "nixgl": "nixgl",
         "nixpkgs": "nixpkgs_6",
         "nixpkgs-unstable": "nixpkgs-unstable",
+        "tack": "tack",
         "xilo": "xilo"
       }
     },
@@ -607,6 +608,22 @@
       "original": {
         "owner": "nix-systems",
         "repo": "default",
+        "type": "github"
+      }
+    },
+    "tack": {
+      "locked": {
+        "lastModified": 1795730888,
+        "narHash": "sha256-CUECELH3ty3Imlmbt88IC+ZkUxHPyd3FHuN9WWG4P+c=",
+        "owner": "manic-systems",
+        "repo": "tack",
+        "rev": "393ed432b3321a44a87e8a588552b51d5dad8f6e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "manic-systems",
+        "ref": "v2.0.0",
+        "repo": "tack",
         "type": "github"
       }
     },
