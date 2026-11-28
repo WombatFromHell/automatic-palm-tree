@@ -8,6 +8,7 @@ verifiers:
   vmgate:
     run: VM_PUSH=1 bash tests/vm-run.sh
     default: false
+    inputs: ["tests/vm-*", "tests/vm-fixture/*", "terraform.sh"]
 roles:
   agent:
     can: [context, find, claim, log, done, new:task, new:adr:proposed]
