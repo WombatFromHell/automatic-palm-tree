@@ -8,11 +8,22 @@
 # and re-runs their postInstall — nothing compiles and no crate is fetched; the archive (~15 MB)
 # plus installShellFiles and imagemagick are what it pulls.
 #
+# The drive tier -- tests/terraform.bats on real filesystems and the VM fixture host -- is NOT run by
+# default: `tests/run.sh --drive` runs it, and config.yml declares it as drivegate so it only runs
+# when the drive's own files change.
+#
 # Every eval goes through tests/nix-eval.sh, which caps it in a transient systemd scope
 # (override with TEST_MEMORY_MAX_MB) so a suite that balloons is killed here instead of
 # swapping the machine.
 set -u
 cd "$(dirname "$0")/.." || exit
+drive=0
+for arg in "$@"; do
+  case "$arg" in
+    --drive) drive=1 ;;
+    *) echo "usage: tests/run.sh [--drive]" >&2; exit 2 ;;
+  esac
+done
 
 # Determinate enables flakes in /etc/nix/nix.conf; upstream Nix has no global config, so the gate
 # carries the experimental features itself rather than relying on whatever the host installed.
@@ -308,9 +319,6 @@ wave_jobs=(
   "mounts|tests/mounts.nix|nix eval --impure --file tests/mounts.nix"
   "outputs|tests/outputs.nix|nix eval --impure --file tests/outputs.nix"
   "wrap|tests/wrap.nix|nix eval --impure --file tests/wrap.nix"
-  # The VM fixture host, asserted against the subvolume tree terraform.sh creates. Eval only: the
-  # VM tier that boots it is tests/vm-e2e.bats, which tests/run.sh does not run.
-  "vm-fixture|tests/vm-fixture.nix|nix eval --impure --file tests/vm-fixture.nix"
   "appdir|tests/appdir.nix [fixture build]|nix build --no-link --quiet -f tests/appdir.nix"
   "brave-layout|tests/brave-layout.nix [deb fixture build]|nix build --no-link --quiet -f tests/brave-layout.nix"
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link --quiet -f tests/shellwrap.nix"
@@ -320,6 +328,11 @@ wave_jobs=(
   "configs-propyl|tests/configs.nix [propyl]|env TEST_HOST=propyl nix eval --impure --file tests/configs.nix"
 )
 
+if [ "$drive" = 1 ]; then
+  # The VM fixture host, asserted against the subvolume tree terraform.sh creates. Eval only: the VM
+  # tier that boots it is tests/vm-e2e.bats, which this gate never runs.
+  wave_jobs+=("vm-fixture|tests/vm-fixture.nix|nix eval --impure --file tests/vm-fixture.nix")
+fi
 # gate_job for one entry: scope up to the first '|', label the next field, cmd the remainder.
 launch() {
   local entry="$1" i="$2" scope label
@@ -354,6 +367,9 @@ for i in "${!wave_jobs[@]}"; do
   verdict "${label%%|*}" "$wave/$i"
 done
 collect "expander parity" "$wave/parity"
+if [ "$drive" = 0 ]; then
+  echo "skip tests/vm-fixture.nix [drive tier: tests/run.sh --drive]"
+fi
 rm -rf "$wave"
 
 # The boot path must be a rebuild that installs the bootloader. nixos-rebuild-ng sets
@@ -473,29 +489,33 @@ else
     printf '%s' "$?" >"$tiers/stub.rc"
     stamp "$tiers/stub.t.end"
   ) &
-  # terraform.bats is not stub-driven: it runs real mkfs, blkid, mtools and sfdisk on sparse files,
-  # so it runs in the devShell, which is the environment that carries those tools
-  # (ADR-b77ec913151f). Running it plainly would skip it on any machine without them, which is where
-  # the proof matters. 16 jobs: the fixture copies are sparse now, so the peak is ~1.39GB with no
-  # swap -- dense copies at 16 jobs put ~637MB of tmpfs into swap, the only way this tier ever
-  # touches the SSD. The btrfs fixture is the widest thing in the suite: a real filesystem plus a
-  # subvolume tree. Measured 46s -> 17s, 80/80 green.
-  byte=run
-  if ! command -v nix >/dev/null 2>&1; then
-    byte=skip
-  else
-    (
-      stamp "$tiers/byte.t"
-      TEST_SCOPE_NAME=terraform tests/nix-eval.sh "$mem" -- nix develop --command \
-        bash -c 'bats --jobs 16 tests/terraform.bats' >"$tiers/byte" 2>&1
-      printf '%s' "$?" >"$tiers/byte.rc"
-      stamp "$tiers/byte.t.end"
-    ) &
+  # The drive tier runs only with --drive: terraform.bats exercises terraform.sh against real
+  # filesystems in files (real mkfs, blkid, mtools and sfdisk on sparse files, ADR-b77ec913151f), so
+  # it needs the devShell and costs ~12s plus ~1.6GB -- the widest thing the gate can do. config.yml
+  # declares it as drivegate, selected when the drive's own files change. 16 jobs: the fixture copies
+  # are sparse, so the peak is ~1.39GB with no swap; dense copies at 16 jobs put ~637MB of tmpfs into
+  # swap. Measured 46s -> 17s, 80/80 green.
+  byte=off
+  if [ "$drive" = 1 ]; then
+    if command -v nix >/dev/null 2>&1; then
+      byte=run
+      (
+        stamp "$tiers/byte.t"
+        TEST_SCOPE_NAME=terraform tests/nix-eval.sh "$mem" -- nix develop --command \
+          bash -c 'bats --jobs 16 tests/terraform.bats' >"$tiers/byte" 2>&1
+        printf '%s' "$?" >"$tiers/byte.rc"
+        stamp "$tiers/byte.t.end"
+      ) &
+    else
+      byte=skip
+    fi
   fi
   wait
   stub_asserts=$(printf '%s\n' "$floors" | awk '$2 == "assert" && $1 != "tests/terraform.bats" {s+=$3} END{print s+0}')
   bats_verdict "stub bats suites" "$tiers/stub" "$stub_asserts" "$(secs "$tiers/stub.t")"
-  if [ "$byte" = skip ]; then
+  if [ "$byte" = off ]; then
+    echo "skip tests/terraform.bats [drive tier: tests/run.sh --drive]"
+  elif [ "$byte" = skip ]; then
     missing "tests/terraform.bats" "nix not installed"
   else
     # The scope's peak line is not part of the TAP output, so split it off before reporting.

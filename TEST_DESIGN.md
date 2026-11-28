@@ -19,8 +19,9 @@ deliberate, and each proves something an eval cannot see:
 - `tests/yazi-install.nix` — unpacks the two pinned yazi sources and re-runs their real
   `postInstall`, so the assertion is about the revision actually pinned.
 
-`tests/terraform.bats` is the only **byte-level** proof in the gate: real `mkfs`, `blkid`,
-`mtools` and `debugfs` against filesystems held in files (see below). Nothing in the gate takes
+`tests/terraform.bats` is the only **byte-level** proof, and it belongs to the drive tier rather than
+the default gate: `tests/run.sh --drive` runs it (verifier `drivegate`), against real `mkfs`,
+`blkid`, `mtools` and `debugfs` on filesystems held in files (see below). Nothing in the gate takes
 root.
 
 ## Gate shape
@@ -37,7 +38,7 @@ flowchart TD
   R --> M["bootstrap.sh mocked rebuild<br/>stub sudo + stub nixos-rebuild report their own cgroup:<br/>the scope wrap is observed, not grepped; plus the no-user-bus fallback"]
   R --> P["expander parity<br/>one nix eval lists every features/*/metadata.json x pinned system;<br/>bash expands the same list through render_url and diffs byte-for-byte"]
   R --> I["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, updater, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`)<br/>skip when bats is absent"]
-  R --> T["tests/terraform.bats<br/>inside `nix develop`, which carries the disk tools, inside a scope,<br/>bats --jobs: real mkfs/blkid/mtools/sfdisk on sparse images<br/>whose partitions are files; skip when nix, bats or parallel is absent"]
+  R --> T["drive tier only — tests/run.sh --drive, verifier drivegate<br/>tests/terraform.bats inside `nix develop`, which carries the disk tools, inside a scope,<br/>bats --jobs: real mkfs/blkid/mtools/sfdisk on sparse images whose partitions are files,<br/>plus the tests/vm-fixture.nix eval; selected only when the drive's own files changed"]
   LN --> X["exit 0 = repo is green"]
   DV --> X
   U --> X
