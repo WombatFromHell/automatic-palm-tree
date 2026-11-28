@@ -324,6 +324,7 @@ wave_jobs=(
   "wrap|tests/wrap.nix|nix eval --impure --file tests/wrap.nix"
   "appdir|tests/appdir.nix [fixture build]|nix build --no-link --quiet -f tests/appdir.nix"
   "brave-layout|tests/brave-layout.nix [deb fixture build]|nix build --no-link --quiet -f tests/brave-layout.nix"
+  "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link --quiet -f tests/brave-pin.nix"
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link --quiet -f tests/shellwrap.nix"
   "yazi-install|tests/yazi-install.nix [postInstall fixture]|nix build --no-link --quiet -f tests/yazi-install.nix"
   "configs-methyl|tests/configs.nix [methyl]|env TEST_HOST=methyl nix eval --impure --file tests/configs.nix"
