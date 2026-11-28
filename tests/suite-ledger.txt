@@ -38,3 +38,4 @@ tests/ci.bats assert 5
 tests/vm-fixture.nix checks 8
 tests/vm-check.bats assert 22
 tests/piweb.nix attrs 4
+tests/brave-verify.bats assert 14

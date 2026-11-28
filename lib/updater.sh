@@ -162,6 +162,10 @@ published_hash() {
       --verify "$tmp/checksum.asc" "$tmp/checksum" >/dev/null 2>&1 ||
       die "published checksum for $url is not signed by the vendored key '$key'"
     hex=$(awk '{print $1}' "$tmp/checksum")
+    # Vendored for the derivation's verifyPhase (features/hm-brave/verify.sh): the build reads these
+    # two files instead of the network, so they move with the pin.
+    cp "$tmp/checksum" "$FEATURE_DIR/checksum.sha256"
+    cp "$tmp/checksum.asc" "$FEATURE_DIR/checksum.sha256.asc"
     rm -rf "$tmp"
   else
     hex=$(curl -fsSL -- "$url.sha256" 2>/dev/null | awk '{print $1}') || return 0

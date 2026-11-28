@@ -64,7 +64,12 @@ let
   # The derivation under test, with the pinned download swapped for the fixture payload.
   underTest = args:
     (pkgs.unstable.callPackage ../features/hm-brave/_package.nix args).overrideAttrs
-    (_final: _prev: {src = deb;});
+    # verifyPhase is dropped: the fixture deb is synthetic, so no vendored checksum describes it.
+    # This suite proves unpack+install layout; the checksum proof is tests/brave-verify.bats.
+    (_final: _prev: {
+      src = deb;
+      phases = ["unpackPhase" "installPhase"];
+    });
 
   plain = underTest {};
   # Flags arrive from programs.chromium's override as one string. The `$(id)` and the quote are

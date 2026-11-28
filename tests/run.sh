@@ -20,8 +20,11 @@ cd "$(dirname "$0")/.." || exit
 drive=0
 for arg in "$@"; do
   case "$arg" in
-    --drive) drive=1 ;;
-    *) echo "usage: tests/run.sh [--drive]" >&2; exit 2 ;;
+  --drive) drive=1 ;;
+  *)
+    echo "usage: tests/run.sh [--drive]" >&2
+    exit 2
+    ;;
   esac
 done
 
@@ -73,7 +76,7 @@ fi
 lint_files=(bootstrap.sh update-all.sh lib/updater.sh lib/cache-check.sh lib/style.sh install.sh
   terraform.sh lib/confirm.sh
   features/hm-gpg/pinentry-tmux.sh features/hm-gpg/pinentry-zellij.sh
-  features/hm-nasmount/nasmount-sshfs.sh)
+  features/hm-nasmount/nasmount-sshfs.sh features/hm-brave/verify.sh)
 wave=$(mktemp -d "${TMPDIR:-/tmp}/gate-wave.XXXXXX")
 
 # The lint shares nothing with the eval wave, so it runs inside the wave window instead of taking a
@@ -103,13 +106,13 @@ collect() {
 }
 # stamp <file> / secs <file> — per-tier wall time. The gate runs tiers concurrently, so a tier's
 # own clock is the only way to see which one is slow; verdict lines carry it in the gate's output.
-stamp() { printf '%s' "$SECONDS" > "$1"; }
+stamp() { printf '%s' "$SECONDS" >"$1"; }
 secs() {
   local t e
   t=$(cat "$1" 2>/dev/null || true)
   [ -n "$t" ] || t=0
   e=$(cat "$1.end" 2>/dev/null || true)
-  printf 'secs=%ss' "$(( ${e:-SECONDS} - t ))"
+  printf 'secs=%ss' "$((${e:-SECONDS} - t))"
 }
 
 # bats_verdict <label> <tap-file> <assert-floor> [peak] — a bats TAP file becomes one verdict line
@@ -457,7 +460,7 @@ fi
 # list below would boot a guest inside a gate whose point is that it only evaluates.
 stub_suites=(tests/bootstrap.bats tests/build-harness.bats tests/njust.bats tests/creds.bats
   tests/creds-sops.bats tests/xilo.bats tests/updater.bats tests/install.bats tests/cache-check.bats
-  tests/floors.bats tests/ci.bats tests/nix-eval.bats)
+  tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/brave-verify.bats)
 for suite in "${stub_suites[@]}"; do
   case "$suite" in
   *vm-*.bats)

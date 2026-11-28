@@ -37,7 +37,7 @@ flowchart TD
   N --> C["configs.nix, one host per process<br/>TEST_HOST = methyl | methyl-nixos | propyl"]
   R --> M["bootstrap.sh mocked rebuild<br/>stub sudo + stub nixos-rebuild report their own cgroup:<br/>the scope wrap is observed, not grepped; plus the no-user-bus fallback"]
   R --> P["expander parity<br/>one nix eval lists every features/*/metadata.json x pinned system;<br/>bash expands the same list through render_url and diffs byte-for-byte"]
-  R --> I["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, updater, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`)<br/>skip when bats is absent"]
+  R --> I["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, updater, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>brave-verify (Brave's vendored checksum proof, real gpg, throwaway keypairs)<br/>skip when bats is absent"]
   R --> T["drive tier only — tests/run.sh --drive, verifier drivegate<br/>tests/terraform.bats inside `nix develop`, which carries the disk tools, inside a scope,<br/>bats --jobs: real mkfs/blkid/mtools/sfdisk on sparse images whose partitions are files,<br/>plus the tests/vm-fixture.nix eval; selected only when the drive's own files changed"]
   LN --> X["exit 0 = repo is green"]
   DV --> X
@@ -254,9 +254,9 @@ wave: the four fixture builds go first, inside their own subshell, and the heavy
 most three in flight (four heavy evals stacked is ~2.5GB, and the caps are per scope, not global).
 The shell lint and the expander-parity check are jobs in that same window, and the two bats tiers run
 at the same time. Measured today on this box: the whole gate ~38s warm, **19 verdict lines** green —
-shell lint (11 files), the devShell tool check (one `nix develop` resolves every tool the gate needs),
+shell lint (12 files), the devShell tool check (one `nix develop` resolves every tool the gate needs),
 one `nix-unit` run of 193 attributes, 4 eval suites, 4 fixture builds, 3 host configs, the mocked
-rebuild, the stub bats tier (12 suites, 331 tests) as one parallel bats call, `terraform.bats`
+rebuild, the stub bats tier (13 suites, 377 tests) as one parallel bats call, `terraform.bats`
 (80 tests) inside `nix develop` **and inside a scope**, and parity. Widest peaks: `tests/home.nix`
 ~1000MB (the standalone profile, which forces its Home
 Manager users plus the host's own home module and the raw `_package.nix` derivations it compares

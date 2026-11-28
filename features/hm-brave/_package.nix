@@ -6,6 +6,7 @@
   addDriverRunpath,
   bash,
   dpkg,
+  gnupg,
   xdg-utils,
   lib,
   pinMeta,
@@ -68,6 +69,9 @@
   # Flags arrive from programs.chromium's override as one string, substituted into the build
   # shell below. Escaped, so a quote or $(...) is an argument, not a build-time execution.
   addFlags = lib.optionalString (flags != "") "--add-flags ${lib.escapeShellArg flags}";
+  # The fingerprints the vendored key must match. Passed to ./verify.sh, which refuses any other
+  # signer -- gpg alone would accept a key Brave also happens to publish.
+  fingerprints = lib.escapeShellArgs (pin.sigKey.fingerprints or []);
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "brave-bin";
@@ -77,6 +81,7 @@ in
       addDriverRunpath
       bash
       dpkg
+      gnupg
       makeWrapper
       patchelf
     ];
@@ -124,7 +129,16 @@ in
 
     src = fetchurl asset;
 
-    phases = ["unpackPhase" "installPhase"];
+    phases = ["verifyPhase" "unpackPhase" "installPhase"];
+
+    # Brave's signed checksum is this pin's trust proof, so it is checked inside the build, where it
+    # outlives lib/updater.sh (ADR-181df59203c4). Every input is a store path, so the phase needs no
+    # network, and it runs before unpack so a deb that does not match is never extracted.
+    verifyPhase = ''
+      runHook preVerify
+      bash ${./verify.sh} "$src" ${./checksum.sha256} ${./checksum.sha256.asc} ${./checksums-key.asc} ${fingerprints}
+      runHook postVerify
+    '';
 
     unpackPhase = ''
       runHook preUnpack
