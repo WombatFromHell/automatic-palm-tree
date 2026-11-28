@@ -83,7 +83,10 @@ let
     methyl = {
       kernel = cachyosKernel;
       packages = ["steam" "gamescope" "scx-loader" "lsfg-vk"];
-      required = {nix-community = true; tack = true;};
+      required = {
+        nix-community = true;
+        tack = true;
+      };
       mounts = {};
       efiVariables = true;
     };
@@ -113,7 +116,10 @@ let
     propyl = {
       kernel = null;
       packages = ["fprintd"];
-      required = {kait2en = true; tack = true;};
+      required = {
+        kait2en = true;
+        tack = true;
+      };
       mounts = {};
       # Shared ESP with another OS: NixOS must not rewrite the firmware boot order.
       efiVariables = false;
