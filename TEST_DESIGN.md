@@ -29,15 +29,14 @@ root.
 ```mermaid
 flowchart TD
   R["tests/run.sh"] --> N["tests/nix-eval.sh<br/>transient systemd scope per capped step<br/>(MemoryMax / MemoryHigh / MemorySwapMax)<br/>peak= reported on stderr"]
-  R --> LN["shipped shell lint<br/>shellcheck over the scripts writeShellApplication never sees:<br/>bootstrap.sh, update-all.sh, lib/updater.sh, lib/cache-check.sh,<br/>lib/style.sh, install.sh, terraform.sh, lib/confirm.sh, the pinentry + nasmount scripts"]
-  R --> DV["nix develop resolves the updater and disk tools<br/>curl jq nix bats shellcheck shfmt<br/>+ sfdisk blkid mkfs.vfat mkfs.ext4 mcopy"]
+  R --> LN["shipped shell lint<br/>shellcheck over the scripts writeShellApplication never sees:<br/>bootstrap.sh, lib/cache-check.sh,<br/>lib/style.sh, install.sh, terraform.sh, lib/confirm.sh, the pinentry + nasmount scripts"]
+  R --> DV["nix develop resolves tack, disk and parallel tools<br/>curl jq nix bats parallel shellcheck shfmt nix-unit gnupg tack<br/>+ sfdisk blkid mkfs.vfat mkfs.ext4 mcopy"]
   N --> U["tests/suite.nix<br/>nix-unit test* attributes in one process<br/>filesystems, pins, caches, warnings, swap, loader<br/>+ two tripwires; a failing attribute prints its own diff<br/>skip when nix-unit is absent from the devShell"]
   N --> G["eval suites, one process each<br/>tests/home.nix, mounts.nix, outputs.nix, wrap.nix<br/>via nix eval --impure --file"]
   N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, brave-layout, shellwrap, yazi-install"]
   N --> C["configs.nix, one host per process<br/>TEST_HOST = methyl | methyl-nixos | propyl"]
   R --> M["bootstrap.sh mocked rebuild<br/>stub sudo + stub nixos-rebuild report their own cgroup:<br/>the scope wrap is observed, not grepped; plus the no-user-bus fallback"]
-  R --> P["expander parity<br/>one nix eval lists every features/*/metadata.json x pinned system;<br/>bash expands the same list through render_url and diffs byte-for-byte"]
-  R --> I["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, updater, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>brave-verify (Brave's vendored checksum proof, real gpg, throwaway keypairs)<br/>skip when bats is absent"]
+  R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>brave-verify (Brave's vendored checksum proof, real gpg, throwaway keypairs)<br/>skip when bats is absent"]
   R --> T["drive tier only — tests/run.sh --drive, verifier drivegate<br/>tests/terraform.bats inside `nix develop`, which carries the disk tools, inside a scope,<br/>bats --jobs: real mkfs/blkid/mtools/sfdisk on sparse images whose partitions are files,<br/>plus the tests/vm-fixture.nix eval; selected only when the drive's own files changed"]
   LN --> X["exit 0 = repo is green"]
   DV --> X
@@ -208,7 +207,7 @@ first `xilo push`.
 
 ```mermaid
 flowchart LR
-  S["tests/support.nix<br/>lib, flake outputs, features, hosts, hostLib,<br/>hostsAt(dir), featuresAt(dir), pkgs (nixpkgs + pinMeta overlay),<br/>fs (modules/defaults/filesystems.nix), rawFeaturePkgs, ck, suite,<br/>fixtureHost(dir, features, overrides) and hmCfg(host, args)<br/>which route fixtures through lib/builders.nix,<br/>assertWarnStubs, failingAssertions"] --> L["tests/loader.nix"]
+  S["tests/support.nix<br/>lib, flake outputs, features, hosts, hostLib,<br/>hostsAt(dir), featuresAt(dir), pkgs (nixpkgs + tackPins overlay),<br/>fs (modules/defaults/filesystems.nix), rawFeaturePkgs, ck, suite,<br/>fixtureHost(dir, features, overrides) and hmCfg(host, args)<br/>which route fixtures through lib/builders.nix,<br/>assertWarnStubs, failingAssertions"] --> L["tests/loader.nix"]
   S --> CA["tests/caches.nix<br/>bare module eval of modules/caches.nix"]
   S --> WA["tests/warnings.nix<br/>bare module eval of modules/warnings-gate.nix"]
   S --> PT["tests/ptrace.nix<br/>bare module eval of features/hm-brave/nixos.nix,<br/>boot.kernel.sysctl stubbed: the value is a default,<br/>not a force, so mkDefault and a plain assignment win"]
@@ -252,18 +251,18 @@ Splitting is not cosmetic: forcing three host configs in one eval peaks at ~2.1G
 `run.sh` prints each eval's `peak=` on its line. Suites that share nothing but the store run in one
 wave: the four fixture builds go first, inside their own subshell, and the heavy eval lane keeps at
 most three in flight (four heavy evals stacked is ~2.5GB, and the caps are per scope, not global).
-The shell lint and the expander-parity check are jobs in that same window, and the two bats tiers run
-at the same time. Measured today on this box: the whole gate ~38s warm, **19 verdict lines** green —
-shell lint (12 files), the devShell tool check (one `nix develop` resolves every tool the gate needs),
-one `nix-unit` run of 193 attributes, 4 eval suites, 4 fixture builds, 3 host configs, the mocked
-rebuild, the stub bats tier (13 suites, 377 tests) as one parallel bats call, `terraform.bats`
-(80 tests) inside `nix develop` **and inside a scope**, and parity. Widest peaks: `tests/home.nix`
+The shell lint is a job in that same window, and the two bats tiers run
+at the same time. Measured today on this box: the whole gate ~39s warm, **18 verdict lines** green —
+shell lint (10 files), the devShell tool check (one `nix develop` resolves every tool the gate needs),
+one `nix-unit` run of 219 attributes, 4 eval suites, 4 fixture builds, 3 host configs, the mocked
+rebuild, the stub bats tier (12 suites, 355 tests) as one parallel bats call, `terraform.bats`
+(80 tests) inside `nix develop` **and inside a scope**. Widest peaks: `tests/home.nix`
 ~1000MB (the standalone profile, which forces its Home
 Manager users plus the host's own home module and the raw `_package.nix` derivations it compares
 wrapped output against), `terraform.bats` ~1390MB at 16 jobs — a real btrfs filesystem with a
 subvolume tree costs more than every ext4 image in the suite combined, host configs 669–747MB (propyl /
 methyl-nixos / methyl), `wrap` ~725MB
-(derivation-text checks read drvAttrs, so no .drv is realized), `tests/suite.nix` ~705MB for the whole
+(derivation-text checks read drvAttrs, so no .drv is realized), `tests/suite.nix` ~1494MB now that
 value tier where the same assertions split across six processes cost ~551MB measured earlier,
 `outputs` ~300MB, `mounts` ~365MB, `brave-layout` ~400MB, the devShell ~325MB, the shellwrap fixture
 ~230MB (nixpkgs' shellcheck is the work), the yazi-install fixture ~200MB (two pinned sources
@@ -362,10 +361,10 @@ flowchart TD
     M2["that mount requires and after <unit>.automount;<br/>automounts carry no requires/after/wants and no mountConfig;<br/>automounts are wanted by multi-user.target"]
     M3["mounts: mountConfig.TimeoutSec 5, ConditionPathExists shared with the<br/>automount; cifs options carry credentials=/etc/.smb-credentials"]
   end
-  subgraph pins["pins.nix — pin metadata contract (7 attributes)"]
-    PN1["metadata-backed features discovered; templates use only<br/>the tokens both expanders know ({repo} {version} {arch})"]
-    PN2["every pin expands to a resolved url for every pinned system; arches boundaries are<br/>carried by pin-meta.pinSystemSystems, so no second coverage check here"]
-    PN3["features/<name>/update.sh is absent or a symlink to lib/updater.sh<br/>the key is quoted — .update.sh would walk update then sh"]
+  subgraph pins["pins.nix — tack pin contract (10 attributes)"]
+    PN1["the migrated pilot pin resolves through the resolver to the version and hash it replaced;<br/>no feature keeps a metadata.json or an update.sh symlink"]
+    PN2["every frozen pin names the rev the lock resolved; migrated derivations read their<br/>version from the lock; pinned asset derivations declare one platform"]
+    PN3["the three Brave pins agree on one version, carry the bytes they replaced, are declared<br/>as tagged release assets, and the derivation plus verify.sh read the resolver's store paths"]
   end
   subgraph wrap["wrap.nix — nixGL around derived packages, peak ~716MB"]
     WR1["three fixture configs built by lib/builders.nix itself (support.fixtureHost + hmCfg,<br/>so a builder change breaks this suite): a NixOS side, a<br/>standalone side with the default wrapper, and a standalone side setting<br/>features.nixgl.wrapper = nvidiaPrime (hm-nixgl, hm-brave, hm-zed, hm-ghostty in all three).<br/>hm-nixgl sets packages only on the non-NixOS side; wrapGpu is identity there and returns<br/>a distinct derivation here, and delegates to Home Manager's own lib.nixGL.wrap; defaultWrapper<br/>follows the host's option (mesa on both default sides, nvidiaPrime when set) — the Nvidia<br/>wrapper itself cannot be forced here, because nixGL's Nvidia wrapper reads the host driver<br/>version and gets null. pname and version survive the wrap; programs.chromium's<br/>commandLineArgs branch fires on both sides and the overridden package keeps its<br/>pname/version, and wrapGpu stays identity on the overridden derivation on the NixOS side<br/>(the branch is an option value, so it is asserted as one rather than by forcing Home<br/>Manager's chromium override chain); each package reaches home.packages exactly once;<br/>brave's .drv wraps its bin entries only when commandLineArgs are set;<br/>the wrapped Ghostty still links the AppDir (`cp -rs`) and execs its launcher through<br/>nixGL's combined wrapper, so its /proc/self/exe AppDir resolution survives the wrap"]
@@ -544,15 +543,15 @@ flowchart TD
   N --> N3["isolated home feature modules: every HM module needs HM's own<br/>option namespace, so isolation needs option declarations that<br/>duplicate HM. Coverage comes from the real host config instead,<br/>which evaluates all home-bearing features together"]
   N --> N4["secrets: agenix needs age keys, so idPath identities are<br/>asserted structurally, not decrypted"]
   N --> N5["network cache availability: bootstrap.sh reads the registry;<br/>whether a cache answers is not a configuration value"]
-  N --> N6["other architectures: every host is x86_64-linux,<br/>so pin-meta's per-system boundaries are not exercised"]
+  N --> N6["other architectures: every host is x86_64-linux,<br/>so the per-system pin boundaries are not exercised"]
   N --> N7["assertion text: NixOS assertions are data on .config.assertions,<br/>they never throw at eval, so we assert the collected list"]
   N --> N8["warnings observed at eval: they go to the CLI, not into a derivation log.<br/>The build tier fails them via modules/warnings-gate.nix"]
   N --> N9["store layouts beyond the three proven: hm-ghostty's AppDir, hm-brave's rpm<br/>and hm-yazi's completion layout. tmux, zed, dmemcg, korthos, lsfg and pi-bolt unpack real<br/>vendor assets whose fixture would have to download them; pi-bolt checks its own layout at<br/>build time through installCheckPhase"]
 ```
 
 The nine `features/*/_package.nix` derivations are covered on their **input** side by
-`tests/pins.nix` (pin metadata expands to a resolved URL for every pinned system) and by
-`tests/run.sh` diffing the bash and Nix URL expanders byte-for-byte. What a derivation then does
+`tests/pins.nix`, which reads the resolver against the lock: the rev a frozen pin names, the
+version a migrated derivation reads, and the bytes the three Brave pins carry. What a derivation then does
 with that asset is build-tier: `tests/appdir.nix` proves hm-ghostty's relocation by re-running its
 installPhase over a synthetic AppDir, `tests/brave-layout.nix` proves hm-brave's rpm layout by
 re-running its installPhase over a synthetic rpm payload, `tests/yazi-install.nix` proves hm-yazi's

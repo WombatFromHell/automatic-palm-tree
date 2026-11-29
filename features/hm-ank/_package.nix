@@ -1,28 +1,25 @@
 {
-  fetchFromGitHub,
   lib,
-  pinMeta,
+  tackPins,
   rustPlatform,
-  stdenv,
 }: let
-  # Mutable pin metadata, updated by ./update.sh. `version` is the commit itself, so this is a
-  # fixed revision: the archive behind it cannot move, and nothing here auto-discovers a newer one.
-  # The upstream releases publish a musl binary and darwin/windows assets only, so the source
-  # archive is the linux route, and Cargo.lock (committed, no git sources) fixes the crate set.
-  pin = lib.importJSON ./metadata.json;
-
-  src = fetchFromGitHub (pinMeta.gitSource pin stdenv.hostPlatform.system);
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. pins.toml freezes the commit by rev
+  # (frozen by rev in pins.toml). The upstream releases publish a musl binary and
+  # darwin/windows assets only, so the source archive is the linux route, and Cargo.lock (committed,
+  # no git sources) fixes the crate set.
+  pin = tackPins._meta.ank;
 in
   rustPlatform.buildRustPackage (finalAttrs: {
     pname = "ank-cli";
-    inherit (pin) version;
-    inherit src;
+    # The commit is the version; the archive carries no tag to read.
+    version = pin.rev;
+    src = tackPins.ank;
 
     # The crate set comes from the lock file — every crate is fixed by it, which is why there is no
     # cargoHash here. features/hm-yazi is the case that needs `allowBuiltinFetchGit`; this lock file
     # has no git sources, so nothing beyond the vendor dir is fetched.
     cargoLock = {
-      lockFile = "${src}/Cargo.lock";
+      lockFile = "${tackPins.ank}/Cargo.lock";
     };
 
     # `cargo install --git https://github.com/haksolot/ank ank-cli` builds one package. The other
@@ -46,6 +43,7 @@ in
       homepage = "https://github.com/haksolot/ank";
       license = lib.licenses.asl20;
       mainProgram = "ank";
-      platforms = pinMeta.pinnedSystems pin;
+      # The pinned tree builds for the one system this flake's hosts run.
+      platforms = ["x86_64-linux"];
     };
   })

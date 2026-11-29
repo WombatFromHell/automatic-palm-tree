@@ -5,7 +5,7 @@
   ...
 }: let
   cfg = config.features.ghostty;
-  # pinMeta is in both package sets, so this reads the stable set; the pin, not the
+  # tackPins is in both package sets, so this reads the stable set; the pin, not the
   # nixpkgs rev, decides which Ghostty lands here.
   basePackage = pkgs.callPackage ./_package.nix {};
 

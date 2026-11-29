@@ -13,13 +13,10 @@
   features = import ./features.nix {inherit lib self;};
   inherit (features) discoveredFeatures;
 
-  # ── pin metadata contract (lib/pin-meta.nix) ──
-  pinMeta = import ./pin-meta.nix {inherit lib;};
-
   # ── tack pins (.tack/) ──
-  # The vendored tack resolver, read the same way pinMeta is read: as a package-set member, so a
-  # migrated pin's derivation takes `tackPins` through callPackage and reads its source and version
-  # off the lock instead of metadata.json.
+  # The vendored tack resolver, as a package-set member: a pin's derivation takes `tackPins`
+  # through callPackage and reads its source and version off the lock rather than a per-feature
+  # metadata record.
   tackPins = import ./../.tack;
 
   # ── config builders (lib/builders.nix) ──
@@ -49,7 +46,7 @@
 
   # Both members land in every package set this file builds, so a derivation reads
   # them through callPackage like a build dependency.
-  baseOverlay = _final: _prev: {inherit pinMeta tackPins flakePackages;};
+  baseOverlay = _final: _prev: {inherit tackPins flakePackages;};
 
   # The unstable set gets baseOverlay only: it is read as `pkgs.unstable`, a member of
   # the set above it, so it must never ask for itself.
@@ -79,7 +76,7 @@ in {
   # reaching through a built configuration (`homeConfigurations.<key>.pkgs`).
   inherit hostsWithPkgs;
   # Keyed by system: tests build feature packages against the exact set the hosts get
-  # (pinMeta + flakePackages + `pkgs.unstable`), so a suite cannot drift from production.
+  # (tackPins + flakePackages + `pkgs.unstable`), so a suite cannot drift from production.
   inherit pkgsFor;
   nixosConfigurations = buildNixosConfigurations hostsWithPkgs;
   homeConfigurations = buildHomeConfigurations hostsWithPkgs;

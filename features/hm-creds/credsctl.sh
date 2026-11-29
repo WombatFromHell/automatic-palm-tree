@@ -97,8 +97,7 @@ need_record() {
 need_field() { [[ $1 =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "invalid field name '$1' (letters, digits, _)" 1; }
 
 usage() {
-  # These strings name variables rather than expand them, so they stay single-quoted — the same
-  # directive lib/updater.sh carries for the same case.
+  # These strings name variables rather than expand them, so they stay single-quoted.
   # shellcheck disable=SC2016
   printf '%s\n' \
     "usage: credsctl <command> ..." \

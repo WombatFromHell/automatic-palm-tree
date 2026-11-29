@@ -1,6 +1,5 @@
 {
   stdenv,
-  fetchurl,
   patchelf,
   glib,
   makeWrapper,
@@ -16,15 +15,14 @@
   vulkan-loader,
   buildFHSEnv,
   lib,
-  pinMeta,
+  tackPins,
 }: let
-  # Mutable pin metadata, written by ./update.sh
-  pin = lib.importJSON ./metadata.json;
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. The tag template discovers the
+  # release, so `tack update zed` moves it (metadata.json's strategy "semver" said the same).
+  pin = tackPins._meta.zed;
 
   inherit (pin) version;
 
-  # Release asset URL + hash come from the shared pin contract
-  asset = pinMeta.releaseAsset pin stdenv.hostPlatform.system;
 
   executableName = "zed";
 
@@ -70,25 +68,19 @@ in
       vulkan-loader
     ];
 
-    src = fetchurl asset;
+    # tack unpacks the locked tarball into a store dir whose name is the pin's, so there is no
+    # unpackPhase here and no compression assumption to keep in sync with upstream.
+    src = tackPins.zed;
 
-    phases = ["unpackPhase" "installPhase"];
+    phases = ["installPhase"];
 
-    # NOTE: do not use stdenv's default unpackPhase — unpackFile cd's into the
-    # single top-level dir (zed.app) and sets a relative sourceRoot, which
-    # breaks the appdir lookup below.
-    unpackPhase = ''
-      tar xzf "$src"
-    '';
 
     installPhase = ''
-      appdir="$(find . -maxdepth 1 -type d -name '*.app' -print -quit)"
-
       mkdir -p $out/{bin,libexec,share}
 
-      cp "$appdir/bin/zed"       $out/bin/
-      cp "$appdir/libexec/zed-editor" $out/libexec/
-      cp -R "$appdir/share"/* $out/share/
+      cp "$src/bin/zed" $out/bin/
+      cp "$src/libexec/zed-editor" $out/libexec/
+      cp -R "$src/share"/* $out/share/
 
       # Patch both binaries and wrap them with LD_LIBRARY_PATH, identically
       rpath="${lib.makeLibraryPath ([stdenv.cc.cc] ++ finalAttrs.buildInputs)}"
@@ -111,6 +103,7 @@ in
       changelog = "https://github.com/zed-industries/zed/releases/tag/v${finalAttrs.version}";
       mainProgram = executableName;
       license = licenses.gpl3Only;
-      platforms = pinMeta.pinnedSystems pin;
+      # The pinned asset is the x86_64 release, the only system this flake's hosts run.
+      platforms = ["x86_64-linux"];
     };
   })

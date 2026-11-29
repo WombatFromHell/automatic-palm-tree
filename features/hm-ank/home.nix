@@ -1,4 +1,4 @@
-# 'ank': the Ank CLI, built from the pinned commit in ./metadata.json (see ./_package.nix).
+# 'ank': the Ank CLI, built from the commit .tack pins (see ./_package.nix).
 #
 # Opt-in through the host feature list (hosts/<host>/default.nix or a profile → "hm-ank"), like
 # every other feature — the feature list is the gate, no extra enable flag.

@@ -1,16 +1,14 @@
 {
   stdenv,
-  fetchurl,
   lib,
-  pinMeta,
+  tackPins,
 }: let
-  # Mutable pin metadata, written by ./update.sh
-  pin = lib.importJSON ./metadata.json;
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. The tag template discovers the
+  # release, so `tack update ghostty` moves it (metadata.json's strategy "semver" said the same).
+  pin = tackPins._meta.ghostty;
 
   inherit (pin) version;
 
-  # Release asset URL + hash come from the shared pin contract
-  asset = pinMeta.releaseAsset pin stdenv.hostPlatform.system;
 in
   # Ghostty upstream ships no binary release, so this takes the pkgforge AppImage
   # instead of nixpkgs' `ghostty`, which builds from source with zig. The AppImage's
@@ -32,7 +30,9 @@ in
     pname = "ghostty-bin";
     inherit version;
 
-    src = fetchurl asset;
+    # The AppImage is the raw download: tack keeps it as one file, which is what the unpack below
+    # needs to copy and extract.
+    src = tackPins.ghostty;
 
     phases = ["unpackPhase" "installPhase"];
 
@@ -71,6 +71,7 @@ in
       changelog = "https://ghostty.org/docs/install/release-notes/${builtins.replaceStrings ["."] ["-"] finalAttrs.version}";
       license = licenses.mit;
       mainProgram = "ghostty";
-      platforms = pinMeta.pinnedSystems pin;
+      # The pinned asset is the x86_64 AppImage, the only system this flake's hosts run.
+      platforms = ["x86_64-linux"];
     };
   })

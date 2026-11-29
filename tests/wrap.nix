@@ -15,7 +15,7 @@ let
   standalone = s.hmCfg (s.fixtureHost false gpuFeatures fixture);
   nvidiaHost = s.hmCfg (s.fixtureHost false gpuFeatures (fixture // {nixgl.wrapper = "nvidiaPrime";}));
   # The derivation before the wrap, called the way production does (support.nix's rawFeaturePkgs):
-  # pinMeta comes from the overlay, and hm-brave reads pkgs.unstable.
+  # tackPins comes from the overlay, and hm-brave reads pkgs.unstable.
   raw = s.rawFeaturePkgs;
 
   # hm-brave wraps its bin entries unconditionally, so flags are the only difference between

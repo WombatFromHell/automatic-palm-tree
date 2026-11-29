@@ -4,14 +4,17 @@
 # Cargo.lock (same reason tests/home.nix's yazi check forces only `version`).
 let
   s = import ./support.nix;
-  inherit (s) lib pkgs;
-  # Read straight from lib/pin-meta.nix, the way tests/pins.nix does, so a pin's own contract is
-  # checked rather than the copy the package-set overlay hands out.
-  pinMeta = import ../lib/pin-meta.nix {inherit lib;};
+  inherit (s) pkgs;
+  # Read straight from the vendored resolver, the way tests/pins.nix does, so the pin's own
+  # record is checked rather than the copy the package-set overlay hands out.
+  tackPins = import ../.tack;
+  pinsToml = builtins.fromTOML (builtins.readFile ../.tack/pins.toml);
 
-  # Called exactly as production does: pinMeta arrives through the loader's package set.
+  # Called exactly as production does: tackPins arrives through the loader's package set.
   package = pkgs.callPackage ../features/hm-ank/_package.nix {};
-  pin = builtins.fromJSON (builtins.readFile ../features/hm-ank/metadata.json);
+  # A frozen pin has no tag to read, so the lock carries a rev and no version; the derivation
+  # stores that rev as its `version`, which is what names the derivation.
+  pin = tackPins._meta.ank;
 in {
   # `cargo install --git https://github.com/haksolot/ank ank-cli` builds one package. The workspace
   # also has auto-discovered `src/bin` targets in ank-core and ank-contract, so an unrestricted
@@ -28,7 +31,7 @@ in {
   # Only derivation attributes are forced — no build, no crate fetch.
   testAnkOutputIsAStorePathNamedForThePin = {
     expr = package.drvAttrs.name;
-    expected = "ank-cli-${pin.version}";
+    expected = "ank-cli-${pin.rev}";
   };
 
   # Crates are vendored from the committed Cargo.lock, so the build reaches no network and there is
@@ -45,20 +48,19 @@ in {
     expected = false;
   };
 
-  # The command the package promises, and the pin it was built from: a fixed revision (`strategy:
-  # none`), a source nar (`kind: nar`), and only the one system this flake's hosts run.
+  # The command the package promises, and the pin it was built from: the rev pins.toml freezes,
+  # resolved by the lock, and only the one system this flake's hosts run.
   testAnkNamesItsProgramAndPin = {
     expr = {
       mainProgram = package.meta.mainProgram;
       version = package.drvAttrs.version;
-      inherit (pin) kind strategy;
-      systems = pinMeta.pinnedSystems pin;
+      frozen = pinsToml.inputs.ank.frozen;
+      systems = package.meta.platforms;
     };
     expected = {
       mainProgram = "ank";
-      inherit (pin) version;
-      kind = "nar";
-      strategy = "none";
+      version = pin.rev;
+      frozen = pin.rev;
       systems = ["x86_64-linux"];
     };
   };

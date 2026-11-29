@@ -73,7 +73,7 @@ fi
 # text it wraps. These are shipped as-is, so the gate lints them itself (~0MB, ~1s, no nix).
 # shortcut: inline text passed to writeShellScriptBin (features/hm-gpg/home.nix's pinentry-fallback)
 # is not covered here -- upgrading means routing that text through a wrapper the gate builds.
-lint_files=(bootstrap.sh update-all.sh lib/updater.sh lib/cache-check.sh lib/style.sh install.sh
+lint_files=(bootstrap.sh lib/cache-check.sh lib/style.sh install.sh
   terraform.sh lib/confirm.sh
   features/hm-gpg/pinentry-tmux.sh features/hm-gpg/pinentry-zellij.sh
   features/hm-nasmount/nasmount-sshfs.sh features/hm-brave/verify.sh)
@@ -127,67 +127,6 @@ bats_verdict() {
     grep -E '^not ok|^# ' "$file" | tail -20
     fail=1
   fi
-}
-
-# Byte-parity between the two template expanders, which live in different runtimes:
-# lib/updater.sh render_url (bash, at fetch time) and lib/pin-meta.nix releaseAsset
-# (Nix, at eval time). Both must produce the same URL for every pin and system, or a pin update
-# drifts silently and only shows up as a build-time hash mismatch.
-# One eval lists every pin and system; the bash side expands the same list. Per-pin evals cost
-# ~2.9s each (nixpkgs re-imported), which was most of the gate's runtime. It shares nothing with
-# the suites, so it runs as a job inside the wave window rather than after every verdict.
-parity() {
-  local par=0 pins
-  local par0=$SECONDS
-  local parout
-  # The single quotes are deliberate: `${f}` and the `./` paths must reach Nix unexpanded.
-  # shellcheck disable=SC2016
-  parout=$(TEST_SCOPE_NAME=parity tests/nix-eval.sh "$mem" -- nix eval --impure --raw --expr '
-    let lib = (builtins.getFlake (toString ./.)).inputs.nixpkgs.lib;
-        pinMeta = import ./lib/pin-meta.nix {inherit lib;};
-        dirs = builtins.attrNames (lib.filterAttrs (_: t: t == "directory") (builtins.readDir ./features));
-        line = f: let
-          pin = builtins.fromJSON (builtins.readFile ./features/${f}/metadata.json);
-        in
-          lib.concatMapStringsSep "\n"
-            (s: "${f}:${s}:${pin.version}:${(pinMeta.releaseAsset pin s).url}")
-            (pinMeta.pinnedSystems pin);
-    in
-      lib.concatMapStringsSep "\n" line
-        (lib.filter (f: builtins.pathExists ./features/${f}/metadata.json) dirs)
-  ' 2>&1) || {
-    echo "FAIL parity (nix eval)"
-    par=1
-  }
-  # The eval result is a line-per-pin list; tests/nix-eval.sh's peak line is not part of it.
-  split_peak "$parout"
-  pins="$body"
-  while IFS=: read -r feature sys ver want; do
-    # A pin line always carries a URL in the fourth field. nix's stderr is captured here so the peak
-    # line survives, which means a transient fetch warning (`waiting for another Nix process to
-    # finish fetching input 'path:...') can arrive as a line -- without this it would be sourced as
-    # `features/<warning>/update.sh` and compared as an empty URL.
-    [ -n "$feature" ] && [ -n "$want" ] || continue
-    got=$(
-      # Every features/*/update.sh is a symlink to lib/updater.sh (pinned by tests/pins.nix), which
-      # is shellchecked on its own. The path is a variable, so the directive tells shellcheck to
-      # accept the source without following it; naming the target would only resolve relative to
-      # wherever shellcheck happens to be invoked.
-      # shellcheck source=/dev/null
-      . "features/$feature/update.sh"
-      render_url "$sys" "$ver"
-    )
-    if [ "$want" != "$got" ]; then
-      echo "FAIL parity features/$feature $sys"
-      echo "  nix:  $want"
-      echo "  bash: $got"
-      par=1
-    fi
-  done <<<"$pins"
-  if [ "$par" = 0 ]; then
-    echo "ok   expander parity  $peak  secs=$((SECONDS - par0))s"
-  fi
-  return "$par"
 }
 
 # tests/nix-eval.sh reports the scope's highest memory on stderr. Keep the suite's own output on
@@ -257,7 +196,7 @@ throttle() {
   while [ "$(jobs -r | wc -l)" -ge "$1" ]; do wait -n; done
 }
 
-# `nix develop` is where the pin updaters run (features/*/update.sh -> lib/updater.sh), so the
+# `nix develop` is where `tack update <pin>` runs, so the tools it needs must resolve from the
 # tools they need must resolve from the devShell, not from whatever the host installed. terraform.sh
 # is the same claim for the disk tools: the installer ISO is not this devShell, so the gate is where
 # "the script only uses tools we ship" gets checked.
@@ -269,9 +208,9 @@ throttle() {
 devtools=$(mktemp "${TMPDIR:-/tmp}/gate-tools.XXXXXX")
 # The single quotes below are deliberate: `$t` must reach the inner bash unexpanded.
 # shellcheck disable=SC2016
-gate "nix develop resolves the updater, disk and parallel tools" devshell nix develop --command \
+gate "nix develop resolves tack, disk and parallel tools" devshell nix develop --command \
   env DEVTOOLS_OUT="$devtools" bash -c 'rc=0
-    for t in curl jq nix bats parallel shellcheck shfmt sfdisk blkid mkfs.vfat mkfs.ext4 mcopy nix-unit; do
+    for t in tack curl jq nix bats parallel shellcheck shfmt sfdisk blkid mkfs.vfat mkfs.ext4 mcopy nix-unit; do
       p=$(command -v "$t" 2>/dev/null || true)
       printf "%s=%s\n" "$t" "$p" >>"$DEVTOOLS_OUT"
       if [ -z "$p" ] && [ "$t" != nix-unit ]; then rc=1; fi
@@ -358,19 +297,12 @@ for i in "${!wave_jobs[@]}"; do
   throttle 3
   launch "${wave_jobs[i]}" "$i"
 done
-# parity is cheap (31MB) and shares nothing with the suites, so it joins the wave rather than
-# taking the last serial stretch of the script.
-(
-  parity >"$wave/parity" 2>&1
-  printf '%s' "$?" >"$wave/parity.rc"
-) &
 wait
 collect "shipped shell lint" "$wave/lint"
 for i in "${!wave_jobs[@]}"; do
   label="${wave_jobs[i]#*|}"
   verdict "${label%%|*}" "$wave/$i"
 done
-collect "expander parity" "$wave/parity"
 if [ "$drive" = 0 ]; then
   echo "skip tests/vm-fixture.nix [drive tier: tests/run.sh --drive]"
 fi
@@ -460,7 +392,7 @@ fi
 # gigabyte, so it runs separately with `bats tests/vm-check.bats`. A vm-*.bats suite added to the
 # list below would boot a guest inside a gate whose point is that it only evaluates.
 stub_suites=(tests/bootstrap.bats tests/build-harness.bats tests/njust.bats tests/creds.bats
-  tests/creds-sops.bats tests/xilo.bats tests/updater.bats tests/install.bats tests/cache-check.bats
+  tests/creds-sops.bats tests/xilo.bats tests/install.bats tests/cache-check.bats
   tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/brave-verify.bats)
 for suite in "${stub_suites[@]}"; do
   case "$suite" in
@@ -530,8 +462,8 @@ else
   rm -rf "$tiers"
 fi
 
-# Byte-parity and the shipped-shell lint both ran after every verdict, alone; they are jobs in the
-# wave above now, so their verdict lines are printed inside the wave window.
+# The shipped-shell lint runs as a job in the wave above, so its verdict line prints inside the
+# wave window.
 
 echo "gate wall secs=${SECONDS}s"
 

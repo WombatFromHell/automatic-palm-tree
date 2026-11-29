@@ -6,7 +6,7 @@ let
   s = import ./support.nix;
   inherit (s) pkgs;
 
-  # Called the way production does: hm-brave reads pkgs.unstable, pinMeta arrives via the overlay.
+  # Called the way production does: hm-brave reads pkgs.unstable, tackPins arrives via the overlay.
   brave = args: pkgs.unstable.callPackage ../features/hm-brave/_package.nix args;
 in {
   # --no-sandbox switches the namespace sandbox off, and the sandbox works here (brave://sandbox

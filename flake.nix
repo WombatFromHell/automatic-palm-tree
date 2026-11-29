@@ -130,9 +130,8 @@
       }
     );
 
-    # The pin updaters (features/*/update.sh -> lib/updater.sh), the eval gate and the nix-unit
-    # tier need these tools; `nix develop` is where they resolve rather than whatever the host
-    # installed.
+    # `tack update`, the eval gate and the nix-unit tier need these tools; `nix develop` is where
+    # they resolve rather than whatever the host installed.
     devShells = lib.genAttrs supportedSystems (
       system: let
         pkgs = cfg.pkgsFor.${system};
@@ -140,9 +139,11 @@
         default = pkgs.mkShell {
           packages = with pkgs;
           # `parallel` is what `bats --jobs` needs; without it bats runs 0 tests and exits 1.
-          # `gnupg` is what lib/updater.sh needs to verify a published checksum's signature
+          # `gnupg` is what tests/brave-verify.bats needs to read a published checksum's signature
           # against the vendored keyring; the suite stubs curl/nix but calls real gpg.
-            [curl jq nix bats parallel shellcheck shfmt nix-unit gnupg]
+            # The tack CLI, from the same input the vendored resolver in .tack/ comes from: this is
+            # where `tack update <pin>` runs.
+            [curl jq nix bats parallel shellcheck shfmt nix-unit gnupg inputs.tack.packages.${system}.tack]
             ++
             # terraform.sh's tools: the table reader and partition writer, the signature reader, the
             # five filesystem formatters and mtools for reading an ESP that lives in a file

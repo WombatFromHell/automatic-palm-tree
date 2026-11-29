@@ -1,11 +1,95 @@
 {
   "$declared": {
-    "tmux": "github:tmux/tmux",
-    "dsh": "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
-    "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
+    "ank": "github:haksolot/ank?rev=b4284268682ccbb1876a35ea6e293eae04eeda8d",
     "brave": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb",
     "brave-checksum": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256",
-    "brave-checksum-asc": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc"
+    "brave-checksum-asc": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc",
+    "dsh": "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
+    "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
+    "pibolt": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.xz",
+    "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
+    "tmux": "github:tmux/tmux",
+    "yazi": "github:rylos/yazi?rev=7c7e147af5e628c45997aea1465d656b6a5b8bce",
+    "zed": "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
+  },
+  "ank": {
+    "type": "github",
+    "owner": "haksolot",
+    "repo": "ank",
+    "rev": "b4284268682ccbb1876a35ea6e293eae04eeda8d",
+    "narHash": "sha256-m+Sa6OvwunyzeH8IMxd05Is8SkDmPmcqFsfz2tcgmvc=",
+    "lastModified": 1795440924,
+    "archive": {
+      "hash": "sha256-djEZbTLlHjlgtfk96ZE7uMLPpu1Mk6JXJ3AxJBdSEm4=",
+      "outHash": "sha256-wESq5KMAqGMqjW23SHuVnqUHY89D8RvxcEuk0z4Oa/E="
+    },
+    "public": true
+  },
+  "brave": {
+    "type": "fixed",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb",
+    "sha256": "sha256-LZ0eZk79YDQ8dzJMg2vkAsvlfOElSZdVhN+n0HPxVqU=",
+    "unpack": "file",
+    "tag": "v1.100.58",
+    "version": "1.100.58"
+  },
+  "brave-checksum": {
+    "type": "fixed",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb.sha256",
+    "sha256": "sha256-hF6NRblxehpcBD1Hek0Bs1nxYZEpF7QgzKSkj/sfp3M=",
+    "unpack": "file",
+    "tag": "v1.100.58",
+    "version": "1.100.58"
+  },
+  "brave-checksum-asc": {
+    "type": "fixed",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb.sha256.asc",
+    "sha256": "sha256-7rdhN/7YOMJGEbZlvAZkYfCPoX1KzsteV5Fbrh9A0AM=",
+    "unpack": "file",
+    "tag": "v1.100.58",
+    "version": "1.100.58"
+  },
+  "dsh": {
+    "type": "github",
+    "owner": "deepseek-ai",
+    "repo": "deepseek-harness",
+    "rev": "38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
+    "narHash": "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg=",
+    "lastModified": 1794547567,
+    "archive": {
+      "hash": "sha256-scuxN1da2RUfAznUOHmAFXKmGcWyUTxrCwTywYk5caI=",
+      "outHash": "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg="
+    },
+    "public": true
+  },
+  "ghostty": {
+    "type": "fixed",
+    "url": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v1.4.0/Ghostty-1.4.0-x86_64.AppImage",
+    "sha256": "sha256-UK1Pi1SgHn1BQm59Ev+unIiqHFFqwUB1XivKWW4dKuY=",
+    "unpack": "file",
+    "tag": "v1.4.0",
+    "version": "1.4.0"
+  },
+  "pibolt": {
+    "type": "fixed",
+    "url": "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.4.0/pi-bolt-linux-x64.tar.xz",
+    "sha256": "sha256-cHVmi7H97tw0Lzt6VSmM+tpu2t+/oJiUDrcGySG+rSc=",
+    "unpack": "tarball",
+    "tag": "bolt-v1.4.0",
+    "version": "1.4.0"
+  },
+  "piweb": {
+    "type": "github",
+    "owner": "jmfederico",
+    "repo": "pi-web",
+    "rev": "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
+    "narHash": "sha256-NR/U7nIpu4YKwI0QPgKzY6TRJqe/ajSwQg96/BYQwms=",
+    "lastModified": 1795092161,
+    "archive": {
+      "hash": "sha256-yJeI04P1P5sUI/YdQrrQFOg4WgcmieE6AxNRECtk394=",
+      "outHash": "sha256-NR/U7nIpu4YKwI0QPgKzY6TRJqe/ajSwQg96/BYQwms="
+    },
+    "public": true
   },
   "tmux": {
     "type": "github",
@@ -22,54 +106,25 @@
     "tag": "3.8",
     "version": "3.8"
   },
-  "dsh": {
+  "yazi": {
     "type": "github",
-    "owner": "deepseek-ai",
-    "repo": "deepseek-harness",
-    "rev": "38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
-    "narHash": "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg=",
-    "lastModified": 1794547567,
+    "owner": "rylos",
+    "repo": "yazi",
+    "rev": "7c7e147af5e628c45997aea1465d656b6a5b8bce",
+    "narHash": "sha256-dXXommoX7DqWoRttnO93+tk1cTljUmUlEcbAh5cbRDg=",
+    "lastModified": 1793703515,
     "archive": {
-      "hash": "sha256-scuxN1da2RUfAznUOHmAFXKmGcWyUTxrCwTywYk5caI=",
-      "outHash": "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg="
+      "hash": "sha256-w8KwkthZM+6e3CFFNCtO+5jlDfUK2IrhT9ymqQIriOU=",
+      "outHash": "sha256-3ypEU/kcJQafwqbUC8gB9NHumHtc2jCcBCTGqad3dVk="
     },
     "public": true
   },
-  "piweb": {
-    "type": "github",
-    "owner": "jmfederico",
-    "repo": "pi-web",
-    "rev": "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
-    "narHash": "sha256-NR/U7nIpu4YKwI0QPgKzY6TRJqe/ajSwQg96/BYQwms=",
-    "lastModified": 1795092161,
-    "archive": {
-      "hash": "sha256-yJeI04P1P5sUI/YdQrrQFOg4WgcmieE6AxNRECtk394=",
-      "outHash": "sha256-NR/U7nIpu4YKwI0QPgKzY6TRJqe/ajSwQg96/BYQwms="
-    },
-    "public": true
-  },
-  "brave": {
+  "zed": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb",
-    "sha256": "sha256-LZ0eZk79YDQ8dzJMg2vkAsvlfOElSZdVhN+n0HPxVqU=",
-    "tag": "v1.100.58",
-    "version": "1.100.58",
-    "unpack": "file"
-  },
-  "brave-checksum": {
-    "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb.sha256",
-    "sha256": "sha256-hF6NRblxehpcBD1Hek0Bs1nxYZEpF7QgzKSkj/sfp3M=",
-    "tag": "v1.100.58",
-    "version": "1.100.58",
-    "unpack": "file"
-  },
-  "brave-checksum-asc": {
-    "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb.sha256.asc",
-    "sha256": "sha256-7rdhN/7YOMJGEbZlvAZkYfCPoX1KzsteV5Fbrh9A0AM=",
-    "tag": "v1.100.58",
-    "version": "1.100.58",
-    "unpack": "file"
+    "url": "https://github.com/zed-industries/zed/releases/download/v1.30.2/zed-linux-x86_64.tar.gz",
+    "sha256": "sha256-IQ5qCNxTQxIyVN+pud16boKOasKxD5jNTtG9fWjMot8=",
+    "unpack": "tarball",
+    "tag": "v1.30.2",
+    "version": "1.30.2"
   }
 }

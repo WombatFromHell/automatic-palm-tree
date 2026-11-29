@@ -15,8 +15,8 @@ let
   # The commit the pin names: the archive rev, and the version the derivation carries.
   rev = "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3";
 in {
-  # The pin moved to .tack, so nothing else can name the version. lib/updater.sh stays for the
-  # five metadata-backed features; this one holds neither record.
+  # The pin moved to .tack, so nothing else can name the version, and the route it replaced is
+  # gone everywhere: this feature holds neither a metadata record nor an updater script.
   testPiWebHoldsNoMetadataPin = {
     expr = {
       metadata = builtins.pathExists ../features/hm-piweb/metadata.json;
@@ -28,8 +28,8 @@ in {
     };
   };
 
-  # Frozen by rev in pins.toml (metadata.json carried strategy = "none", so an ordinary update
-  # never moved the pin), and fetched at build time so evaluating a config downloads nothing.
+  # Frozen by rev in pins.toml, so tag discovery never moves the pin, and fetched at build time
+  # so evaluating a config downloads nothing.
   testPiWebPinIsDeclaredFrozenAndBuildFetched = {
     expr = {
       frozen = pinsToml.inputs.piweb.frozen;

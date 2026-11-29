@@ -26,7 +26,7 @@ let
       inherit lib hostLib hostOptions;
       self = dir;
     };
-  # The loader's own package set, keyed by system: unfree allowed, pinMeta and flakePackages
+  # The loader's own package set, keyed by system: unfree allowed, tackPins and flakePackages
   # injected, and `pkgs.unstable` present, so a suite can callPackage a feature's _package.nix
   # exactly as production does. Lazy — suites that never touch it pay nothing for the eval.
   # A let binding, not an attrset member, so fixtureHost below can pass it to the builders.

@@ -140,7 +140,7 @@ in
     phases = ["verifyPhase" "unpackPhase" "installPhase"];
 
     # Brave's signed checksum is this pin's trust proof, so it is checked inside the build, where it
-    # outlives lib/updater.sh (ADR-181df59203c4). Every input is a store path, so the phase needs no
+    # outlives whatever tool moves the pin (ADR-181df59203c4). Every input is a store path, so the phase needs no
     # network, and it runs before unpack so a deb that does not match is never extracted.
     verifyPhase = ''
       runHook preVerify

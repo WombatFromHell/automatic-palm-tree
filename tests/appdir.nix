@@ -55,7 +55,7 @@ let
     '')
     (lib.attrNames trees);
 
-  # callPackage finds pinMeta through support.nix's overlay, exactly as it does in production
+  # callPackage finds tackPins through support.nix's overlay, exactly as it does in production
   # where lib/default.nix injects it into the package set — so the derivation needs no argument.
   extracted =
     (pkgs.callPackage ../features/hm-ghostty/_package.nix {}).overrideAttrs

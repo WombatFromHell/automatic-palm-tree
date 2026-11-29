@@ -25,8 +25,6 @@ lib/               # pure loader, one concern per file
                    #   / joinUnitMounts (concat groups, never //)
                    #   / unitName (where -> unit name, exported so consumers and tests
                    #   name a unit exactly the way mkUnitMounts does)
-  pin-meta.nix     #   metadata.json contract: pinnedSystems, assetHash, depsHash, releaseAsset, gitSource
-  updater.sh       #   generic pin updater; features symlink it to their own update.sh
 modules/           # NixOS/HM modules the loader always imports
   cache-registry.nix caches.nix feature-options.nix host-facts.nix nix-settings.nix
   warnings-gate.nix defaults/{nixos,home-manager}.nix packages/pyz-wrapper.nix
@@ -44,7 +42,6 @@ bootstrap.sh       # day-zero switch: cache urls/keys via --option, then switch
 install.sh         # staged installer: prepare / terraform / deploy / postdeploy / reboot
 terraform.sh       # the only thing here that touches a drive (ADR-b77ec913151f)
 lib/confirm.sh     # one confirm per destructive step, shared by install.sh and terraform.sh
-update-all.sh      # feature updaters, then flake input bumps
 ```
 
 40 features: 14 home-only, 17 NixOS-only, 9 with both a `home.nix` and a `nixos.nix`;
@@ -59,7 +56,7 @@ flowchart TD
   D --> H["hosts.nix<br/>discover hosts/ → validate → enrich"]
   H --> HD["host records<br/>name, system, isNixOS, users,<br/>features, nixosModules, homeModules<br/>+ derived name / osUsernames / adminUsernames / hmUsernames"]
   D --> F["features.nix<br/>discover features/ → discoveredFeatures"]
-  HD --> P["hostsWithPkgs<br/>pkgs + pkgs.unstable + flakePackages + pinMeta"]
+  HD --> P["hostsWithPkgs<br/>pkgs + pkgs.unstable + flakePackages + tackPins"]
   F --> P
   P --> B["builders.nix"]
   B --> NC["nixosConfigurations.&lt;host&gt;"]
@@ -193,28 +190,26 @@ flowchart LR
   W --> G["modules/warnings-gate.nix<br/>the warning fails nix build /<br/>nix flake check / switch"]
 ```
 
-## Pin metadata
+## Pins
 
-Seven features are metadata-backed today (`hm-ank`, `hm-brave`, `hm-dsh`, `hm-ghostty`, `hm-tmux`, `hm-yazi`, `hm-zed`); each carries a
-`metadata.json` and a symlink to `lib/updater.sh` as its own `update.sh`
-(`update-all.sh` refuses a copy; `lib/updater.sh --install features/<name>` creates both). The template is expanded twice — once in Nix
-(`lib/pin-meta.nix releaseAsset`, at eval) and once in bash (`render_url`, at fetch) —
-and `tests/run.sh` diffs the two byte-for-byte for every pin and pinned system.
-
-Four pins are `kind: nar` with `strategy: none` (`hm-ank`, `hm-dsh`, `hm-tmux`, `hm-yazi`): their
-`version` is a commit, so the URL template renders a source archive (`pinMeta.gitSource`) and nothing
-ever discovers a newer revision — a bump is a deliberate `update.sh <rev>` with the hash re-fetched,
-and clears `depsHashes` so a lockfile-built derivation fails at eval naming the recompute.
+Every pin is declared once in `.tack/pins.toml` and resolved into `.tack/pins.lock.json`. The
+vendored resolver `.tack/default.nix` turns each lock entry into a fetched source plus `_meta`
+(rev, version, sha256, url), which is what a feature's `_package.nix` unpacks or builds.
 
 ```mermaid
 flowchart LR
-  J["features/&lt;name&gt;/metadata.json<br/>repo, version, kind, url, arches, hashes, depsHashes"] --> P["lib/pin-meta.nix<br/>pinnedSystems / assetHash / depsHash / releaseAsset / gitSource"]
-  P --> K["features/&lt;name&gt;/_package.nix<br/>fetchurl or fetchFromGitHub"]
-  U["lib/updater.sh"] --> J
-  U2["update-all.sh"] --> U
+  T[".tack/pins.toml<br/>url, tag pattern, frozen, sha256"] --> L[".tack/pins.lock.json<br/>resolved rev / version / hash"]
+  L --> R[".tack/default.nix<br/>tackPins: fetched source + _meta"]
+  R --> K["features/&lt;name&gt;/_package.nix<br/>src = tackPins.&lt;name&gt;"]
+  U["tack update [PIN]"] --> T
+  U --> L
 ```
 
-`pinMeta` and `flakePackages` are injected into every package set by `lib/default.nix` — one set
+A pin frozen by rev never moves on its own: bumping it is a deliberate edit of the rev with its
+sha256 re-fetched. Every other pin follows the tag pattern in its declaration, so `tack update`
+moves it and rewrites the hash in the same pass.
+
+`tackPins` and `flakePackages` are injected into every package set by `lib/default.nix` — one set
 per _system_, not per host, since every host here is x86_64-linux — so a feature reads them like a
 build dependency rather than threading arguments. Feature overlays are not baked into that set:
 they arrive as `nixpkgs.overlays` modules, appended at eval time.
@@ -416,12 +411,12 @@ flowchart LR
   E2["nix build .#nixosConfigurations.&lt;host&gt;.config.system.build.toplevel"] --> NC["system derivation"]
   E3["nix build .#homeConfigurations.&lt;user&gt;@&lt;host&gt;.activationPackage"] --> HC["HM activation derivation"]
   E4["bootstrap.sh &lt;host&gt;"] --> RB["systemd-run --user --scope (MemoryMax=3072M)<br/>sudo nixos-rebuild boot --install-bootloader<br/>+ registry urls/keys via --option"]
-  E5["update-all.sh [--flake|--check]"] --> UP["features/*/update.sh, symlinked to<br/>lib/updater.sh; a copy is refused"]
+  E5["tack update [PIN]"] --> UP[".tack/pins.toml → .tack/pins.lock.json;<br/>a frozen pin moves only by a deliberate rev edit"]
   E6["bootstrap.sh --standalone [--install] [--rebind[=DIR]]"] --> IN["pinned upstream installer, ostree plan:<br/>--enable-flakes, --persistence <dir> for a relocated store,<br/>then extra-trusted-users + nix-daemon restart;<br/>--rebind refused once nix is on PATH"]
   E7["credsctl (on PATH)<br/>list, encrypt, decrypt [--env], rm, init [--from-ssh], keys, get,<br/>set, rekey, recipients, protected, verify"] --> CR["credential records, one file each<br/>name.cred = systemd-creds, sealed to this machine<br/>name.sops.json / name.sops.yaml = sops, portable"]
   E8["nix run .#apps.&lt;system&gt;.cache-check &lt;host&gt;"] --> CF["eval-only cache pre-flight (lib/cache-check.sh):<br/>which caches the host's enabled features require<br/>but do not substitute from"]
   E9["nix run .#apps.&lt;system&gt;.style"] --> ST["lib/style.sh: every .nix through alejandra + statix,<br/>every .sh/.bats through shfmt + shellcheck, markdown through oxfmt (.ank excluded)<br/>tools from the app's runtimeInputs, not the host profile"]
-  E10["nix develop"] --> DEV["curl jq nix bats shellcheck shfmt nix-unit<br/>+ terraform.sh's disk tools (util-linux,<br/>dosfstools, mtools, e2fsprogs, btrfs-progs, xfsprogs):<br/>where features/*/update.sh and terraform.bats run"]
+  E10["nix develop"] --> DEV["curl jq nix bats parallel shellcheck shfmt nix-unit gnupg tack<br/>+ terraform.sh's disk tools (util-linux,<br/>dosfstools, mtools, e2fsprogs, xfsprogs):<br/>where `tack update` and terraform.bats run"]
   E11["install.sh --stage prepare|terraform|deploy|postdeploy|reboot <host>"] --> INS["staged installer on the target drive:<br/>prepare read-only + partition-table checksum,<br/>terraform through terraform.sh (--verify decides whether the stage asks),<br/>deploy nixos-install --root, postdeploy ssh keys + passwords,<br/>one confirm per stage (--force is the testing override)"]
   E12["terraform.sh --emit | --recipe <file> [--verify] [--record]"] --> DRV["reproduce hosts/<host>/terraform.json on its drive<br/>and re-read the drive before reporting success;<br/>mkfs is told the uuid the recipe declares;<br/>--record writes the identities into the recipe it was given"]
 ```

@@ -39,12 +39,12 @@ let
   # no GPU, so there is no nixGL wrapper to look for. Identity is name + version, never outPath —
   # forcing that would fetch the crate set behind Cargo.lock, exactly as the yazi check below.
   ank = s.pkgs.callPackage ../features/hm-ank/_package.nix {};
-  ankPin = builtins.fromJSON (builtins.readFile ../features/hm-ank/metadata.json);
+  ankPin = s.pkgs.tackPins._meta.ank;
 
   # hm-pibolt is an unpack-and-symlink vendor binary, so only pname/version are forced here: forcing
   # outPath is the download. Its layout is the derivation's own installCheckPhase, at build time.
   pibolt = s.pkgs.callPackage ../features/hm-pibolt/_package.nix {};
-  piboltPin = builtins.fromJSON (builtins.readFile ../features/hm-pibolt/metadata.json);
+  piboltPin = s.pkgs.tackPins._meta.pibolt;
 
   # The copies of one derivation that reached PATH. Absence is allowed — which GUI features a
   # host enables is the host's business — so the companion check below keeps this from going
@@ -140,7 +140,7 @@ let
       ((lib.length (fxInstalled pibolt))
         == 1
         && (lib.head (fxInstalled pibolt)).outPath == pibolt.outPath
-        && (lib.head (fxInstalled pibolt)).version == (lib.removePrefix "bolt-" piboltPin.version)
+        && (lib.head (fxInstalled pibolt)).version == piboltPin.version
         && (lib.head (fxInstalled pibolt)).meta.mainProgram == "pi"))
 
     # The pinned fork build is what the program module installs. The upstream wrapper inherits
@@ -148,13 +148,13 @@ let
     # Only `version` is forced: forcing outPath would fetch the crate set behind Cargo.lock.
     (ck "programs.yazi installs the pinned fork build"
       (cfg.programs.yazi.enable
-        && (cfg.programs.yazi.package.version == (builtins.fromJSON (builtins.readFile ../features/hm-yazi/metadata.json)).version)))
+        && (cfg.programs.yazi.package.version == s.pkgs.tackPins._meta.yazi.rev)))
 
     # The CLI reaches PATH through home.packages, exactly once, carrying the pinned commit as its
     # version. This is the `~/.cargo/bin` promise in eval form: the package is a store derivation,
     # so there is no cargo-install step that could write into the home directory.
     (ck "the standalone host gets the pinned ank-cli on PATH exactly once"
-      (lib.length (installed ank) == 1 && (lib.head (installed ank)).version == ankPin.version))
+      (lib.length (installed ank) == 1 && (lib.head (installed ank)).version == ankPin.rev))
 
     # hm-base ships packages, not program flags; that contract shows up in the
     # host's own package list, which is what the profile actually promises.

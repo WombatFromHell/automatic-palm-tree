@@ -65,8 +65,7 @@ frozen = "7f2a35ad3321f9ba57a1062ca73b1f3ff26aca53"
 
 [inputs.dsh]
 # Frozen by rev: every release tag is prerelease, so tag discovery would lock onto a tag the
-# build must not follow, and `tack update` must never move this pin. metadata.json's strategy
-# was "none", which said the same thing.
+# build must not follow, and `tack update` must never move this pin.
 url = "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced"
 type = "fetch"
 fetch_mode = "build"
@@ -81,7 +80,7 @@ fetch_mode = "build"
 frozen = "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"
 
 # Brave is one release split into three pins: the deb, the published checksum, and that checksum's
-# signature. Nothing freezes them -- metadata.json's strategy was "latest" -- so `tack update` moves
+# signature. Nothing freezes them, so `tack update` moves
 # all three together, and the build compares the checksum against the deb (features/hm-brave/verify.sh).
 [inputs.brave]
 url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb"
@@ -97,3 +96,42 @@ tag = "v{version}"
 url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc"
 type = "fixed"
 tag = "v{version}"
+
+# zed, ghostty and pi-bolt are release assets: a fixed pin whose url names the asset, whose tag
+# pattern discovers the release, and whose sha256 is the asset's own hash. `tack update <pin>` moves
+# them; the tag pattern is what discovers the release.
+
+# ponytail: the arch token is a literal, not a lookup. Every host here is x86_64-linux, so one pin
+# per asset is enough; a second architecture means one pin per arch, and the derivation picks it.
+[inputs.zed]
+url = "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
+type = "fixed"
+tag = "v{version}"
+
+[inputs.ghostty]
+url = "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage"
+type = "fixed"
+tag = "v{version}"
+
+# The asset url names the tag, not the version numbers. The tag pattern is the channel filter:
+# the repo also publishes android-v*/ios-v*, which `bolt-v{version}` never matches.
+[inputs.pibolt]
+url = "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.xz"
+type = "fixed"
+tag = "bolt-v{version}"
+
+# Source archives, frozen by rev, so no `tack update` moves them. yazi is built by the
+# unstable package set, but the pin itself is set-independent.
+[inputs.yazi]
+url = "github:rylos/yazi?rev=7c7e147af5e628c45997aea1465d656b6a5b8bce"
+type = "fetch"
+fetch_mode = "build"
+frozen = "7c7e147af5e628c45997aea1465d656b6a5b8bce"
+
+[inputs.ank]
+# The commit this pin froze before is gone upstream (api.github.com reports "No commit found for
+# SHA"), so it re-points at tag v0.9.5. Frozen means deliberate bumps.
+url = "github:haksolot/ank?rev=b4284268682ccbb1876a35ea6e293eae04eeda8d"
+type = "fetch"
+fetch_mode = "build"
+frozen = "b4284268682ccbb1876a35ea6e293eae04eeda8d"
