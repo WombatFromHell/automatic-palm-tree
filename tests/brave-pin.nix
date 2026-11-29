@@ -47,7 +47,8 @@ let
       outputHashMode = "flat";
     };
 
-  checksum = fixedPin "brave-checksum" (builtins.hashString "sha256" checksumContent)
+  checksum =
+    fixedPin "brave-checksum" (builtins.hashString "sha256" checksumContent)
     "file://${mockChecksum}";
 
   # The pin's URL is the mock deb itself: proves the fetch shape carries the asset, not an archive.

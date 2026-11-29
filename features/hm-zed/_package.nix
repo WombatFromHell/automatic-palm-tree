@@ -23,7 +23,6 @@
 
   inherit (pin) version;
 
-
   executableName = "zed";
 
   # FHS Wrapper Definition
@@ -73,7 +72,6 @@ in
     src = tackPins.zed;
 
     phases = ["installPhase"];
-
 
     installPhase = ''
       mkdir -p $out/{bin,libexec,share}

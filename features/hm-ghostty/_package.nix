@@ -8,7 +8,6 @@
   pin = tackPins._meta.ghostty;
 
   inherit (pin) version;
-
 in
   # Ghostty upstream ships no binary release, so this takes the pkgforge AppImage
   # instead of nixpkgs' `ghostty`, which builds from source with zig. The AppImage's
