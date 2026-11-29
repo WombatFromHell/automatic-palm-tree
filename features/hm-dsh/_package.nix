@@ -79,7 +79,7 @@ in
       fetcherVersion = 4;
       # Literal beside the pin: the moved commit changes the lockfile, so a moved pin must be
       # recomputed here rather than silently built against the previous closure.
-      hash = "sha256-GdVkFooNVb4xNnXqjZW6ZbRgGGFhlioYTqbBdFms82g=";
+      hash = "sha256-md84fDBaEnqdQxlsTpaGTkGWWH1dLUGwlSp0EJ+aOA4=";
     };
 
     # pnpm's hooks read their flag arrays through concatTo, which stdenv only defines under

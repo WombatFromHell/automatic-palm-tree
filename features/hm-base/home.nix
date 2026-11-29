@@ -17,6 +17,7 @@
       ripgrep
       starship
       topgrade
+      pkgs.unstable.tmux
       tuckr
       zoxide
 

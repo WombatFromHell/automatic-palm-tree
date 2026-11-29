@@ -11,7 +11,5 @@ _: {
     "hm-nixgl"
     #
     "hm-brave"
-    #
-    "hm-tmux"
   ];
 }

@@ -15,11 +15,11 @@ tests/nix-eval.bats assert 8
 tests/terraform.bats assert 251
 tests/xilo.bats assert 42
 tests/configs.nix checks 28
-tests/home.nix checks 23
+tests/home.nix checks 21
 tests/mounts.nix checks 8
 tests/outputs.nix checks 13
 tests/wrap.nix checks 15
-tests/ank.nix attrs 5
+tests/ank.nix attrs 3
 tests/caches.nix attrs 14
 tests/dsh.nix attrs 9
 tests/filesystems.nix attrs 60

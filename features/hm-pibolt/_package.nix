@@ -8,7 +8,6 @@
   # filter metadata.json carried: the repo also publishes android-v*/ios-v* releases, and
   # `bolt-v{version}` never matches those, so `tack update pibolt` moves only the desktop tags.
   pin = tackPins._meta.pibolt;
-
 in
   # Upstream ships a prebuilt bun single-file executable, so nothing here compiles. The tarball is
   # one directory holding `pi`, `pi-start` and the resources `pi` resolves beside itself —
@@ -29,8 +28,9 @@ in
     # tack unpacks the locked tarball into a store dir whose name is the pin's, so there is no
     # unpackPhase here and no xz assumption to keep in sync with upstream.
     src = tackPins.pibolt;
-    phases = ["installPhase"];
-
+    # An explicit phase list replaces stdenv's default one, so the install check below only runs
+    # because it is named here.
+    phases = ["installPhase" "installCheckPhase"];
     nativeBuildInputs = [patchelf];
     # Prebuilt binaries carry their own symbols and BuildID; strip has nothing to gain here.
     dontStrip = true;
@@ -40,6 +40,10 @@ in
 
       mkdir -p $out/bin $out/libexec
       cp -R "$src" $out/libexec/pi-bolt
+      # The pin is an unpacked store path: its directories are 555 and cp -R keeps them, so both the
+      # rm below and patchelf's rename over `pi` would fail on a read-only copy. The tree the old
+      # fetchurl + tar unpack produced was writable, so this chmod is what the mv used to get free.
+      chmod -R u+w "$out/libexec/pi-bolt"
 
       # docs/ and examples/ are upstream source-tree extras; pi resolves its resources (theme/,
       # assets/, native/) beside itself and never reads them.

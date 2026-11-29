@@ -11,6 +11,9 @@ let
   # the package set.
   tackPins = import ../.tack;
   pinsToml = builtins.fromTOML (builtins.readFile ../.tack/pins.toml);
+  # The lock's own JSON: the resolver reads it the same way, so the archive bytes it hands a
+  # derivation are checked against the declaration that produced them, not against a re-fetch.
+  lock = builtins.fromJSON (builtins.readFile ../.tack/pins.lock.json);
   # A cache published against an input's own nixpkgs is why that input must not follow ours:
   # following ours changes the derivation hash and the cache stops substituting. Pin -> registry
   # key, because the registry key names the publisher, not the pin.
@@ -19,15 +22,12 @@ let
     niri-spicy = "wombatfromhell";
     nix-cachyos-kernel = "cachyosKernels";
     tack = "tack";
+    # xilo's preBuild runs nixpkgs' `templ generate`, and its go.sum pins the templ library that the
+    # CLI in its own nixpkgs emits against. Ours is newer, so following ours generates code its own
+    # dependency does not define -- and the cache stops substituting the build that did compile.
+    xilo = "xilopkgs";
   };
-  registry = (import ../modules/cache-registry.nix).registry;
-
-  # What features/hm-tmux/metadata.json carried before the pin moved. The pilot's proof is that
-  # tack resolved the same tree: the version it read off the tag and the nar hash byte-for-byte.
-  tmuxMigration = {
-    version = "3.8";
-    narHash = "sha256-pv2wlr3coo+E0pfpb58giJJQn9PGgMFqtVA6nk+9JdE=";
-  };
+  inherit (import ../modules/cache-registry.nix) registry;
 
   features = builtins.attrNames (builtins.readDir ../features);
 
@@ -36,19 +36,11 @@ let
   lockVersion = n: tackPins._meta.${n}.version or tackPins._meta.${n}.rev;
 
   # Pins whose derivation this suite forces, plus the ones tests/dsh.nix and tests/piweb.nix own.
-  migrated = ["tmux" "brave" "zed" "ghostty" "pibolt" "yazi" "ank"];
+  migrated = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank"];
 
-  # Every pin here is a x86_64 asset or a tree built for the one system the hosts run. The source
-  # build (hm-tmux) is the exception: its platforms are the whole unix set, not a downloaded asset.
+  # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
   assetPins = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank"];
 in {
-  # The migrated pin must resolve to the release metadata.json pinned, or the derivation would
-  # build a different tree while the gate stayed green.
-  testTackPilotCarriesTheVersionAndHashItReplaced = {
-    expr = {inherit (tackPins._meta.tmux) version narHash;};
-    expected = tmuxMigration;
-  };
-
   # Every pin moved to .tack, so the route it replaced is gone everywhere: no metadata.json for a
   # metadata reader to find, no update.sh symlink for an updater to move. A feature that gains a
   # pin gains a pins.toml entry, not a per-feature script.
@@ -70,31 +62,70 @@ in {
       (builtins.attrNames pinsToml.inputs);
     expected = true;
   };
+  # A build-mode pin is the archive unpacked by the resolver's `builtin:unpack-channel`, which
+  # nests the tree under `$out/source` and hands out that nested path. So `archive.outHash` is the
+  # hash of the nested tree and can never equal the flat `narHash` that fetchTree reports: a lock
+  # that copied narHash into outHash names a store path whose `source` half does not exist, and the
+  # derivation dies in unpackPhase with "do not know how to unpack". pi-web and dsh are checked by
+  # name -- the list is the two pins whose lock was recorded before the fetch_mode switch, and a
+  # third build-mode pin with a fresh lock would pass this gate while still pointing at nothing.
+  testBuildModePinsRecordTheNestedArchiveTree = {
+    expr =
+      map
+      (n: let
+        a = lock.${n}.archive or null;
+      in {
+        nested = a != null && a.outHash != lock.${n}.narHash;
+        buildMode = pinsToml.inputs.${n}.fetch_mode or null == "build";
+      })
+      ["piweb" "dsh"];
+    expected = [
+      {
+        nested = true;
+        buildMode = true;
+      }
+      {
+        nested = true;
+        buildMode = true;
+      }
+    ];
+  };
   # The cache-fed pins are exactly the pins that opt out of the global follow, and every one of
   # them still names its cache: an opt-out nobody funds is a second nixpkgs instance for nothing,
   # and a cache whose pin follows ours substitutes nothing.
   testCacheFedPinsAreTheOnlyPinsOptingOutOfTheGlobalFollow = {
     expr = {
-      optedOut = lib.filter
+      optedOut =
+        lib.filter
         (n: lib.elem "nixpkgs" (pinsToml.inputs.${n}.exclude_follow or []))
         (builtins.attrNames pinsToml.inputs);
-      cachesExist = lib.all
+      cachesExist =
+        lib.all
         (n: builtins.hasAttr cacheFed.${n} registry)
         (lib.attrNames cacheFed);
     };
-    expected = { optedOut = lib.attrNames cacheFed; cachesExist = true; };
+    expected = {
+      optedOut = lib.attrNames cacheFed;
+      cachesExist = true;
+    };
   };
 
-  # The global rule maps the name `nixpkgs` onto our own pin at every depth; the three inputs on
-  # the unstable channel override it, and none of them is cache-fed.
+  # The global rule maps the name `nixpkgs` onto our own pin at every depth; the two inputs on the
+  # unstable channel override it, and none of them is cache-fed. xilo opted out of the override
+  # instead: its preBuild runs `templ generate`, and the CLI in our unstable emits code its own
+  # go.sum dependency does not define.
   testFollowPolicyMapsNixpkgsAndTheUnstableInputsOverrideIt = {
     expr = {
       global = pinsToml.all_follow.nixpkgs or null;
-      unstable = lib.filter
+      unstable =
+        lib.filter
         (n: (pinsToml.inputs.${n}.follows or {}).nixpkgs or null == "nixpkgs-unstable")
         (builtins.attrNames pinsToml.inputs);
     };
-    expected = { global = "nixpkgs"; unstable = [ "dcal" "nixgl" "xilo" ]; };
+    expected = {
+      global = "nixpkgs";
+      unstable = ["nixgl"];
+    };
   };
 
   # Version comes off the lock, read through the package set the way production reads it, so no

@@ -81,7 +81,7 @@ in {
       patches = package.drvAttrs.patches;
     };
     expected = {
-      pnpmDepsHash = "sha256-GdVkFooNVb4xNnXqjZW6ZbRgGGFhlioYTqbBdFms82g=";
+      pnpmDepsHash = "sha256-md84fDBaEnqdQxlsTpaGTkGWWH1dLUGwlSp0EJ+aOA4=";
       patches = [../features/hm-dsh/expose-internals-profile-resolution.patch];
     };
   };

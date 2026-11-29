@@ -1,66 +1,60 @@
-# nix-unit attributes for features/hm-ank/_package.nix: the `cargo install --git … ank-cli`
-# semantics that are visible as evaluated values. Nothing is built and no crate is fetched — these
-# force keys of `drvAttrs`, never `outPath`, which is what would pull the crate set behind
-# Cargo.lock (same reason tests/home.nix's yazi check forces only `version`).
+# nix-unit attributes for features/hm-ank/_package.nix: the release-asset semantics that are
+# visible as evaluated values. Nothing is built and no asset is fetched — these force keys of
+# `drvAttrs`, never `outPath`, which is what would download the tarball behind the pin.
 let
   s = import ./support.nix;
   inherit (s) pkgs;
   # Read straight from the vendored resolver, the way tests/pins.nix does, so the pin's own
   # record is checked rather than the copy the package-set overlay hands out.
   tackPins = import ../.tack;
-  pinsToml = builtins.fromTOML (builtins.readFile ../.tack/pins.toml);
 
   # Called exactly as production does: tackPins arrives through the loader's package set.
   package = pkgs.callPackage ../features/hm-ank/_package.nix {};
-  # A frozen pin has no tag to read, so the lock carries a rev and no version; the derivation
-  # stores that rev as its `version`, which is what names the derivation.
+  # A fixed pin carries no rev: the lock records the asset URL, the tag tack discovered, and the
+  # version that tag names, which is what names the derivation.
   pin = tackPins._meta.ank;
 in {
-  # `cargo install --git https://github.com/haksolot/ank ank-cli` builds one package. The workspace
-  # also has auto-discovered `src/bin` targets in ank-core and ank-contract, so an unrestricted
-  # build puts four internal tools (`config-keys`, `entity-fields`, `environment`, `exit-codes`) on
-  # PATH beside the CLI.
-  testAnkBuildsOnlyTheCliPackage = {
-    expr = package.drvAttrs.cargoBuildFlags;
-    expected = ["-p" "ank-cli"];
+  # Upstream's release ships one static-pie musl binary, so nothing here compiles: no configure or
+  # build phase, and no patchelf, because there is no dynamic interpreter to rewrite.
+  testAnkInstallsOnlyTheBinary = {
+    expr = {
+      phases = package.drvAttrs.phases;
+      nativeBuildInputs = package.drvAttrs.nativeBuildInputs;
+    };
+    expected = {
+      phases = ["installPhase" "installCheckPhase"];
+      nativeBuildInputs = [];
+    };
   };
 
-  # The binary lands in the store, named after the pinned commit (the house pin stores the commit
-  # as `version`, so nixpkgs names the derivation from it). `~/.cargo/bin` is never written: the
-  # derivation has no cargo-install step, so the home dir is not part of this build at all.
-  # Only derivation attributes are forced — no build, no crate fetch.
-  testAnkOutputIsAStorePathNamedForThePin = {
-    expr = package.drvAttrs.name;
-    expected = "ank-cli-${pin.rev}";
+  # The store path is named for the version the tag names, and the source it consumes is the
+  # hash-pinned unpacked asset: the build reaches no network and no crate set is involved.
+  testAnkReadsTheHashPinnedAsset = {
+    expr = {
+      name = package.drvAttrs.name;
+      src = package.drvAttrs.src;
+    };
+    expected = {
+      name = "ank-cli-${pin.version}";
+      src = tackPins.ank;
+    };
   };
 
-  # Crates are vendored from the committed Cargo.lock, so the build reaches no network and there is
-  # no cargoHash to keep in step with the pin. nixpkgs flattens `env` into `drvAttrs`.
-  testAnkBuildsOffline = {
-    expr = package.drvAttrs.CARGO_NET_OFFLINE;
-    expected = "true";
-  };
-
-  # Upstream's suite drives real git corpora, and git is not in this build environment, so the
-  # derivation ships unchecked — the gate checks its shape instead.
-  testAnkShipsUnchecked = {
-    expr = package.drvAttrs.doCheck;
-    expected = false;
-  };
-
-  # The command the package promises, and the pin it was built from: the rev pins.toml freezes,
-  # resolved by the lock, and only the one system this flake's hosts run.
+  # The command the package promises, the tag and version the lock resolved for it, whether the
+  # build proves the binary runs, and the one system the asset was published for.
   testAnkNamesItsProgramAndPin = {
     expr = {
       mainProgram = package.meta.mainProgram;
       version = package.drvAttrs.version;
-      frozen = pinsToml.inputs.ank.frozen;
+      inherit (pin) tag;
+      doInstallCheck = package.drvAttrs.doInstallCheck;
       systems = package.meta.platforms;
     };
     expected = {
       mainProgram = "ank";
-      version = pin.rev;
-      frozen = pin.rev;
+      inherit (pin) version;
+      tag = "v0.9.5";
+      doInstallCheck = true;
       systems = ["x86_64-linux"];
     };
   };

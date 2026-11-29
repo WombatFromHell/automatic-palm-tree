@@ -20,24 +20,22 @@ let
   raw = s.rawFeaturePkgs;
   rawPkgs = lib.attrValues raw;
 
-  # Three features no real host enables (hm-dcal, hm-ghostty and hm-pibolt). The zram tier of nixos-swap has
+  # Two features no real host enables (hm-ghostty and hm-pibolt). The zram tier of nixos-swap has
   # no host either and is covered by fixture hosts in tests/swap.nix.
   # A fixture host asks for them through the same builder, so the effect is what gets checked.
   # hm-nixgl is part of the ask: ghostty's GPU wrapper is a no-op without it, exactly as on NixOS.
-  # dcal is resolved the way features/hm-dcal/home.nix resolves it.
-  dcal = s.pkgs.unstable.flakePackages.dcal.${s.pkgs.unstable.stdenv.hostPlatform.system}.default;
-  # hm-base reads tack through the input's own package set, the same way dcal reads dcal.
+  # hm-base reads tack through the input's own package set (`flakePackages`).
   tack = s.pkgs.flakePackages.tack.x86_64-linux.tack;
-  fx = s.hmCfg (s.fixtureHost false ["hm-dcal" "hm-ghostty" "hm-nixgl" "hm-pibolt"] {});
+  fx = s.hmCfg (s.fixtureHost false ["hm-ghostty" "hm-nixgl" "hm-pibolt"] {});
   # The copies of one derivation that reached a package list, by the name the package reports
   # (support.nix's pkgName). One rule, used on both sides of the builder: a fixture and a host must
   # not answer the question differently.
   installedIn = ps: pkg: s.pkgNamed ps (s.pkgName pkg);
   fxInstalled = installedIn fx.home.packages;
 
-  # hm-ank is a cargo build of a pinned commit, handed straight to home.packages: it is a CLI with
+  # hm-ank is the pinned release binary, handed straight to home.packages: it is a CLI with
   # no GPU, so there is no nixGL wrapper to look for. Identity is name + version, never outPath —
-  # forcing that would fetch the crate set behind Cargo.lock, exactly as the yazi check below.
+  # forcing that would download the asset behind the pin, exactly as the yazi check below.
   ank = s.pkgs.callPackage ../features/hm-ank/_package.nix {};
   ankPin = s.pkgs.tackPins._meta.ank;
 
@@ -124,12 +122,8 @@ let
     (ck "every package from a feature derivation is wrapped and on PATH exactly once"
       (lib.all wrappedOnce rawPkgs))
 
-    # The three features no real host enables yet: dcal and pi-bolt land on PATH unwrapped (they
-    # are plain binaries, not GPU apps), ghostty lands wrapped exactly once.
-    (ck "a fixture host asking for hm-dcal gets dcal on PATH exactly once"
-      ((lib.length (fxInstalled dcal)) == 1 && (lib.head (fxInstalled dcal)).outPath == dcal.outPath))
-    (ck "its desktop entry points at that binary"
-      (lib.hasPrefix "${dcal.outPath}/bin/dcal" fx.xdg.desktopEntries."com.danklinux.dankcalendar".exec))
+    # The two features no real host enables yet: pi-bolt lands on PATH unwrapped (a plain
+    # binary, not a GPU app), ghostty lands wrapped exactly once.
     (ck "a fixture host asking for hm-ghostty gets the wrapped package exactly once"
       ((lib.length (fxInstalled raw.ghostty))
         == 1
@@ -150,11 +144,11 @@ let
       (cfg.programs.yazi.enable
         && (cfg.programs.yazi.package.version == s.pkgs.tackPins._meta.yazi.rev)))
 
-    # The CLI reaches PATH through home.packages, exactly once, carrying the pinned commit as its
+    # The CLI reaches PATH through home.packages, exactly once, carrying the tag version the lock
     # version. This is the `~/.cargo/bin` promise in eval form: the package is a store derivation,
     # so there is no cargo-install step that could write into the home directory.
     (ck "the standalone host gets the pinned ank-cli on PATH exactly once"
-      (lib.length (installed ank) == 1 && (lib.head (installed ank)).version == ankPin.rev))
+      (lib.length (installed ank) == 1 && (lib.head (installed ank)).version == ankPin.version))
 
     # hm-base ships packages, not program flags; that contract shows up in the
     # host's own package list, which is what the profile actually promises.

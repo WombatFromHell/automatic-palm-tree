@@ -1,49 +1,59 @@
 {
   lib,
+  stdenv,
   tackPins,
-  rustPlatform,
 }: let
-  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. pins.toml freezes the commit by rev
-  # (frozen by rev in pins.toml). The upstream releases publish a musl binary and
-  # darwin/windows assets only, so the source archive is the linux route, and Cargo.lock (committed,
-  # no git sources) fixes the crate set.
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json: a release asset, so the version is
+  # the tag `tack update ank` discovered and sha256 is the hash of the tarball it fetched.
   pin = tackPins._meta.ank;
 in
-  rustPlatform.buildRustPackage (finalAttrs: {
+  # Upstream ships a static-pie musl binary, so nothing here compiles: no rustPlatform, no crate
+  # set, no cargoHash to keep in step with the pin. The tarball holds `ank` plus LICENSE, README.md
+  # and SKILL.md; the binary needs no interpreter rewrite, so no patchelf either. SKILL.md is not
+  # installed — ~/.agents/skills is the user's own tree, and `ank --version` stamps the skill
+  # revision built alongside so the pin and the installed skill can be compared without touching it.
+  stdenv.mkDerivation (finalAttrs: {
     pname = "ank-cli";
-    # The commit is the version; the archive carries no tag to read.
-    version = pin.rev;
+    inherit (pin) version;
+
+    # tack unpacks the locked tarball into a store dir named after the pin, so there is no
+    # unpackPhase here and no tar/gzip assumption to keep in sync with upstream.
     src = tackPins.ank;
+    phases = ["installPhase" "installCheckPhase"];
+    # The release binary carries its own symbols and BuildID; strip has nothing to gain.
+    dontStrip = true;
 
-    # The crate set comes from the lock file — every crate is fixed by it, which is why there is no
-    # cargoHash here. features/hm-yazi is the case that needs `allowBuiltinFetchGit`; this lock file
-    # has no git sources, so nothing beyond the vendor dir is fetched.
-    cargoLock = {
-      lockFile = "${tackPins.ank}/Cargo.lock";
-    };
+    installPhase = ''
+      runHook preInstall
 
-    # `cargo install --git https://github.com/haksolot/ank ank-cli` builds one package. The other
-    # workspace crates carry auto-discovered `src/bin` targets (`config-keys`, `entity-fields`,
-    # `environment`, `exit-codes`) — internal tools that have no business on a PATH.
-    cargoBuildFlags = ["-p" "ank-cli"];
+      mkdir -p $out/bin $out/share/licenses/ank-cli
+      # The unpacked store path is read-only; cp reads it fine, and the copy lands writable.
+      cp "$src/ank" $out/bin/ank
+      cp "$src/LICENSE" $out/share/licenses/ank-cli/LICENSE
 
-    env = {
-      # Vendored crates only: a build that could reach the network would not be reproducible from
-      # the lock file.
-      CARGO_NET_OFFLINE = "true";
-    };
+      runHook postInstall
+    '';
 
-    # Upstream's suite drives real git corpora, and git is not in this build environment — ank's own
-    # contract is that its claims live in git refs, so its tests need a working git.
-    # shortcut: unchecked build; upgrade by adding pkgs.git to nativeBuildInputs and dropping this.
-    doCheck = false;
+    doInstallCheck = true;
+    installCheckPhase = ''
+      runHook preInstallCheck
+
+      # A static-pie binary runs from the store with no rewriting, so this is the whole proof that
+      # the asset is the right one. ank reads $HOME even for --version, and the build sandbox has no
+      # writable one.
+      export HOME="$TMPDIR"
+      $out/bin/ank --version | grep -q "${finalAttrs.version}"
+
+      runHook postInstallCheck
+    '';
 
     meta = {
       description = "Ank — task and decision ledger for AI coding agents, with claims backed by git";
       homepage = "https://github.com/haksolot/ank";
+      changelog = "https://github.com/haksolot/ank/releases/tag/${pin.tag}";
       license = lib.licenses.asl20;
       mainProgram = "ank";
-      # The pinned tree builds for the one system this flake's hosts run.
+      # The pinned asset is the linux x86_64 musl release, the only system this flake's hosts run.
       platforms = ["x86_64-linux"];
     };
   })

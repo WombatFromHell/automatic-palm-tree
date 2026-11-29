@@ -1,12 +1,11 @@
 {
   "$declared": {
-    "ank": "github:haksolot/ank?rev=b4284268682ccbb1876a35ea6e293eae04eeda8d",
+    "ank": "https://github.com/haksolot/ank/releases/download/{tag}/ank-{version}-x86_64-unknown-linux-musl.tar.gz",
     "beryl-gamemode": "github:WombatFromHell/beryl-gamemode",
     "beryl-utils": "github:WombatFromHell/beryl-utils",
     "brave": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb",
     "brave-checksum": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256",
     "brave-checksum-asc": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc",
-    "dcal": "github:duxlabs-dev/dux-calendar",
     "dsh": "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
     "home-manager": "github:nix-community/home-manager/release-26.05",
@@ -19,23 +18,17 @@
     "pibolt": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.xz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
-    "tmux": "github:tmux/tmux",
-    "xilo": "github:stubbedev/xilo?rev=4528483a1a261f5ed6578606d30526c6a908d1b4",
-    "yazi": "github:rylos/yazi?rev=7c7e147af5e628c45997aea1465d656b6a5b8bce",
+    "xilo": "github:stubbedev/xilo?rev=e23c96316500d2e4b668f20313ef3c76e103b5d9",
+    "yazi": "github:rylos/yazi?rev=5d3800e6abcc0b924daaca0cf0c33ebab26fc97c",
     "zed": "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
   },
   "ank": {
-    "type": "github",
-    "owner": "haksolot",
-    "repo": "ank",
-    "rev": "b4284268682ccbb1876a35ea6e293eae04eeda8d",
-    "narHash": "sha256-m+Sa6OvwunyzeH8IMxd05Is8SkDmPmcqFsfz2tcgmvc=",
-    "lastModified": 1795440924,
-    "archive": {
-      "hash": "sha256-djEZbTLlHjlgtfk96ZE7uMLPpu1Mk6JXJ3AxJBdSEm4=",
-      "outHash": "sha256-wESq5KMAqGMqjW23SHuVnqUHY89D8RvxcEuk0z4Oa/E="
-    },
-    "public": true
+    "type": "fixed",
+    "url": "https://github.com/haksolot/ank/releases/download/v0.9.5/ank-0.9.5-x86_64-unknown-linux-musl.tar.gz",
+    "sha256": "sha256-iemydfb5xq2uIAmF0yv/DOdsL+dzgZzw5OaOJht6PjQ=",
+    "unpack": "tarball",
+    "tag": "v0.9.5",
+    "version": "0.9.5"
   },
   "beryl-gamemode": {
     "type": "github",
@@ -79,15 +72,6 @@
     "tag": "v1.100.58",
     "version": "1.100.58"
   },
-  "dcal": {
-    "type": "github",
-    "owner": "duxlabs-dev",
-    "repo": "dux-calendar",
-    "rev": "5c8db5785649405f038a79bd5634be3ac187e838",
-    "narHash": "sha256-3iFBpB/h7JkJDQFUPHerNBmOU0VwgdZJ8qPbQNCr+ek=",
-    "lastModified": 1795904541,
-    "public": true
-  },
   "dsh": {
     "type": "github",
     "owner": "deepseek-ai",
@@ -97,7 +81,7 @@
     "lastModified": 1794547567,
     "archive": {
       "hash": "sha256-scuxN1da2RUfAznUOHmAFXKmGcWyUTxrCwTywYk5caI=",
-      "outHash": "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg="
+      "outHash": "sha256-9HcWQMfNJPxwvF27V2HlEt4xNz74nUfk0vCamKJzjJM="
     },
     "public": true
   },
@@ -183,7 +167,7 @@
     "lastModified": 1795092161,
     "archive": {
       "hash": "sha256-yJeI04P1P5sUI/YdQrrQFOg4WgcmieE6AxNRECtk394=",
-      "outHash": "sha256-NR/U7nIpu4YKwI0QPgKzY6TRJqe/ajSwQg96/BYQwms="
+      "outHash": "sha256-AJrZyGOYJWjGX0pabvJc8qOD9/mrwMNJ2n2kdtm/jc0="
     },
     "public": true
   },
@@ -196,40 +180,27 @@
     "lastModified": 1795730888,
     "public": true
   },
-  "tmux": {
-    "type": "github",
-    "owner": "tmux",
-    "repo": "tmux",
-    "rev": "7f2a35ad3321f9ba57a1062ca73b1f3ff26aca53",
-    "narHash": "sha256-pv2wlr3coo+E0pfpb58giJJQn9PGgMFqtVA6nk+9JdE=",
-    "lastModified": 1791443623,
-    "archive": {
-      "hash": "sha256-c+fOQoi2VkLW4doPhhpokhaRrPGJ3v1Pc/umzqKenHQ=",
-      "outHash": "sha256-wXsZmeU5H99u1ctpH37t4nkv/BxQtI2UhtNdoofXDQw="
-    },
-    "public": true,
-    "tag": "3.8",
-    "version": "3.8"
-  },
   "xilo": {
     "type": "github",
     "owner": "stubbedev",
     "repo": "xilo",
-    "rev": "4528483a1a261f5ed6578606d30526c6a908d1b4",
-    "narHash": "sha256-c7qXDDrXvMpMRTk1mwPC6kcUYmj3PHpR4d1RXv+VwFg=",
-    "lastModified": 1790340748,
-    "public": true
+    "rev": "e23c96316500d2e4b668f20313ef3c76e103b5d9",
+    "narHash": "sha256-5r/iFQb0hHjvmx64m+C+UkE9l94cxsHmemWEOLtHNys=",
+    "lastModified": 1795032540,
+    "public": true,
+    "tag": "v2.0.2",
+    "version": "2.0.2"
   },
   "yazi": {
     "type": "github",
     "owner": "rylos",
     "repo": "yazi",
-    "rev": "7c7e147af5e628c45997aea1465d656b6a5b8bce",
-    "narHash": "sha256-dXXommoX7DqWoRttnO93+tk1cTljUmUlEcbAh5cbRDg=",
-    "lastModified": 1793703515,
+    "rev": "5d3800e6abcc0b924daaca0cf0c33ebab26fc97c",
+    "narHash": "sha256-H30QmE+/zzrkpCPXfxbYwXBwbJuSpyP8yUqdeinwlvg=",
+    "lastModified": 1794868321,
     "archive": {
-      "hash": "sha256-w8KwkthZM+6e3CFFNCtO+5jlDfUK2IrhT9ymqQIriOU=",
-      "outHash": "sha256-3ypEU/kcJQafwqbUC8gB9NHumHtc2jCcBCTGqad3dVk="
+      "hash": "sha256-RlMcTwAS7nrrgEmHTBWyO/izSs6k/C1Uir4PlcSnrPY=",
+      "outHash": "sha256-4Ekd4L/Zk82FVJXfQ88ihcQiBogtECj1ope1bzHSubQ="
     },
     "public": true
   },

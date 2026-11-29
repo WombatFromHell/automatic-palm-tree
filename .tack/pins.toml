@@ -76,11 +76,6 @@ frozen = "3693169c5bf4e76d991d518fb1462baf4909e912"
 url = "github:WombatFromHell/beryl-gamemode"
 frozen = "c197cd8773df8d0aef5a37fb2f79390cec46bd38"
 
-[inputs.dcal]
-url = "github:duxlabs-dev/dux-calendar"
-follows = { nixpkgs = "nixpkgs-unstable" }
-frozen = "5c8db5785649405f038a79bd5634be3ac187e838"
-
 [inputs.nixgl]
 url = "github:nix-community/nixGL"
 follows = { nixpkgs = "nixpkgs-unstable" }
@@ -107,16 +102,16 @@ exclude_follow = ["nixpkgs"]
 frozen = "393ed432b3321a44a87e8a588552b51d5dad8f6e"
 
 [inputs.xilo]
-url = "github:stubbedev/xilo?rev=4528483a1a261f5ed6578606d30526c6a908d1b4"
-follows = { nixpkgs = "nixpkgs-unstable" }
-frozen = "4528483a1a261f5ed6578606d30526c6a908d1b4"
-
-[inputs.tmux]
-url = "github:tmux/tmux"
-type = "fetch"
-tag = "{version}"
-fetch_mode = "build"
-frozen = "7f2a35ad3321f9ba57a1062ca73b1f3ff26aca53"
+# The tag names the version, the rev names the bytes. GitHub serves a tag through the archive
+# endpoint, but a bare tag ref can be re-pointed upstream (xilo also carries a plain `v2`), so the
+# fetch stays pinned to the commit `v2.0.2` resolved to. The tree, not the release asset, is what
+# hm-xilo consumes: its packages plus homeModules.
+# A tag-declared url must carry no rev, so the immutability lives in `frozen` below: tag discovery
+# picks the commit, and the frozen rev keeps `tack update` from moving it.
+url = "github:stubbedev/xilo"
+tag = "v{version}"
+exclude_follow = ["nixpkgs"]
+frozen = "e23c96316500d2e4b668f20313ef3c76e103b5d9"
 
 [inputs.dsh]
 # Frozen by rev: every release tag is prerelease, so tag discovery would lock onto a tag the
@@ -178,15 +173,16 @@ tag = "bolt-v{version}"
 # Source archives, frozen by rev, so no `tack update` moves them. yazi is built by the
 # unstable package set, but the pin itself is set-independent.
 [inputs.yazi]
-url = "github:rylos/yazi?rev=7c7e147af5e628c45997aea1465d656b6a5b8bce"
+url = "github:rylos/yazi?rev=5d3800e6abcc0b924daaca0cf0c33ebab26fc97c"
 type = "fetch"
 fetch_mode = "build"
-frozen = "7c7e147af5e628c45997aea1465d656b6a5b8bce"
+frozen = "5d3800e6abcc0b924daaca0cf0c33ebab26fc97c"
 
 [inputs.ank]
-# The commit this pin froze before is gone upstream (api.github.com reports "No commit found for
-# SHA"), so it re-points at tag v0.9.5. Frozen means deliberate bumps.
-url = "github:haksolot/ank?rev=b4284268682ccbb1876a35ea6e293eae04eeda8d"
-type = "fetch"
-fetch_mode = "build"
-frozen = "b4284268682ccbb1876a35ea6e293eae04eeda8d"
+# The release asset, not the source tree: upstream ships a static-pie musl binary, so this repo
+# builds no Rust. The URL names the bytes twice — the tag `v0.9.5` and the version the asset name
+# carries (`ank-0.9.5-x86_64-unknown-linux-musl`) — and `v{version}` never matches the other
+# platforms' releases, so `tack update ank` moves only the linux x86_64 asset's version.
+url = "https://github.com/haksolot/ank/releases/download/{tag}/ank-{version}-x86_64-unknown-linux-musl.tar.gz"
+type = "fixed"
+tag = "v{version}"
