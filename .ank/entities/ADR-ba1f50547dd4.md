@@ -5,20 +5,22 @@ slug: the-two-url-expanders-must-stay-byte-identical
 title: The two URL expanders must stay byte-identical
 created: 2026-11-04T16:49:26Z
 author: josh@methyl-bazzite
-status: accepted
+status: superseded
 scope:
-  - lib/updater.sh
-  - lib/pin-meta.nix
-  - tests/run.sh
-  - features/*/metadata.json
+  - .tack/default.nix
 constraint: |
   lib/updater.sh render_url and lib/pin-meta.nix releaseAsset must expand {repo}, {version} and {arch} to the same URL for every pin and system; tests/run.sh diffs them byte-for-byte, so a change to one requires the change to the other.
-ratified: a27bcbfa5aa7
+ratified: 790641a5e961
+anchor: 1af0a32c47693b4832d85325815806796fada119
 verified:
   - by: WombatFromHell@users.noreply.github.com
     at: 2026-11-04T18:06:15Z
+  - by: josh@methyl-bazzite
+    at: 2026-11-29T05:44:30Z
+  - by: josh@methyl-bazzite
+    at: 2026-11-29T05:44:31Z
 schema: 4
-version: 3
+version: 7
 ---
 
 The two live in different runtimes and cannot share code: bash expands the template at fetch time,

@@ -20,13 +20,15 @@ enforced_by:
   - tests/piweb.nix#testPiWebInstallsChecked
   - tests/piweb.nix#testPiWebNamesItsProgramAndPin
   - tests/piweb.nix#testPiWebRunsOnTheSharedSlimNode
-ratified: c230ee5384b4
-anchor: 7a2fd2ad83405c853872c22d0b62e10a4275ee6a
+ratified: ad1d885f912d
+anchor: ee62589d2e62b579d44301b26ad7554ab7dc8187
 verified:
   - by: josh@methyl-bazzite
     at: 2026-11-26T03:41:17Z
+  - by: josh@methyl-bazzite
+    at: 2026-11-29T05:26:10Z
 schema: 4
-version: 3
+version: 4
 ---
 
 pi-web publishes `v*` tags, but `version` holds the commit behind the tag and not the tag:
