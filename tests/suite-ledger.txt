@@ -17,7 +17,7 @@ tests/xilo.bats assert 42
 tests/configs.nix checks 28
 tests/home.nix checks 23
 tests/mounts.nix checks 8
-tests/outputs.nix checks 11
+tests/outputs.nix checks 13
 tests/wrap.nix checks 15
 tests/ank.nix attrs 5
 tests/caches.nix attrs 14
@@ -26,7 +26,7 @@ tests/filesystems.nix attrs 60
 tests/loader.nix attrs 52
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
-tests/pins.nix attrs 10
+tests/pins.nix attrs 12
 tests/ptrace.nix attrs 5
 tests/niri-watcher.nix attrs 4
 tests/suite.nix attrs 4

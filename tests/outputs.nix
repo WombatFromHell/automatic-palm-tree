@@ -93,6 +93,12 @@ let
         == (lib.filter (h: hosts.${h}.isNixOS) (lib.attrNames hosts))))
     (ck "homeConfigurations are keyed user@host"
       (lib.attrNames out.homeConfigurations == expectedHomeKeys))
+    # pins.toml is the only input declaration; a re-added `inputs` block would put the flake back
+    # in charge of trees the tack resolver already resolves.
+    (ck "the flake declares no inputs attribute"
+      (!lib.hasInfix "inputs = {" (builtins.readFile ../flake.nix)))
+    # With no input set left to read, the devShell only resolves if tack comes off the pin record.
+    (ck "the devShell resolves tack with no flake inputs declared" (hasTool "tack"))
   ];
 in
   suite "outputs" checks

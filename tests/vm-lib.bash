@@ -108,7 +108,7 @@ vm_build() {
   # finishes, so a Ctrl+C during a minutes-long build would do nothing until the build returned. wait
   # returns on a signal, so the caller's INT trap can end the build scope right away.
   vm_scope "vm-build-$$" 1200M bash -c \
-    "cd $vm_repo && nix build --impure --expr 'let f = builtins.getFlake (toString ./.); np = f.inputs.nixpkgs; in (import (np + \"/nixos/lib/eval-config.nix\") { lib = np.lib; system = \"x86_64-linux\"; modules = [ $config${override:+ $override} ]; }).config.system.build.vm' -o $out" &
+    "cd $vm_repo && nix build --impure --expr 'let np = (import ./.tack).nixpkgs; in (import (np + \"/nixos/lib/eval-config.nix\") { lib = np.lib; system = \"x86_64-linux\"; modules = [ $config${override:+ $override} ]; }).config.system.build.vm' -o $out" &
   wait "$!"
 }
 

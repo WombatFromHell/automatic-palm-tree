@@ -1,14 +1,26 @@
 {
   "$declared": {
     "ank": "github:haksolot/ank?rev=b4284268682ccbb1876a35ea6e293eae04eeda8d",
+    "beryl-gamemode": "github:WombatFromHell/beryl-gamemode",
+    "beryl-utils": "github:WombatFromHell/beryl-utils",
     "brave": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb",
     "brave-checksum": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256",
     "brave-checksum-asc": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc",
+    "dcal": "github:duxlabs-dev/dux-calendar",
     "dsh": "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
+    "home-manager": "github:nix-community/home-manager/release-26.05",
+    "kait2en": "github:LukeChannings/KaiT2en-NixOS",
+    "niri-spicy": "github:WombatFromHell/niri-spicy-builder",
+    "nix-cachyos-kernel": "github:xddxdd/nix-cachyos-kernel/release",
+    "nixgl": "github:nix-community/nixGL",
+    "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.gz",
+    "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pibolt": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.xz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
+    "tack": "github:manic-systems/tack?ref=v2.0.0",
     "tmux": "github:tmux/tmux",
+    "xilo": "github:stubbedev/xilo?rev=4528483a1a261f5ed6578606d30526c6a908d1b4",
     "yazi": "github:rylos/yazi?rev=7c7e147af5e628c45997aea1465d656b6a5b8bce",
     "zed": "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
   },
@@ -23,6 +35,24 @@
       "hash": "sha256-djEZbTLlHjlgtfk96ZE7uMLPpu1Mk6JXJ3AxJBdSEm4=",
       "outHash": "sha256-wESq5KMAqGMqjW23SHuVnqUHY89D8RvxcEuk0z4Oa/E="
     },
+    "public": true
+  },
+  "beryl-gamemode": {
+    "type": "github",
+    "owner": "WombatFromHell",
+    "repo": "beryl-gamemode",
+    "rev": "c197cd8773df8d0aef5a37fb2f79390cec46bd38",
+    "narHash": "sha256-h/lULWyULHSdIg3kv1YkC4naZPKBtb1EmvjOfwKa05M=",
+    "lastModified": 1791420064,
+    "public": true
+  },
+  "beryl-utils": {
+    "type": "github",
+    "owner": "WombatFromHell",
+    "repo": "beryl-utils",
+    "rev": "3693169c5bf4e76d991d518fb1462baf4909e912",
+    "narHash": "sha256-TbOx5AeP/hvxu7RBgw/TtY3LaYVEM9l7iBZHDZV9110=",
+    "lastModified": 1792267772,
     "public": true
   },
   "brave": {
@@ -49,6 +79,15 @@
     "tag": "v1.100.58",
     "version": "1.100.58"
   },
+  "dcal": {
+    "type": "github",
+    "owner": "duxlabs-dev",
+    "repo": "dux-calendar",
+    "rev": "5c8db5785649405f038a79bd5634be3ac187e838",
+    "narHash": "sha256-3iFBpB/h7JkJDQFUPHerNBmOU0VwgdZJ8qPbQNCr+ek=",
+    "lastModified": 1795904541,
+    "public": true
+  },
   "dsh": {
     "type": "github",
     "owner": "deepseek-ai",
@@ -69,6 +108,63 @@
     "unpack": "file",
     "tag": "v1.4.0",
     "version": "1.4.0"
+  },
+  "home-manager": {
+    "type": "github",
+    "owner": "nix-community",
+    "repo": "home-manager",
+    "rev": "6480d7d8533b88c78cc6dcda395ab89cd546e450",
+    "narHash": "sha256-XYoMPsqRFZ6jOaYI1KAAu8fzqif4tkCX8mhEKrViDXQ=",
+    "lastModified": 1795325060,
+    "public": true
+  },
+  "kait2en": {
+    "type": "github",
+    "owner": "LukeChannings",
+    "repo": "KaiT2en-NixOS",
+    "rev": "c34a3d0a5c900b3d8a1764963546c44c8e25ebab",
+    "narHash": "sha256-jzCdhNtC9cD48W6CezYEoRsWoAt1tjeM0/CXLfGvZqk=",
+    "lastModified": 1794954957,
+    "public": true
+  },
+  "niri-spicy": {
+    "type": "github",
+    "owner": "WombatFromHell",
+    "repo": "niri-spicy-builder",
+    "rev": "7f229c206f28973a34ca75cb1e360af0827bc3a2",
+    "narHash": "sha256-V1azT5XNLMDBtMSq8Z3Yk+p3rxF5s2AVC34chlVlmE4=",
+    "lastModified": 1792965060,
+    "public": true
+  },
+  "nix-cachyos-kernel": {
+    "type": "github",
+    "owner": "xddxdd",
+    "repo": "nix-cachyos-kernel",
+    "rev": "1c58b5ecf39360364ecd66ae36a867e144e2caf7",
+    "narHash": "sha256-B2K5hSEQpVT+IUsl7mH0alfoa+5J2bV90LO/lV9aDR8=",
+    "lastModified": 1795906640,
+    "public": true
+  },
+  "nixgl": {
+    "type": "github",
+    "owner": "nix-community",
+    "repo": "nixGL",
+    "rev": "4306ae1d15adf3d386f1462b330d4f2648404711",
+    "narHash": "sha256-c263mBFrDLv2/sguzQeKL99aJ4PkCdcUzcAuA5Cpzjo=",
+    "lastModified": 1793798159,
+    "public": true
+  },
+  "nixpkgs": {
+    "type": "tarball",
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1018852+rev-b349185bb79c7cf7ad8ea8c097931730bf473c71/01a20c0c-3b43-7040-b2c8-80f62c4a6b8b/source.tar.gz?rev=b349185bb79c7cf7ad8ea8c097931730bf473c71&revCount=1018852",
+    "narHash": "sha256-IfuPcOpwC+bYvBdtUhA9hHhY7xV7k9T5LeOTZFiJB4o=",
+    "lastModified": 1795498460
+  },
+  "nixpkgs-unstable": {
+    "type": "tarball",
+    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1131287+rev-78cc855faf4382e44b781c23bf9f456b924ef0e2/01a222ad-f804-7690-807a-e8b11dc5db85/source.tar.gz?rev=78cc855faf4382e44b781c23bf9f456b924ef0e2&revCount=1131287",
+    "narHash": "sha256-lyvlcjA/bJySrgwKiEoIYFNkDJM6aOck6/9gGRm9He4=",
+    "lastModified": 1795878158
   },
   "pibolt": {
     "type": "fixed",
@@ -91,6 +187,15 @@
     },
     "public": true
   },
+  "tack": {
+    "type": "github",
+    "owner": "manic-systems",
+    "repo": "tack",
+    "rev": "393ed432b3321a44a87e8a588552b51d5dad8f6e",
+    "narHash": "sha256-CUECELH3ty3Imlmbt88IC+ZkUxHPyd3FHuN9WWG4P+c=",
+    "lastModified": 1795730888,
+    "public": true
+  },
   "tmux": {
     "type": "github",
     "owner": "tmux",
@@ -105,6 +210,15 @@
     "public": true,
     "tag": "3.8",
     "version": "3.8"
+  },
+  "xilo": {
+    "type": "github",
+    "owner": "stubbedev",
+    "repo": "xilo",
+    "rev": "4528483a1a261f5ed6578606d30526c6a908d1b4",
+    "narHash": "sha256-c7qXDDrXvMpMRTk1mwPC6kcUYmj3PHpR4d1RXv+VwFg=",
+    "lastModified": 1790340748,
+    "public": true
   },
   "yazi": {
     "type": "github",

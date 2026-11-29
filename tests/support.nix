@@ -6,8 +6,11 @@
 # attributes carrying `expectedError`, gated on the exit status of tests/suite.nix.
 let
   root = ../.;
+  # The flake outputs, for the suites that assert on their shape. Its inputs are not read here:
+  # `pins` is the input set, the same records lib/default.nix resolves.
   flake = builtins.getFlake (toString root);
-  lib = flake.inputs.nixpkgs.lib;
+  pins = import ../.tack;
+  lib = pins.nixpkgs.lib;
   inherit (import ../lib/host-options.nix {inherit lib;}) hostOptions flakeHostOptions;
   hostLib = import ../lib/host-lib.nix {inherit lib;};
   features = import ../lib/features.nix {
@@ -34,7 +37,7 @@ let
     (import ../lib/default.nix {
       inherit lib;
       self = root;
-      inherit (flake) inputs;
+      inputs = pins;
     }).pkgsFor.x86_64-linux;
 
   # lib/builders.nix itself, so a fixture host resolves its modules, narrows host facts and
@@ -42,7 +45,7 @@ let
   # second copy of the builder.
   builders = import ../lib/builders.nix {
     inherit lib features flakeHostOptions;
-    inherit (flake) inputs;
+    inputs = pins;
     self = root;
   };
 
@@ -67,7 +70,7 @@ let
   # set instead of re-importing it. Lazy.
   fs = import ../lib/filesystems.nix {
     inherit lib;
-    nixpkgs = flake.inputs.nixpkgs;
+    nixpkgs = pins.nixpkgs;
   };
 
   # The derivations our feature _package.nix files produce, called exactly as production does
@@ -201,7 +204,7 @@ let
     then "OK ${name} (${toString (builtins.length checks)} checks)"
     else throw "${name}: FAILED ${lib.concatStringsSep ", " failed}";
 in {
-  inherit lib flake features featuresAt hostLib hostsAt fixtureHost builders hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs rawFeaturePkgs;
+  inherit lib pins flake features featuresAt hostLib hostsAt fixtureHost builders hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs rawFeaturePkgs;
   hosts = hostsAt root;
   pkgs = pkgsSet;
 }

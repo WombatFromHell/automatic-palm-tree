@@ -9,7 +9,7 @@ let
   s = import ./support.nix;
   inherit (s) lib ck suite;
 
-  np = s.flake.inputs.nixpkgs;
+  np = s.pins.nixpkgs;
   # Evaluated through eval-config.nix rather than the flake's host builder: the fixture is not a
   # flake host, and this is the same entry point tests/vm-lib.bash builds the guest through.
   cfg =

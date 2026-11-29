@@ -11,6 +11,16 @@ let
   # the package set.
   tackPins = import ../.tack;
   pinsToml = builtins.fromTOML (builtins.readFile ../.tack/pins.toml);
+  # A cache published against an input's own nixpkgs is why that input must not follow ours:
+  # following ours changes the derivation hash and the cache stops substituting. Pin -> registry
+  # key, because the registry key names the publisher, not the pin.
+  cacheFed = {
+    kait2en = "kait2en";
+    niri-spicy = "wombatfromhell";
+    nix-cachyos-kernel = "cachyosKernels";
+    tack = "tack";
+  };
+  registry = (import ../modules/cache-registry.nix).registry;
 
   # What features/hm-tmux/metadata.json carried before the pin moved. The pilot's proof is that
   # tack resolved the same tree: the version it read off the tag and the nar hash byte-for-byte.
@@ -59,6 +69,32 @@ in {
       (n: (pinsToml.inputs.${n}.frozen or null) == (tackPins._meta.${n}.rev or null))
       (builtins.attrNames pinsToml.inputs);
     expected = true;
+  };
+  # The cache-fed pins are exactly the pins that opt out of the global follow, and every one of
+  # them still names its cache: an opt-out nobody funds is a second nixpkgs instance for nothing,
+  # and a cache whose pin follows ours substitutes nothing.
+  testCacheFedPinsAreTheOnlyPinsOptingOutOfTheGlobalFollow = {
+    expr = {
+      optedOut = lib.filter
+        (n: lib.elem "nixpkgs" (pinsToml.inputs.${n}.exclude_follow or []))
+        (builtins.attrNames pinsToml.inputs);
+      cachesExist = lib.all
+        (n: builtins.hasAttr cacheFed.${n} registry)
+        (lib.attrNames cacheFed);
+    };
+    expected = { optedOut = lib.attrNames cacheFed; cachesExist = true; };
+  };
+
+  # The global rule maps the name `nixpkgs` onto our own pin at every depth; the three inputs on
+  # the unstable channel override it, and none of them is cache-fed.
+  testFollowPolicyMapsNixpkgsAndTheUnstableInputsOverrideIt = {
+    expr = {
+      global = pinsToml.all_follow.nixpkgs or null;
+      unstable = lib.filter
+        (n: (pinsToml.inputs.${n}.follows or {}).nixpkgs or null == "nixpkgs-unstable")
+        (builtins.attrNames pinsToml.inputs);
+    };
+    expected = { global = "nixpkgs"; unstable = [ "dcal" "nixgl" "xilo" ]; };
   };
 
   # Version comes off the lock, read through the package set the way production reads it, so no
