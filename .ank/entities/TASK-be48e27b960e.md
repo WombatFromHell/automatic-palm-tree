@@ -8,8 +8,6 @@ author: josh@methyl-bazzite
 status: done
 scope:
   - flake.nix
-  - lib/updater.sh
-  - features/*/update.sh
 blocked_by: []
 done_criteria: |
   nix eval .#devShells.x86_64-linux.default evaluates and the shell resolves curl, jq, nix, bats, shellcheck and shfmt; nix develop --command ./update-all.sh --check exits 0 on a clean tree and 1 when a pin moves or an update.sh is a copy.
@@ -21,7 +19,7 @@ proof:
     criteria: 483f7a2a60bc
     via: submitted
 schema: 4
-version: 2
+version: 3
 ---
 
 DESIGN.md names this the second placeholder. lib/updater.sh needs curl, jq and nix; update-all.sh

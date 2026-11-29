@@ -7,7 +7,6 @@ created: 2026-11-04T17:01:56Z
 author: josh@methyl-bazzite
 status: done
 scope:
-  - lib/pin-meta.nix
   - tests/pins.nix
 blocked_by: []
 done_criteria: |
@@ -20,7 +19,7 @@ proof:
     criteria: 2487260ca631
     via: submitted
 schema: 4
-version: 3
+version: 4
 ---
 
 TEST_DESIGN names the gap: every host is x86_64-linux, so pin-meta's per-system boundaries are never

@@ -10,20 +10,13 @@ scope:
   - .tack/pins.toml
   - .tack/pins.lock.json
   - features/hm-dsh/_package.nix
-  - features/hm-dsh/metadata.json
-  - features/hm-dsh/update.sh
   - features/hm-piweb/_package.nix
-  - features/hm-piweb/metadata.json
-  - features/hm-piweb/update.sh
   - features/hm-brave/_package.nix
   - features/hm-brave/verify.sh
-  - features/hm-brave/metadata.json
-  - features/hm-brave/update.sh
   - tests/pins.nix
   - tests/suite-ledger.txt
   - tests/run.sh
   - tests/dsh.nix
-  - update-all.sh
 blocked_by: []
 done_criteria: |
   hm-dsh, hm-piweb and hm-brave take their pin from .tack and hold no metadata.json or update.sh of their own: dsh and pi-web come from frozen fetch pins with fetch_mode = build, each keeping its dependency-cache hash as a literal beside the pin (fetchPnpmDeps hash, npmDepsHash), and dsh's fork fix stays stdenv.patches in its derivation because tack's patches field resolves through fetchPatched and needs tack materialize. Brave's .deb plus its .sha256 and .sha256.asc come from fixed pins whose builtin:fetchurl derivations download at build time, so verifying a config fetches nothing; verify.sh takes store paths for the checksum and its signature instead of repo files, keeps the vendored keyring, and still refuses a signer outside the pinned fingerprints, which stay a literal. .tack/default.nix keeps its tack-managed line -- no owned resolver, no field tack does not define -- and lib/updater.sh, lib/pin-meta.nix and the five unmigrated features stay until ADR-181df59203c4 is accepted and its three amendments land. The gate is green with tests/pins.nix, tests/run.sh and tests/suite-ledger.txt updated.
@@ -38,7 +31,7 @@ proof:
     verifier: gate@dc484de6fdb9
     via: verifier
 schema: 4
-version: 6
+version: 7
 ---
 
 Blocked on human acts, not on this task's own work: an accepted ADR still enforces the shared

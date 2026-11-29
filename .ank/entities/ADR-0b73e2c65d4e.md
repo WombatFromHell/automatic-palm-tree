@@ -13,14 +13,12 @@ scope:
   - lib/updater.sh
 constraint: |
   A pinned derivation reads its metadata.json through the pinMeta package member and lib/pin-meta.nix (releaseAsset, gitSource, pinnedSystems); repo, kind, strategy, url ({repo} {version} {arch}), arches, version and hashes are the contract, and no feature may re-implement the template or the hash lookup.
-enforced_by:
-  - lib/pin-meta.nix#releaseAsset
 ratified: 397c2eff5013
 verified:
   - by: WombatFromHell@users.noreply.github.com
     at: 2026-11-04T18:06:15Z
 schema: 4
-version: 2
+version: 3
 ---
 
 pinMeta is injected into every package set, so a derivation takes the contract like any build

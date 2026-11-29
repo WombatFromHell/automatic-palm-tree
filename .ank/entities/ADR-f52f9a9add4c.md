@@ -9,9 +9,8 @@ status: accepted
 scope:
   - features/hm-piweb/_package.nix
   - features/hm-piweb/home.nix
-  - features/hm-piweb/metadata.json
-  - features/hm-piweb/update.sh
   - tests/piweb.nix
+  - .tack/pins.toml
 constraint: |
   features/hm-piweb builds pi-web from the commit pinned in metadata.json through buildNpmPackage, ships dist/ and node_modules at $out/libexec/pi-web with $out/bin holding symlinks into it, keeps build-time Node, npm and python out of the runtime closure by rewriting shebangs to /usr/bin/env and to nodejs-slim_24 with dontPatchShebangs = true and deleting node-gyp's build metadata, proves the install by booting the dev server against /health, and reaches PATH through home.packages rather than running pi-web install.
 enforced_by:
@@ -21,14 +20,13 @@ enforced_by:
   - tests/piweb.nix#testPiWebInstallsChecked
   - tests/piweb.nix#testPiWebNamesItsProgramAndPin
   - tests/piweb.nix#testPiWebRunsOnTheSharedSlimNode
-  - tests/pins.nix#testEveryUpdateShIsTheSharedSymlink
 ratified: c230ee5384b4
 anchor: 7a2fd2ad83405c853872c22d0b62e10a4275ee6a
 verified:
   - by: josh@methyl-bazzite
     at: 2026-11-26T03:41:17Z
 schema: 4
-version: 2
+version: 3
 ---
 
 pi-web publishes `v*` tags, but `version` holds the commit behind the tag and not the tag:

@@ -11,7 +11,6 @@ scope:
   - features/hm-brave/_package.nix
   - tests/brave-verify.bats
   - tests/suite-ledger.txt
-  - lib/updater.sh
   - tests/run.sh
 blocked_by: []
 done_criteria: |
@@ -27,7 +26,7 @@ proof:
     verifier: gate@dc484de6fdb9
     via: verifier
 schema: 4
-version: 4
+version: 5
 ---
 
 Brave is the one pin whose trust is not the fetched hash: upstream publishes a signed checksum, and ADR-58c006321359 makes that signature the discriminator for which release channel is trusted. Today that proof runs only in lib/updater.sh at pin time, so it dies with the updater (ADR-181df59203c4 deprecates it). This task moves the proof into the build itself, where it outlives the updater.
