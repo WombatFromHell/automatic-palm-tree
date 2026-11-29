@@ -62,3 +62,38 @@ type = "fetch"
 tag = "{version}"
 fetch_mode = "build"
 frozen = "7f2a35ad3321f9ba57a1062ca73b1f3ff26aca53"
+
+[inputs.dsh]
+# Frozen by rev: every release tag is prerelease, so tag discovery would lock onto a tag the
+# build must not follow, and `tack update` must never move this pin. metadata.json's strategy
+# was "none", which said the same thing.
+url = "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced"
+type = "fetch"
+fetch_mode = "build"
+frozen = "38a6a5c965aa99ab525161efb7cc5cf1fe62fced"
+
+[inputs.piweb]
+# Frozen by rev: v-prefixed tags name a ref GitHub's archive endpoint cannot serve, so tag
+# discovery must not move this pin.
+url = "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"
+type = "fetch"
+fetch_mode = "build"
+frozen = "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"
+
+# Brave is one release split into three pins: the deb, the published checksum, and that checksum's
+# signature. Nothing freezes them -- metadata.json's strategy was "latest" -- so `tack update` moves
+# all three together, and the build compares the checksum against the deb (features/hm-brave/verify.sh).
+[inputs.brave]
+url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb"
+type = "fixed"
+tag = "v{version}"
+
+[inputs.brave-checksum]
+url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256"
+type = "fixed"
+tag = "v{version}"
+
+[inputs.brave-checksum-asc]
+url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc"
+type = "fixed"
+tag = "v{version}"

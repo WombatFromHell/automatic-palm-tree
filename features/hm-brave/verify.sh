@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
 # Brave's checksum proof, run inside the derivation (see _package.nix verifyPhase). Everything it
-# reads is vendored -- the deb from the store, the signed checksum and the keyring from this
-# directory -- so the build needs no network.
+# reads is pinned -- the deb from the store, the checksum and its signature from .tack, the keyring
+# from this directory -- so the build needs no network.
 #
-# A vendored checksum, not a fetched one: a checksum pulled over the same channel as the deb proves
-# nothing, and a build-phase fetch would need a hash we would have to pin anyway. lib/updater.sh
-# refreshes these two files when the pin moves.
-# shortcut: the vendored files stay in sync only while lib/updater.sh owns the Brave pin; once Brave
-# migrates to tack (ADR-181df59203c4) the checksum comes from a tack fetch input and this script
-# takes a store path instead of a repo file.
+# A pinned checksum, not a fetched one: a checksum pulled over the same channel as the deb proves
+# nothing, and a build-phase fetch would need a hash we would have to pin anyway. As fixed tack
+# pins, the checksum and its signature have hashes known before the build, so every argument here
+# is a store path and `tack update` moves them with the deb.
 set -euo pipefail
 
 die() {

@@ -5,7 +5,7 @@ slug: tack-migration-for-the-three-hard-pins-hm-dsh-hm
 title: "tack migration for the three hard pins: hm-dsh, hm-piweb, hm-brave"
 created: 2026-11-28T22:57:59Z
 author: josh@methyl-bazzite
-status: open
+status: done
 scope:
   - .tack/pins.toml
   - .tack/pins.lock.json
@@ -30,8 +30,15 @@ done_criteria: |
 criteria_by: creator
 verify: [gate]
 method: tdd
+proof:
+  - type: test
+    ref: local/8a91e21e1d2d@22b4b16
+    tree: scope/785a0949b174
+    criteria: 03cd0242d911
+    verifier: gate@dc484de6fdb9
+    via: verifier
 schema: 4
-version: 4
+version: 6
 ---
 
 Blocked on human acts, not on this task's own work: an accepted ADR still enforces the shared

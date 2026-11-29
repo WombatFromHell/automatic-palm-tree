@@ -2,28 +2,30 @@
   lib,
   stdenv,
   buildNpmPackage,
-  fetchFromGitHub,
   nodejs-slim_24,
   curl,
-  pinMeta,
+  tackPins,
 }: let
-  # Mutable pin metadata, written by ./update.sh. `version` is the commit behind the release tag
-  # (pi-web's tags are v-prefixed and updater.sh strips the leading v, so a latest pin would name a
-  # revision GitHub's archive endpoint cannot serve): strategy "none" pins the commit, like hm-dsh.
-  pin = lib.importJSON ./metadata.json;
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. pi-web's tags are v-prefixed, and a
+  # tag would name a ref GitHub's archive endpoint cannot serve, so pins.toml freezes the commit by
+  # rev (metadata.json's strategy "none" said the same) and fetch_mode = "build" keeps the download
+  # at build time, so evaluating a config never fetches.
+  pin = tackPins._meta.piweb;
 
   # Nar of the pinned commit, not a git clone: pi-web builds from files, and nar keeps fetches cheap.
-  src = fetchFromGitHub (pinMeta.gitSource pin stdenv.hostPlatform.system);
+  src = tackPins.piweb;
 in
   buildNpmPackage (finalAttrs: {
     pname = "pi-web";
-    inherit (pin) version;
+    # The commit is the version, as metadata.json stored it; the tarball carries no tag to read.
+    version = pin.rev;
 
     inherit src;
 
     # Hash of the npm dependency cache prefetch-npm-deps builds from the pinned package-lock.json.
-    # updater.sh clears depsHashes when the pin moves, because the closure changes with it.
-    npmDepsHash = pinMeta.depsHash pin stdenv.hostPlatform.system;
+    # Literal beside the pin: the pinned closure changes with the commit, so a moved pin must be
+    # recomputed here rather than built against the previous cache.
+    npmDepsHash = "sha256-9/cDPxOCDOpTylmmf1vkz8E/syuHkYrEx2HBL5c5h+8=";
 
     # Upstream's `build` is the whole pipeline: generate:material-icons (prebuild), tsc, the bin
     # launchers, the plugin API, the plugins, and the vite client bundle.
@@ -120,6 +122,7 @@ in
       homepage = "https://pi-web.dev/";
       license = lib.licenses.mit;
       mainProgram = "pi-web";
-      platforms = pinMeta.pinnedSystems pin;
+      # The pinned tree builds for the one system this flake's hosts run.
+      platforms = ["x86_64-linux"];
     };
   })

@@ -2,7 +2,6 @@
   lib,
   stdenv,
   curl,
-  fetchFromGitHub,
   fetchPnpmDeps,
   makeBinaryWrapper,
   nodejs_24,
@@ -11,12 +10,12 @@
   pnpmBuildHook,
   pnpmConfigHook,
   runCommand,
-  pinMeta,
+  tackPins,
 }: let
-  # Mutable pin written by ./update.sh. `version` is the commit behind the release tag (every tag
-  # is prerelease, so nothing auto-discovers it): it is the archive rev and the commit stamp the
-  # client build embeds, and update.sh moves it only when someone passes <ref>.
-  pin = lib.importJSON ./metadata.json;
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. Every tag is prerelease, so nothing
+  # auto-discovers it: pins.toml freezes the commit by rev, and fetch_mode = "build" keeps the
+  # download at build time, so evaluating a config never fetches.
+  pin = tackPins._meta.dsh;
 
   # Closure-size toggles. Flip one at a time and re-run the tests to bisect a regression.
   trimSourceMaps = true; # leave *.map files out of $out
@@ -65,8 +64,9 @@
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "deepseek-harness";
-    inherit (pin) version;
-    src = fetchFromGitHub (pinMeta.gitSource pin stdenv.hostPlatform.system);
+    # The commit is the version, as metadata.json stored it; the tarball carries no tag to read.
+    version = pin.rev;
+    src = tackPins.dsh;
 
     # Our fork fix: internalModules() calls node-addon-require-builtin, whose binary scan does not
     # recognize toolchain-built Node, so every `dsh --profile …` boot fails. patchPhase runs before
@@ -77,7 +77,9 @@ in
       inherit (finalAttrs) pname version src;
       pnpm = pnpm_11;
       fetcherVersion = 4;
-      hash = pinMeta.depsHash pin stdenv.hostPlatform.system;
+      # Literal beside the pin: the moved commit changes the lockfile, so a moved pin must be
+      # recomputed here rather than silently built against the previous closure.
+      hash = "sha256-GdVkFooNVb4xNnXqjZW6ZbRgGGFhlioYTqbBdFms82g=";
     };
 
     # pnpm's hooks read their flag arrays through concatTo, which stdenv only defines under
@@ -102,7 +104,7 @@ in
     # no .git, so the commit comes from the pin instead of a postFetch marker; structuredAttrs puts
     # attrs in the build shell as variables, and pnpm's child process only sees exported ones.
     preBuild = ''
-      export DSH_CLIENT_COMMIT_HASH="${pin.version}"
+      export DSH_CLIENT_COMMIT_HASH="${pin.rev}"
       export DSH_CLIENT_BUILD_PROFILE="official"
     '';
 
@@ -305,6 +307,7 @@ in
       homepage = "https://github.com/deepseek-ai/deepseek-harness";
       license = lib.licenses.mit;
       mainProgram = "dsh";
-      platforms = pinMeta.pinnedSystems pin;
+      # The pinned tree builds for the one system this flake's hosts run.
+      platforms = ["x86_64-linux"];
     };
   })

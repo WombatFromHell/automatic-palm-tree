@@ -323,16 +323,18 @@ hex_two() { printf '%064x' 2; }
 
 # The real vendored keyring, real gpg, no stubs: a silent Brave key rotation has to fail here
 # rather than silently verify against a key nobody reviewed.
-@test "the vendored Brave keyring matches the fingerprints metadata.json pins" {
+@test "the vendored Brave keyring matches the fingerprints _package.nix pins" {
   local home got want
   home=$(mktemp -d)
   chmod 700 "$home"
   gpg --quiet --dearmor <"$repo/features/hm-brave/checksums-key.asc" >"$home/kr.gpg"
   got=$(GNUPGHOME="$home" gpg --no-default-keyring --keyring "$home/kr.gpg" --list-keys --with-colons |
     awk -F: '/^pub:/ {p = 1; next} /^sub:/ {p = 0; next} /^fpr:/ && p {print $10}' | sort)
-  want=$(jq -r '.sigKey.fingerprints[]' "$repo/features/hm-brave/metadata.json" | sort)
+  # The fingerprints are a literal beside the tack pin now, not a metadata.json field.
+  want=$(grep -oE '[0-9A-F]{40}' "$repo/features/hm-brave/_package.nix" | sort)
   [ "$got" = "$want" ]
-  [ "$(jq -r '.sigKey.file' "$repo/features/hm-brave/metadata.json")" = "checksums-key.asc" ]
+  # The keyring is the file the build actually hands verify.sh.
+  grep -q -- '"\$src" \${checksum} \${signature} \${./checksums-key.asc}' "$repo/features/hm-brave/_package.nix"
 }
 
 @test "pinning an older version is refused before anything is fetched" {

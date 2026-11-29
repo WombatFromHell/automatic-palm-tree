@@ -1,6 +1,5 @@
 {
   stdenv,
-  fetchurl,
   patchelf,
   makeWrapper,
   addDriverRunpath,
@@ -9,7 +8,7 @@
   gnupg,
   xdg-utils,
   lib,
-  pinMeta,
+  tackPins,
   commandLineArgs ? "",
   alsa-lib,
   at-spi2-atk,
@@ -50,13 +49,16 @@
   vulkan-loader,
   wayland,
 }: let
-  # Mutable pin metadata, written by ./update.sh
-  pin = lib.importJSON ./metadata.json;
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. Brave's release tag is `v<version>`,
+  # so pins.toml declares the asset template and tag shape, and `tack update` moves the pin.
+  pin = tackPins._meta.brave;
 
   inherit (pin) version;
 
-  # Release asset URL + hash come from the shared pin contract
-  asset = pinMeta.releaseAsset pin stdenv.hostPlatform.system;
+  # The signed checksum and its signature are pins too -- fixed fetch inputs whose hashes are known
+  # before the build, so verify.sh reads store paths and the build needs no network.
+  checksum = tackPins.brave-checksum;
+  signature = tackPins.brave-checksum-asc;
 
   # Guard clause: --no-sandbox is never a flag this package should carry. brave://sandbox
   # reports Layer 1 = Namespace with PID/network namespaces and seccomp-BPF TSYNC, so the
@@ -71,7 +73,13 @@
   addFlags = lib.optionalString (flags != "") "--add-flags ${lib.escapeShellArg flags}";
   # The fingerprints the vendored key must match. Passed to ./verify.sh, which refuses any other
   # signer -- gpg alone would accept a key Brave also happens to publish.
-  fingerprints = lib.escapeShellArgs (pin.sigKey.fingerprints or []);
+  # Literal beside the pin: the three Brave release signing keys the vendored keyring must match.
+  # A rotated key has to fail the build rather than verify against a key nobody reviewed.
+  fingerprints = lib.escapeShellArgs [
+    "10A714FCA3C829A605E686A5C479D18E038EAF42"
+    "7FE68A2E3754FA350A45F0AB68E5C22615F0E249"
+    "B840107020F8BED83CF7696DEDC0814C91A8144D"
+  ];
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "brave-bin";
@@ -127,7 +135,7 @@ in
       wayland
     ];
 
-    src = fetchurl asset;
+    src = tackPins.brave;
 
     phases = ["verifyPhase" "unpackPhase" "installPhase"];
 
@@ -136,7 +144,7 @@ in
     # network, and it runs before unpack so a deb that does not match is never extracted.
     verifyPhase = ''
       runHook preVerify
-      bash ${./verify.sh} "$src" ${./checksum.sha256} ${./checksum.sha256.asc} ${./checksums-key.asc} ${fingerprints}
+      bash ${./verify.sh} "$src" ${checksum} ${signature} ${./checksums-key.asc} ${fingerprints}
       runHook postVerify
     '';
 
@@ -207,6 +215,7 @@ in
       mainProgram = "brave";
       license = lib.licenses.mpl20;
       sourceProvenance = [lib.sourceTypes.binaryNativeCode];
-      platforms = pinMeta.pinnedSystems pin;
+      # The pinned asset is an amd64 deb, the only system this flake's hosts run.
+      platforms = ["x86_64-linux"];
     };
   })

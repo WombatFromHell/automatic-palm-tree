@@ -1,6 +1,11 @@
 {
   "$declared": {
-    "tmux": "github:tmux/tmux"
+    "tmux": "github:tmux/tmux",
+    "dsh": "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
+    "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
+    "brave": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb",
+    "brave-checksum": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256",
+    "brave-checksum-asc": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc"
   },
   "tmux": {
     "type": "github",
@@ -16,5 +21,55 @@
     "public": true,
     "tag": "3.8",
     "version": "3.8"
+  },
+  "dsh": {
+    "type": "github",
+    "owner": "deepseek-ai",
+    "repo": "deepseek-harness",
+    "rev": "38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
+    "narHash": "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg=",
+    "lastModified": 1794547567,
+    "archive": {
+      "hash": "sha256-scuxN1da2RUfAznUOHmAFXKmGcWyUTxrCwTywYk5caI=",
+      "outHash": "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg="
+    },
+    "public": true
+  },
+  "piweb": {
+    "type": "github",
+    "owner": "jmfederico",
+    "repo": "pi-web",
+    "rev": "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
+    "narHash": "sha256-NR/U7nIpu4YKwI0QPgKzY6TRJqe/ajSwQg96/BYQwms=",
+    "lastModified": 1795092161,
+    "archive": {
+      "hash": "sha256-yJeI04P1P5sUI/YdQrrQFOg4WgcmieE6AxNRECtk394=",
+      "outHash": "sha256-NR/U7nIpu4YKwI0QPgKzY6TRJqe/ajSwQg96/BYQwms="
+    },
+    "public": true
+  },
+  "brave": {
+    "type": "fixed",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb",
+    "sha256": "sha256-LZ0eZk79YDQ8dzJMg2vkAsvlfOElSZdVhN+n0HPxVqU=",
+    "tag": "v1.100.58",
+    "version": "1.100.58",
+    "unpack": "file"
+  },
+  "brave-checksum": {
+    "type": "fixed",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb.sha256",
+    "sha256": "sha256-hF6NRblxehpcBD1Hek0Bs1nxYZEpF7QgzKSkj/sfp3M=",
+    "tag": "v1.100.58",
+    "version": "1.100.58",
+    "unpack": "file"
+  },
+  "brave-checksum-asc": {
+    "type": "fixed",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb.sha256.asc",
+    "sha256": "sha256-7rdhN/7YOMJGEbZlvAZkYfCPoX1KzsteV5Fbrh9A0AM=",
+    "tag": "v1.100.58",
+    "version": "1.100.58",
+    "unpack": "file"
   }
 }
