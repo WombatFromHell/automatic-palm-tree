@@ -61,40 +61,36 @@ url = "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.g
 
 [inputs.nixpkgs-unstable]
 url = "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz"
-# The ten flakes that used to live in flake.nix, frozen by rev so bare `tack update` never
-# moves them: naming a pin moves it, and the rev here is edited to match. `tack` itself holds
-# the tag, because cache.manic.systems publishes only the tag build.
+# The flakes that used to live in flake.nix follow their upstream branch, so bare `tack update` moves
+# them to branch HEAD: these repos publish no tags (beryl-gamemode and niri-spicy have tags, but the
+# commit in use is not a tagged one), so there is no tag channel to follow and the rev in
+# pins.lock.json is what names the bytes. Pins whose upstream does publish tags -- tack, xilo, dsh,
+# piweb, yazi -- stay frozen, because the newest matching tag there names a build this config must
+# not adopt. `tack` itself holds the tag, because cache.manic.systems publishes only the tag build.
 [inputs.home-manager]
 url = "github:nix-community/home-manager/release-26.05"
-frozen = "6480d7d8533b88c78cc6dcda395ab89cd546e450"
 
 [inputs.beryl-utils]
 url = "github:WombatFromHell/beryl-utils"
-frozen = "3693169c5bf4e76d991d518fb1462baf4909e912"
 
 [inputs.beryl-gamemode]
 url = "github:WombatFromHell/beryl-gamemode"
-frozen = "c197cd8773df8d0aef5a37fb2f79390cec46bd38"
 
 [inputs.nixgl]
 url = "github:nix-community/nixGL"
 follows = { nixpkgs = "nixpkgs-unstable" }
-frozen = "4306ae1d15adf3d386f1462b330d4f2648404711"
 
 [inputs.niri-spicy]
 url = "github:WombatFromHell/niri-spicy-builder"
 exclude_follow = ["nixpkgs"]
-frozen = "7f229c206f28973a34ca75cb1e360af0827bc3a2"
 
 [inputs.nix-cachyos-kernel]
 url = "github:xddxdd/nix-cachyos-kernel/release"
 exclude_follow = ["nixpkgs"]
-frozen = "1c58b5ecf39360364ecd66ae36a867e144e2caf7"
 
 [inputs.kait2en]
 url = "github:LukeChannings/KaiT2en-NixOS"
 exclude_follow = ["nixpkgs"]
-frozen = "c34a3d0a5c900b3d8a1764963546c44c8e25ebab"
 
 [inputs.tack]
 url = "github:manic-systems/tack?ref=v2.0.0"
@@ -102,16 +98,14 @@ exclude_follow = ["nixpkgs"]
 frozen = "393ed432b3321a44a87e8a588552b51d5dad8f6e"
 
 [inputs.xilo]
-# The tag names the version, the rev names the bytes. GitHub serves a tag through the archive
-# endpoint, but a bare tag ref can be re-pointed upstream (xilo also carries a plain `v2`), so the
-# fetch stays pinned to the commit `v2.0.2` resolved to. The tree, not the release asset, is what
-# hm-xilo consumes: its packages plus homeModules.
-# A tag-declared url must carry no rev, so the immutability lives in `frozen` below: tag discovery
-# picks the commit, and the frozen rev keeps `tack update` from moving it.
-url = "github:stubbedev/xilo"
+# The release asset, not the tree: hm-xilo ships the binary, so nothing compiles and upstream's
+# homeModules is not consumed. The asset url carries the arch as a literal, so the derivation has
+# to say `meta.platforms`. Tag discovery skips the plain `v2` tag -- `v{version}` parses it as
+# 2.0.0, which loses to 2.0.2. Nothing freezes it: `tack update xilo` moves the binary and the
+# version it stamps into `--version` together.
+url = "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz"
+type = "fixed"
 tag = "v{version}"
-exclude_follow = ["nixpkgs"]
-frozen = "e23c96316500d2e4b668f20313ef3c76e103b5d9"
 
 [inputs.dsh]
 # Frozen by rev: every release tag is prerelease, so tag discovery would lock onto a tag the
@@ -130,22 +124,28 @@ fetch_mode = "build"
 frozen = "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"
 
 # Brave is one release split into three pins: the deb, the published checksum, and that checksum's
-# signature. Nothing freezes them, so `tack update` moves
-# all three together, and the build compares the checksum against the deb (features/hm-brave/verify.sh).
+# signature. Nothing freezes them, so `tack update` moves all three together, and the build compares
+# the checksum against the deb (features/hm-brave/verify.sh). Tags come from the desktop changelog,
+# not the repo's git tags: Brave's newest tags are nightly/beta builds whose assets are named
+# brave-browser-nightly_*, so `v{version}` over git tags finds no deb, and not every changelog
+# release publishes a linux package at all -- tack skips a tag whose asset is missing.
 [inputs.brave]
 url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb"
 type = "fixed"
 tag = "v{version}"
+tags_from = "https://github.com/brave/brave-browser/raw/refs/heads/master/CHANGELOG_DESKTOP.md"
 
 [inputs.brave-checksum]
 url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256"
 type = "fixed"
 tag = "v{version}"
+tags_from = "https://github.com/brave/brave-browser/raw/refs/heads/master/CHANGELOG_DESKTOP.md"
 
 [inputs.brave-checksum-asc]
 url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc"
 type = "fixed"
 tag = "v{version}"
+tags_from = "https://github.com/brave/brave-browser/raw/refs/heads/master/CHANGELOG_DESKTOP.md"
 
 # zed, ghostty and pi-bolt are release assets: a fixed pin whose url names the asset, whose tag
 # pattern discovers the release, and whose sha256 is the asset's own hash. `tack update <pin>` moves

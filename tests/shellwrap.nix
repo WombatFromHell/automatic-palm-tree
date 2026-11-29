@@ -21,17 +21,13 @@ let
   creds = (import ../features/hm-creds/home.nix) {inherit pkgs;};
 
   # xilo's real store path is a placeholder: the marker substitution and the shellcheck are what is
-  # under test, and neither needs the upstream CLI, so nothing is fetched. The wrapper is still taken
-  # from hm-xilo's own module, so this guard cannot pass while the module ships something else.
+  # under test, and neither needs the release asset, so nothing is fetched. The wrapper is still
+  # taken from hm-xilo's own module, so this guard cannot pass while the module ships something else.
   xiloCli = pkgs.writeShellScriptBin "xilo" "";
 
   xilo = (import ../features/hm-xilo/home.nix) {
     inherit pkgs;
-    inputs = {
-      xilo = {
-        packages.${pkgs.stdenv.hostPlatform.system}.default = xiloCli;
-      };
-    };
+    cli = xiloCli;
   };
 
   shipped = packages: name:

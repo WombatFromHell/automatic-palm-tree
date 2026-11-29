@@ -18,7 +18,7 @@
     "pibolt": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.xz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
-    "xilo": "github:stubbedev/xilo?rev=e23c96316500d2e4b668f20313ef3c76e103b5d9",
+    "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
     "yazi": "github:rylos/yazi?rev=5d3800e6abcc0b924daaca0cf0c33ebab26fc97c",
     "zed": "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
   },
@@ -181,13 +181,10 @@
     "public": true
   },
   "xilo": {
-    "type": "github",
-    "owner": "stubbedev",
-    "repo": "xilo",
-    "rev": "e23c96316500d2e4b668f20313ef3c76e103b5d9",
-    "narHash": "sha256-5r/iFQb0hHjvmx64m+C+UkE9l94cxsHmemWEOLtHNys=",
-    "lastModified": 1795032540,
-    "public": true,
+    "type": "fixed",
+    "url": "https://github.com/stubbedev/xilo/releases/download/v2.0.2/xilo-linux-amd64.tar.gz",
+    "sha256": "sha256-WxjJfevjnWZOVCxub3hmSC30UtRegVkG4zBphKXWob0=",
+    "unpack": "tarball",
     "tag": "v2.0.2",
     "version": "2.0.2"
   },

@@ -22,10 +22,6 @@ let
     niri-spicy = "wombatfromhell";
     nix-cachyos-kernel = "cachyosKernels";
     tack = "tack";
-    # xilo's preBuild runs nixpkgs' `templ generate`, and its go.sum pins the templ library that the
-    # CLI in its own nixpkgs emits against. Ours is newer, so following ours generates code its own
-    # dependency does not define -- and the cache stops substituting the build that did compile.
-    xilo = "xilopkgs";
   };
   inherit (import ../modules/cache-registry.nix) registry;
 
@@ -36,10 +32,10 @@ let
   lockVersion = n: tackPins._meta.${n}.version or tackPins._meta.${n}.rev;
 
   # Pins whose derivation this suite forces, plus the ones tests/dsh.nix and tests/piweb.nix own.
-  migrated = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank"];
+  migrated = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank" "xilo"];
 
   # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
-  assetPins = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank"];
+  assetPins = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank" "xilo"];
 in {
   # Every pin moved to .tack, so the route it replaced is gone everywhere: no metadata.json for a
   # metadata reader to find, no update.sh symlink for an updater to move. A feature that gains a
@@ -52,14 +48,15 @@ in {
     expected = true;
   };
 
-  # `frozen` must name the rev the lock actually resolved, and a pin that is not frozen must have
-  # no rev in the lock: a freeze that drifted silently re-points the derivation at a tree the
-  # declared url never fetched, and a moving pin that froze would stop `tack update` from working.
+  # `frozen` must name the rev the lock actually resolved: a freeze that drifted silently
+  # re-points the derivation at a tree the declared url never fetched. A pin without `frozen`
+  # follows its url (a branch or a tag), so the lock's rev is whatever it resolved and nothing in
+  # pins.toml declares it -- `tack look` is what reports that pin's drift.
   testEveryFrozenPinNamesTheRevTheLockResolved = {
     expr =
       lib.all
-      (n: (pinsToml.inputs.${n}.frozen or null) == (tackPins._meta.${n}.rev or null))
-      (builtins.attrNames pinsToml.inputs);
+      (n: pinsToml.inputs.${n}.frozen == tackPins._meta.${n}.rev)
+      (builtins.attrNames (lib.filterAttrs (_: p: p ? frozen) pinsToml.inputs));
     expected = true;
   };
   # A build-mode pin is the archive unpacked by the resolver's `builtin:unpack-channel`, which
@@ -111,9 +108,9 @@ in {
   };
 
   # The global rule maps the name `nixpkgs` onto our own pin at every depth; the two inputs on the
-  # unstable channel override it, and none of them is cache-fed. xilo opted out of the override
-  # instead: its preBuild runs `templ generate`, and the CLI in our unstable emits code its own
-  # go.sum dependency does not define.
+  # unstable channel override it, and none of those inputs publishes a cache against ours. The pins
+  # that opt out are the ones publishing a cache built against their own nixpkgs; xilo is not among
+  # them any more -- nothing builds it, it ships the release asset.
   testFollowPolicyMapsNixpkgsAndTheUnstableInputsOverrideIt = {
     expr = {
       global = pinsToml.all_follow.nixpkgs or null;
