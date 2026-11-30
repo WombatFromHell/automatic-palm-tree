@@ -10,7 +10,7 @@ let
   s = import ./support.nix;
   inherit (s) lib;
 
-  cfgOf = host: (s.builders.buildNixosConfigurations {${host.name} = host;}).${host.name}.config;
+  cfgOf = s.nixosCfg;
 
   # featureValues reach the Home Manager namespace only, so the NixOS-side enable gate goes
   # through nixosModules.

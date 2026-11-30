@@ -4,10 +4,10 @@
 # (ADR-fb331caa521d: a must-throw check is never tryEval — a deferred error is a value).
 let
   s = import ./support.nix;
-  inherit (s) pkgs;
+  inherit (s) unstablePackage;
 
   # Called the way production does: hm-brave reads pkgs.unstable, tackPins arrives via the overlay.
-  brave = args: pkgs.unstable.callPackage ../features/hm-brave/_package.nix args;
+  brave = args: unstablePackage "brave" args;
 in {
   # --no-sandbox switches the namespace sandbox off, and the sandbox works here (brave://sandbox
   # reports Layer 1 = Namespace with PID/network namespaces and seccomp-BPF TSYNC). Forcing

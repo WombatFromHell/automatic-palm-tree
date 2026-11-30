@@ -10,7 +10,7 @@
 # Gated by tests/run.sh on the build's exit status, not on an evaluated value.
 let
   s = import ./support.nix;
-  inherit (s) pkgs;
+  inherit (s) pkgs unstablePackage;
 
   # A real store ELF: patchelf needs real ELF bytes, and every patched file has to be one. It
   # also has to *run* after patchelf replaces its rpath with the browser's library list, which
@@ -63,7 +63,7 @@ let
 
   # The derivation under test, with the pinned download swapped for the fixture payload.
   underTest = args:
-    (pkgs.unstable.callPackage ../features/hm-brave/_package.nix args).overrideAttrs
+    (unstablePackage "brave" args).overrideAttrs
     # verifyPhase is dropped: the fixture deb is synthetic, so no vendored checksum describes it.
     # This suite proves unpack+install layout; the checksum proof is tests/brave-verify.bats.
     (_final: _prev: {

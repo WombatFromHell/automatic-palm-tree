@@ -3,10 +3,11 @@
 # nix-unit test attributes (tests/suite.nix), where a must-throw check is an `expectedError`
 # attribute rather than a separate file. Nothing here builds a real package: the exceptions are
 # tests/appdir.nix, which builds a synthetic AppDir fixture and downloads nothing,
-# tests/shellwrap.nix, which builds the three writeShellApplication wrappers so nixpkgs' shellcheck
-# runs on the text that ships, and tests/yazi-install.nix, which unpacks the pinned yazi sources
+# tests/shellwrap.nix, which builds the two writeShellApplication wrappers so nixpkgs' shellcheck
+# runs on the text that ships, tests/yazi-install.nix, which unpacks the pinned yazi sources
 # and re-runs their postInstall — nothing compiles and no crate is fetched; the archive (~15 MB)
-# plus installShellFiles and imagemagick are what it pulls.
+# plus installShellFiles and imagemagick are what it pulls, and tests/pinned-release.nix, which
+# builds modules/packages/pinned-release.nix over a stub asset this file writes.
 #
 # The drive tier -- tests/terraform.bats on real filesystems and the VM fixture host -- is NOT run by
 # default: `tests/run.sh --drive` runs it, and config.yml declares it as drivegate so it only runs
@@ -69,14 +70,13 @@ else
   fail=1
 fi
 
-# Shell that ships without writeShellApplication is never linted: nixpkgs' checkPhase only sees the
-# text it wraps. These are shipped as-is, so the gate lints them itself (~0MB, ~1s, no nix).
+# Every shipped shell helper is linted here, globbed rather than listed: a helper nobody added to a
+# list must still be checked (ADR-f21cdaed28ee). writeShellApplication's checkPhase lints the wrapped
+# pair too, so those two are checked twice and nothing can escape either way.
 # shortcut: inline text passed to writeShellScriptBin (features/hm-gpg/home.nix's pinentry-fallback)
 # is not covered here -- upgrading means routing that text through a wrapper the gate builds.
-lint_files=(bootstrap.sh lib/cache-check.sh lib/style.sh install.sh
-  terraform.sh lib/confirm.sh
-  features/hm-gpg/pinentry-tmux.sh features/hm-gpg/pinentry-zellij.sh
-  features/hm-nasmount/nasmount-sshfs.sh features/hm-brave/verify.sh)
+shopt -s nullglob
+lint_files=(features/*/*.sh lib/*.sh bootstrap.sh install.sh terraform.sh)
 wave=$(mktemp -d "${TMPDIR:-/tmp}/gate-wave.XXXXXX")
 
 # The lint shares nothing with the eval wave, so it runs inside the wave window instead of taking a
@@ -84,6 +84,8 @@ wave=$(mktemp -d "${TMPDIR:-/tmp}/gate-wave.XXXXXX")
 # below prints it in the order the caller listed it.
 lint=run
 command -v shellcheck >/dev/null 2>&1 || lint=skip
+# An empty list would leave shellcheck reading stdin, so an unpopulated tree skips rather than hangs.
+[ "${#lint_files[@]}" -gt 0 ] || lint=skip
 if [ "$lint" = run ]; then
   (
     lint0=$SECONDS
@@ -146,24 +148,6 @@ split_peak() {
   [ -n "$peak" ] || peak="peak=n/a"
 }
 
-# Every suite goes through the same gate: run it in the memory scope, print the verdict and the
-# peak on one line, and dump the tail of the output when it fails.
-gate() {
-  local label="$1" scope="$2"
-  shift 2
-  local out
-  local t0=$SECONDS
-  if out=$(TEST_SCOPE_NAME="$scope" tests/nix-eval.sh "$mem" -- "$@" 2>&1); then
-    split_peak "$out"
-    echo "ok   $label  $shown  $peak  secs=$((SECONDS - t0))s"
-  else
-    split_peak "$out"
-    echo "FAIL $label  $peak"
-    printf '%s\n' "$body" | tail -20
-    fail=1
-  fi
-}
-
 # gate_job <out-file> <scope> <cmd...> — a gate in the background, verdict written to <out-file>
 # and its exit status to <out-file>.rc, so several independent suites can run at once and still
 # print one line each, in the order the caller listed them.
@@ -189,6 +173,20 @@ verdict() {
   fi
 }
 
+# gate <label> <scope> <cmd...> — the synchronous shape of the same gate: run it as gate_job, wait
+# for it, and print through verdict, so the verdict line has one printing rule rather than two.
+# Nothing else is backgrounded at either call site, so the bare wait cannot race another tier.
+gate() {
+  local label="$1" scope="$2"
+  shift 2
+  serial_n=$((serial_n + 1))
+  local out="$serial/$serial_n"
+  stamp "$out.t"
+  gate_job "$out" "$scope" "$@"
+  wait
+  verdict "$label" "$out"
+}
+
 # throttle <max> — hold until fewer than `max` background jobs are running. Each job is capped at
 # `mem` by its own scope, but the sum of concurrent jobs is not, so this is what keeps the
 # concurrent peak inside what the machine has free.
@@ -197,7 +195,7 @@ throttle() {
 }
 
 # `nix develop` is where `tack update <pin>` runs, so the tools it needs must resolve from the
-# tools they need must resolve from the devShell, not from whatever the host installed. terraform.sh
+# devShell, not from whatever the host installed. terraform.sh
 # is the same claim for the disk tools: the installer ISO is not this devShell, so the gate is where
 # "the script only uses tools we ship" gets checked.
 #
@@ -205,6 +203,11 @@ throttle() {
 # five devShell evaluations -- this gate, a `nix-unit` probe, the nix-unit run, a `parallel` lookup,
 # and the terraform tier -- and the probe and the lookup only re-resolved paths this call already
 # produced. nix-unit is printed but not required: absent locally is a skip, absent in CI is a FAIL.
+
+# gate_job prints its verdict from files, so the two synchronous gate calls need a scratch dir for
+# their output, statuses and stamps.
+serial=$(mktemp -d "${TMPDIR:-/tmp}/gate-serial.XXXXXX")
+serial_n=0
 devtools=$(mktemp "${TMPDIR:-/tmp}/gate-tools.XXXXXX")
 # The single quotes below are deliberate: `$t` must reach the inner bash unexpanded.
 # shellcheck disable=SC2016
@@ -230,24 +233,27 @@ else
   missing "tests/suite.nix" "nix-unit not in the devShell"
 fi
 
+rm -rf "$serial"
+
 # These tiers share nothing but the Nix store, so they run concurrently rather than back to back:
 # 23s sequential -> 8s, with at most 4 in flight. Each job is still wrapped in its own memory
 # scope, so a ballooning suite is killed by the cap instead of swapping the machine, and a failing
 # suite still prints its own diff while the others keep running (nix's exit status is the verdict).
 #
-# home/mounts/wrap force a host config and outputs forces the flake outputs. The four builds check
+# home/mounts/wrap force a host config and outputs forces the flake outputs. The six builds check
 # what a derivation puts in its $out, which is not an evaluated value: appdir re-runs
 # hm-ghostty's real installPhase against a synthetic AppDir (src is a placeholder, so no AppImage is
 # ever fetched); brave-layout re-runs hm-brave's real unpackPhase and installPhase over a
 # synthetic .deb built by dpkg-deb, where a copy of a store ELF stands in for the patched binary
-# (patchelf needs real ELF bytes);
+# (patchelf needs real ELF bytes); brave-pin mocks the fixed pins and runs verify.sh;
 # shellwrap is the shipped writeShellApplication text, which writeShellApplication shellchecks;
-# yazi-install unpacks the real pinned sources and re-runs hm-yazi's real postInstall.
+# yazi-install unpacks the real pinned sources and re-runs hm-yazi's real postInstall;
+# pinned-release builds modules/packages/pinned-release.nix over a stub asset it writes itself.
 # configs.nix evaluates one host per process (see its header): forcing three hosts into one eval
 # needs ~4GB, which is over the cap, so they are three jobs here. support.nix is a fixture library
 # and asserts nothing, so it is not run.
 #
-# The lane is split by what the command does. The four fixture builds are the smallest jobs
+# The lane is split by what the command does. The six fixture builds are the smallest jobs
 # (0.3-1.65s, <=423MB) and were holding slots behind 736-1004MB evals, so they go first, inside
 # their own subshell: `jobs -r` cannot see a subshell's jobs, so the heavy lane's throttle never
 # counts them, and each build still gets its own scope and its own verdict line. The heavy eval
@@ -262,6 +268,7 @@ wave_jobs=(
   "outputs|tests/outputs.nix|nix eval --impure --file tests/outputs.nix"
   "wrap|tests/wrap.nix|nix eval --impure --file tests/wrap.nix"
   "appdir|tests/appdir.nix [fixture build]|nix build --no-link --quiet -f tests/appdir.nix"
+  "pinned-release|tests/pinned-release.nix [fixture build]|nix build --no-link --quiet -f tests/pinned-release.nix"
   "brave-layout|tests/brave-layout.nix [deb fixture build]|nix build --no-link --quiet -f tests/brave-layout.nix"
   "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link --quiet -f tests/brave-pin.nix"
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link --quiet -f tests/shellwrap.nix"
@@ -308,14 +315,6 @@ if [ "$drive" = 0 ]; then
 fi
 rm -rf "$wave"
 
-# The boot path must be a rebuild that installs the bootloader. nixos-rebuild-ng sets
-# NIXOS_INSTALL_BOOTLOADER itself and runs the activation under `env -i`, so an `env`
-# prefix never reaches it — only the flag does.
-if ! grep -q -- '--install-bootloader' bootstrap.sh || grep -q 'env NIXOS_INSTALL_BOOTLOADER' bootstrap.sh; then
-  echo "FAIL bootstrap.sh must boot with --install-bootloader and no env NIXOS_INSTALL_BOOTLOADER"
-  fail=1
-fi
-
 # bootstrap.sh's rebuild is mocked, never run: stubs on PATH stand in for `sudo` and
 # `nixos-rebuild`, so nothing here takes root, activates, or builds. The stub reports its own
 # cgroup, which proves the memory scope is really wrapping the rebuild rather than being grepped
@@ -337,15 +336,26 @@ scoped=$(PATH="$mock:$PATH" TEST_SCOPE_NAME=bootstrap-scoped tests/nix-eval.sh 6
 unscoped=$(PATH="$mock:$PATH" TEST_SCOPE_NAME=bootstrap-fallback tests/nix-eval.sh 600 -- env XDG_RUNTIME_DIR="$mock/no-bus" bash bootstrap.sh methyl 2>&1)
 rm -rf "$mock"
 
-# The VM tier's memory sampler has to report a peak even when nothing matches its pattern yet: pgrep
-# exits 1 before qemu exists, and pipefail made that a failed assignment, which under `set -e` killed
-# the sampler and left the run log with no peak_guest_mb line at all. Cheap check: 2s, no VM, no
-# eval — the VM tier itself (tests/vm-check.bats) is not in this gate.
-if ! vm_peak=$(bash -euo pipefail -c 'p=zzz-not-running-$RANDOM; source ./tests/vm-lib.bash; vm_free_peak 2 "$p"' 2>&1) ||
-  ! grep -q '^peak_guest_mb=0$' <<<"$vm_peak"; then
-  echo "FAIL vm_free_peak reports no peak when nothing matches its pattern"
-  echo "$vm_peak"
+# Two vm-lib.bash guards, both cheap and both host-independent: the memory sampler has to report a
+# peak even when nothing matches its pattern yet (pgrep exits 1 before qemu exists, and pipefail made
+# that a failed assignment, which under \`set -e\` killed the sampler and left the run log with no
+# peak_guest_mb line at all), and vm_headroom_check must refuse to guess the number it needs -- a
+# default there is a third RAM constant that can disagree with what the runners actually scope.
+# No VM, no eval; the VM tier itself (tests/vm-check.bats) is not in this gate.
+vm_lib=$(bash -euo pipefail -c '
+  p=zzz-not-running-$RANDOM
+  source ./tests/vm-lib.bash
+  vm_headroom_check || rc=$?
+  vm_free_peak 2 "$p"
+  printf "unnamed_rc=%s\n" "${rc:-0}"
+' 2>&1)
+if ! grep -q '^peak_guest_mb=0$' <<<"$vm_lib" || ! grep -q '^unnamed_rc=1$' <<<"$vm_lib" ||
+  ! grep -q 'must name' <<<"$vm_lib"; then
+  echo "FAIL vm-lib guards [sampler must report 0 with nothing running; headroom must refuse an unnamed number]"
+  echo "$vm_lib"
   fail=1
+else
+  echo "ok   vm-lib guards [no-peak sampler, unnamed headroom refused]"
 fi
 # The rebuild's own argv (--install-bootloader, the cache options) is asserted in
 # tests/bootstrap.bats; what only the gate can see is the scope: the stub reports its cgroup, which

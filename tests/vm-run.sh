@@ -26,12 +26,12 @@ source "$repo/tests/vm-lib.bash"
 # name outright.
 suites=(tests/vm-check.bats)
 # Cap per guest, and the ceiling the gate asserts the sampled peak stayed under.
-# Suites may lower it per boot (tests/vm-spike-run.sh boots at 1300M).
-cap="${VM_GATE_MEM:-1300}"
+# Suites may lower it per boot (tests/vm-spike-run.sh boots at the same cap).
+cap="${VM_GATE_MEM:-$vm_guest_cap_mb}"
 # The slack the suite itself allows (tests/vm-check.bats: a memcg overshoots memory.max by a few MB
 # before reclaim fires). Both sides must tolerate the same overshoot, or a run whose every test passed
 # fails the gate on the last line it prints.
-ceiling=$((cap + 64))
+ceiling=$((cap + vm_ceiling_slack))
 # Long enough to survive the pack: `nix build` runs before any qemu exists, so a window shorter than
 # the pack ends sampling before the deploy guest ever boots and the verdict judges nothing.
 # ponytail: one sampler, one number. vm_free_peak reads whichever qemu pgrep finds at each poll and
@@ -67,7 +67,7 @@ log=$(vm_log_path vm-gate)
 # so the tty stream and the log say the same thing.
 {
   printf 'run=%s\n' "${suites[*]}"
-  printf 'ceiling=%s (cap %s plus the 64MB the suite tolerates; each runner scopes its own guest at MemoryMax, MemorySwapMax=0)\n' "$ceiling" "$cap"
+  printf 'ceiling=%s (cap %s plus the %sMB the suite tolerates; each runner scopes its own guest at MemoryMax, MemorySwapMax=0)\n' "$ceiling" "$cap" "$vm_ceiling_slack"
   printf 'kvm=%s\n' "$(ls -l /dev/kvm)"
   printf 'log=%s\n' "$log"
 } | tee -a "$log"

@@ -9,8 +9,8 @@ floors() { TESTS_DIR="$1" LEDGER="$2" bash "$repo/tests/floors.sh"; }
 @test "floors.sh reports every suite count from the ledger" {
   run floors "$repo/tests" "$repo/tests/suite-ledger.txt"
   [ "$status" = 0 ]
-  # Every entry, with the count the gate floors it at -- the numbers come from the ledger, so this
-  # cannot drift from it.
+  # Every entry, with the count floors.sh measured in the suite file -- floors.sh prints what it counts,
+  # so asserting it against the ledger's floor means a suite that grows or shrinks must move this file too.
   while read -r path kind floor; do
     case "$path" in '' | '#'*) continue ;; esac
     assert_out "$path $kind $floor"

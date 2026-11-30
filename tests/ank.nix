@@ -3,16 +3,14 @@
 # `drvAttrs`, never `outPath`, which is what would download the tarball behind the pin.
 let
   s = import ./support.nix;
-  inherit (s) pkgs;
-  # Read straight from the vendored resolver, the way tests/pins.nix does, so the pin's own
-  # record is checked rather than the copy the package-set overlay hands out.
-  tackPins = import ../.tack;
+  # The pin record support.nix resolves, not the copy the package-set overlay hands out.
+  inherit (s) pins featurePackage;
 
-  # Called exactly as production does: tackPins arrives through the loader's package set.
-  package = pkgs.callPackage ../features/hm-ank/_package.nix {};
+  # Called exactly as production does: the pin arrives through the loader's package set.
+  package = featurePackage "ank";
   # A fixed pin carries no rev: the lock records the asset URL, the tag tack discovered, and the
   # version that tag names, which is what names the derivation.
-  pin = tackPins._meta.ank;
+  pin = pins._meta.ank;
 in {
   # Upstream's release ships one static-pie musl binary, so nothing here compiles: no configure or
   # build phase, and no patchelf, because there is no dynamic interpreter to rewrite.
@@ -36,7 +34,7 @@ in {
     };
     expected = {
       name = "ank-cli-${pin.version}";
-      src = tackPins.ank;
+      src = pins.ank;
     };
   };
 

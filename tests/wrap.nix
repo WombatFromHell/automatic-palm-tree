@@ -3,7 +3,7 @@
 # derivation would force a build, so store-layout facts live in tests/appdir.nix instead).
 let
   s = import ./support.nix;
-  inherit (s) lib pkgs ck suite;
+  inherit (s) lib ck suite unstablePackage;
 
   # Three fixture Home Manager configs over typed host facts, built by lib/builders.nix through
   # support.nix's hmCfg: a NixOS side where the wrap must be a no-op, a standalone side with the
@@ -20,7 +20,7 @@ let
 
   # hm-brave wraps its bin entries unconditionally, so flags are the only difference between
   # this derivation and the raw one.
-  braveWithArgs = pkgs.unstable.callPackage ../features/hm-brave/_package.nix {
+  braveWithArgs = unstablePackage "brave" {
     commandLineArgs = "--password-store=basic";
   };
 

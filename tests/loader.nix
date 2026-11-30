@@ -179,7 +179,7 @@ in {
   # The same collision when the host pins the kernel in its own module file instead of listing
   # the feature.
   testKernelFeatureAndHostPinCollide = {
-    expr = (s.builders.buildNixosConfigurations {kernelhost = kernelHost;}).kernelhost.config.flakeHost;
+    expr = (s.nixosCfg kernelHost).flakeHost;
     expectedError = {
       type = "ThrownError";
       msg = "pins boot.kernelPackages twice";

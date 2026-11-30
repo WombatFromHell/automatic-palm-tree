@@ -9,7 +9,7 @@
 # Gated by tests/run.sh on the build's exit status, not on an evaluated value.
 let
   s = import ./support.nix;
-  inherit (s) pkgs lib;
+  inherit (s) pkgs lib featurePackage;
 
   # `src` is never read: unpackPhase below is replaced, so a placeholder keeps the derivation
   # honest without fetching the ~140MB AppImage.
@@ -58,7 +58,7 @@ let
   # callPackage finds tackPins through support.nix's overlay, exactly as it does in production
   # where lib/default.nix injects it into the package set — so the derivation needs no argument.
   extracted =
-    (pkgs.callPackage ../features/hm-ghostty/_package.nix {}).overrideAttrs
+    (featurePackage "ghostty").overrideAttrs
     (_final: _prev: {
       src = placeholderSrc;
       unpackPhase = ''

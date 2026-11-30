@@ -7,7 +7,7 @@ let
   s = import ./support.nix;
 
   base = s.fixtureHost true ["nixos-oom"] {};
-  cfgOf = host: (s.builders.buildNixosConfigurations {${host.name} = host;}).${host.name}.config;
+  cfgOf = s.nixosCfg;
 
   cfg = cfgOf base;
   # A host opting out of the ceiling, and one opting out of the swap rule, both keep the rest.

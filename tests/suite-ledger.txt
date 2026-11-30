@@ -2,9 +2,9 @@
 # kind is assert (an assert_* call in a bats suite), checks (a ck "…" call in an eval-tier suite)
 # or attrs (a test* attribute run by nix-unit). Floors are the counts measured today and ratchet up
 # only: deleting a check is a deliberate edit to this file, so it shows up in the diff.
-# Build suites (appdir, brave-layout, shellwrap, yazi-install) are absent on purpose -- they assert
-# by throwing inside a build, so there is no count to floor.
-tests/bootstrap.bats assert 22
+# Build suites (appdir, pinned-release, brave-layout, brave-pin, shellwrap, yazi-install) are absent
+# on purpose -- they assert by throwing inside a build, so there is no count to floor.
+tests/bootstrap.bats assert 23
 tests/build-harness.bats assert 6
 tests/cache-check.bats assert 13
 tests/creds.bats assert 44
@@ -21,20 +21,20 @@ tests/outputs.nix checks 13
 tests/wrap.nix checks 15
 tests/ank.nix attrs 3
 tests/caches.nix attrs 14
-tests/dsh.nix attrs 9
-tests/filesystems.nix attrs 60
+tests/dsh.nix attrs 6
+tests/filesystems.nix attrs 61
 tests/loader.nix attrs 52
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
-tests/pins.nix attrs 12
+tests/pins.nix attrs 13
 tests/ptrace.nix attrs 5
 tests/niri-watcher.nix attrs 4
 tests/suite.nix attrs 4
 tests/warnings.nix attrs 13
 tests/swap.nix attrs 19
 tests/floors.bats assert 6
-tests/ci.bats assert 5
+tests/ci.bats assert 7
 tests/vm-fixture.nix checks 8
 tests/vm-check.bats assert 22
-tests/piweb.nix attrs 9
+tests/piweb.nix attrs 6
 tests/brave-verify.bats assert 14

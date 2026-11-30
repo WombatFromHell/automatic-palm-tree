@@ -67,15 +67,17 @@ while read -r path kind floor _; do
   echo "$path $kind $got"
 done <"$ledger"
 
+# shortcut: the suite tree is flat, so a ledger name and a scan entry both resolve by basename
+# (${path##*/} and ${f##*/}); upgrade if a nested suite ever appears.
 # A suite that carries assertions but has no floor is the other way to lose coverage: a new file
 # joins the tree, prints ok, and nobody ever counts it. helpers.bash is sourced, not a suite, so
 # only *.bats files are checked here.
 for f in "$tests_dir"/*.bats "$tests_dir"/*.nix; do
   [ -e "$f" ] || continue
   case "$f" in
-  *.bats) claim=$(grep -c 'assert_' "$f") ;;
+  *.bats) claim=$(count assert "$f") ;;
   *)
-    claim=$(($(grep -c 'ck "' "$f") + $(grep -cE '^[[:space:]]*test[A-Za-z0-9_]*[[:space:]]*=' "$f")))
+    claim=$(($(count checks "$f") + $(count attrs "$f")))
     ;;
   esac
   [ "$claim" -gt 0 ] || continue

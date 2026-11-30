@@ -9,7 +9,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=tests/vm-lib.bash
 source "$repo/tests/vm-lib.bash"
 
-# Same refusal as vm-shell.sh: this runner boots a guest at 1300M, and on a RAM-constrained host the
+# Same refusal as vm-shell.sh: this runner boots a guest at vm_guest_cap_mb, and on a RAM-constrained
 # thing systemd-oomd kills is whatever holds the most RAM, not the guest.
 vm_headroom_check "$vm_headroom_guest" || exit 1
 
@@ -37,7 +37,7 @@ pass=$(awk -F: '/^[A-Za-z0-9_-]+:/ { print $2; exit }' "$repo/tests/vm-spike-sec
 
 {
   printf 'run=%s\n' "$run"
-  printf 'caps: MemoryMax=1300M MemorySwapMax=0 timeout=300s\n'
+  printf 'caps: MemoryMax=%sM MemorySwapMax=0 timeout=300s\n' "$vm_guest_cap_mb"
   vm_selinux_check
   printf 'kvm=%s\n' "$(ls -l /dev/kvm)"
 } | tee -a "$log"

@@ -10,9 +10,9 @@
 # here instead of in a user's home. tests/run.sh reads the build's exit status.
 let
   s = import ./support.nix;
-  inherit (s) pkgs;
+  inherit (s) pkgs featurePackage;
 
-  package = pkgs.callPackage ../features/hm-yazi/_package.nix {};
+  package = featurePackage "yazi";
 
   # A plain stdenv over the real derivation's source tree and postInstall: no rust, no cargo
   # setup hook, so no crate is fetched and nothing compiles.

@@ -74,7 +74,7 @@ if [ ! -e /dev/kvm ]; then
   printf 'vm-shell.sh: /dev/kvm is absent — this tier needs hardware acceleration.\n' >&2
   exit 1
 fi
-# RAM before anything is created: a --push run holds a guest scope (1300M) plus a host-side build
+# RAM before anything is created: a --push run holds a guest scope (vm_guest_cap_mb) plus a host-side
 # scope (1200M) at the same time. Refuse up front rather than letting systemd-oomd kill the largest
 # holder under user.slice mid-run, which on this host is the local model server, not the guest.
 vm_headroom_check "$([ -n "$push_host" ] && printf '%s' "$vm_headroom_push" || printf '%s' "$vm_headroom_guest")" || exit 1
@@ -129,7 +129,7 @@ rm -rf "$run/tmp/xchg/.git"
 
 {
   printf 'run=%s\n' "$run"
-  printf 'caps: MemoryMax=%s MemorySwapMax=0 timeout=%ss\n' 1300M "$boot_timeout"
+  printf 'caps: MemoryMax=%s MemorySwapMax=0 timeout=%ss\n' "${vm_guest_cap_mb}M" "$boot_timeout"
   printf 'kvm=%s\n' "$(ls -l /dev/kvm)"
   printf 'store_img=%s apparent=%sM allocated=%sM\n' "$store_img" "$store_mb" "$(du -m "$store_img" | cut -f1)"
 } >"$log"

@@ -3,56 +3,19 @@
 # tests/home.nix's yazi check forcing only `version`).
 let
   s = import ./support.nix;
-  inherit (s) pkgs;
-  # Read straight from the vendored resolver, like tests/pins.nix, so the pin's own record is
-  # what's checked, not the copy the package-set overlay hands out.
-  tackPins = import ../.tack;
-  pinsToml = builtins.fromTOML (builtins.readFile ../.tack/pins.toml);
+  # The pin record support.nix resolves, not the copy the package-set overlay hands out.
+  inherit (s) pins featurePackage;
 
-  # Invoked the way production does: tackPins comes from the loader's package set.
-  package = pkgs.callPackage ../features/hm-dsh/_package.nix {};
+  # Invoked the way production does: the pin arrives through the loader's package set.
+  package = featurePackage "dsh";
 
   # The commit the pin names: the archive rev, and the stamp the client build embeds.
   rev = "38a6a5c965aa99ab525161efb7cc5cf1fe62fced";
 in {
-  # The pin moved to .tack, so nothing else can name the version, and the route it replaced is
-  # gone everywhere: this feature holds neither a metadata record nor an updater script.
-  testDshHoldsNoMetadataPin = {
-    expr = {
-      metadata = builtins.pathExists ../features/hm-dsh/metadata.json;
-      updater = builtins.pathExists ../features/hm-dsh/update.sh;
-    };
-    expected = {
-      metadata = false;
-      updater = false;
-    };
-  };
-
-  # Frozen by rev in pins.toml, so tag discovery never moves the pin, and fetched at build time
-  # so evaluating a config downloads nothing.
-  testDshPinIsDeclaredFrozenAndBuildFetched = {
-    expr = {
-      frozen = pinsToml.inputs.dsh.frozen;
-      type = pinsToml.inputs.dsh.type;
-      fetch_mode = pinsToml.inputs.dsh.fetch_mode;
-    };
-    expected = {
-      frozen = rev;
-      type = "fetch";
-      fetch_mode = "build";
-    };
-  };
-
-  # The freeze has to name the rev the lock actually resolved.
-  testDshPinStaysFrozenAtTheLockedRev = {
-    expr = pinsToml.inputs.dsh.frozen == tackPins._meta.dsh.rev;
-    expected = true;
-  };
-
   # The nar the lock carries is the tree fetchFromGitHub handed this derivation before the move,
   # byte-for-byte: the migration changed the route, not the source.
   testDshLockCarriesTheTreeItReplaced = {
-    expr = tackPins._meta.dsh.narHash;
+    expr = pins._meta.dsh.narHash;
     expected = "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg=";
   };
 

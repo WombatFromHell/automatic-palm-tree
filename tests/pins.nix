@@ -5,12 +5,8 @@
 # derivations read off it, and that no feature still holds a metadata.json pin.
 let
   s = import ./support.nix;
-  inherit (s) lib pkgs;
+  inherit (s) lib pins pinsToml featurePackage;
 
-  # The vendored tack resolver the flake ships, read the same way a derivation reads it through
-  # the package set.
-  tackPins = import ../.tack;
-  pinsToml = builtins.fromTOML (builtins.readFile ../.tack/pins.toml);
   # The lock's own JSON: the resolver reads it the same way, so the archive bytes it hands a
   # derivation are checked against the declaration that produced them, not against a re-fetch.
   lock = builtins.fromJSON (builtins.readFile ../.tack/pins.lock.json);
@@ -29,7 +25,7 @@ let
 
   # A frozen pin has no tag to read, so the lock reports a rev and no version; a tag-discovered
   # pin reports a version. Either is the value its derivation uses as `version`.
-  lockVersion = n: tackPins._meta.${n}.version or tackPins._meta.${n}.rev;
+  lockVersion = n: pins._meta.${n}.version or pins._meta.${n}.rev;
 
   # Pins whose derivation this suite forces, plus the ones tests/dsh.nix and tests/piweb.nix own.
   migrated = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank" "xilo"];
@@ -55,8 +51,18 @@ in {
   testEveryFrozenPinNamesTheRevTheLockResolved = {
     expr =
       lib.all
-      (n: pinsToml.inputs.${n}.frozen == tackPins._meta.${n}.rev)
+      (n: pinsToml.inputs.${n}.frozen == pins._meta.${n}.rev)
       (builtins.attrNames (lib.filterAttrs (_: p: p ? frozen) pinsToml.inputs));
+    expected = true;
+  };
+  # fetch_mode only means anything on a fetch pin -- a fixed pin resolves a known output, so a pin
+  # declaring fetch_mode without type = "fetch" is a declaration the resolver cannot honour. dsh and
+  # pi-web used to restate this in their own suites; here it covers every pin that declares it.
+  testFetchModeIsDeclaredOnlyOnFetchPins = {
+    expr =
+      lib.all
+      (n: pinsToml.inputs.${n}.type == "fetch")
+      (builtins.attrNames (lib.filterAttrs (_: p: p ? fetch_mode) pinsToml.inputs));
     expected = true;
   };
   # A build-mode pin is the archive unpacked by the resolver's `builtin:unpack-channel`, which
@@ -129,7 +135,7 @@ in {
   # metadata.json is left to keep the two in step. Only `drvAttrs.version` is forced: forcing
   # `outPath` would fetch the crate set behind Cargo.lock (tests/ank.nix is the same reasoning).
   testMigratedDerivationsReadTheirVersionFromTheLock = {
-    expr = map (n: (pkgs.callPackage ../features/hm-${n}/_package.nix {}).drvAttrs.version) migrated;
+    expr = map (n: (featurePackage n).drvAttrs.version) migrated;
     expected = map lockVersion migrated;
   };
 
@@ -137,21 +143,21 @@ in {
   # it built for: `meta.platforms` is what nixpkgs refuses a mismatched host on. This replaces
   # metadata.json's `arches`/`hashes` lists, which named the systems per asset hash.
   testPinnedAssetDerivationsDeclareOnePlatform = {
-    expr = map (n: (pkgs.callPackage ../features/hm-${n}/_package.nix {}).meta.platforms) assetPins;
+    expr = map (n: (featurePackage n).meta.platforms) assetPins;
     expected = lib.replicate (lib.length assetPins) ["x86_64-linux"];
   };
 
   # Brave's release assets are three pins, so they have to move together: a deb from one release
   # checked against another release's checksum is exactly the failure the pin records replace.
   testBravePinsAgreeOnOneVersion = {
-    expr = map (n: tackPins._meta.${n}.version) ["brave" "brave-checksum" "brave-checksum-asc"];
+    expr = map (n: pins._meta.${n}.version) ["brave" "brave-checksum" "brave-checksum-asc"];
     expected = ["1.100.58" "1.100.58" "1.100.58"];
   };
 
   # The bytes the lock pins are the bytes metadata.json and the vendored checksum files carried:
   # the deb hash, and the published checksum and its signature as their own fixed inputs.
   testBravePinsCarryTheBytesTheyReplaced = {
-    expr = map (n: tackPins._meta.${n}.sha256) ["brave" "brave-checksum" "brave-checksum-asc"];
+    expr = map (n: pins._meta.${n}.sha256) ["brave" "brave-checksum" "brave-checksum-asc"];
     expected = [
       "sha256-LZ0eZk79YDQ8dzJMg2vkAsvlfOElSZdVhN+n0HPxVqU="
       "sha256-hF6NRblxehpcBD1Hek0Bs1nxYZEpF7QgzKSkj/sfp3M="
@@ -195,7 +201,7 @@ in {
 
   # Version comes off the lock, so no metadata.json is left to read.
   testBraveDerivationReadsTheResolver = {
-    expr = (pkgs.callPackage ../features/hm-brave/_package.nix {}).version;
+    expr = (featurePackage "brave").version;
     expected = "1.100.58";
   };
 
@@ -204,12 +210,12 @@ in {
   # the pin. splitString, not hasInfix: Nix refuses a store path inside a regex pattern.
   testBraveVerifyTakesPinnedStorePaths = {
     expr = let
-      verify = (pkgs.callPackage ../features/hm-brave/_package.nix {}).drvAttrs.verifyPhase;
+      verify = (featurePackage "brave").drvAttrs.verifyPhase;
       words = lib.splitString " " verify;
     in {
       # fetchFixed resolves to a store path, not a derivation, so these coerce.
-      namesChecksum = lib.elem (toString tackPins.brave-checksum) words;
-      namesSignature = lib.elem (toString tackPins.brave-checksum-asc) words;
+      namesChecksum = lib.elem (toString pins.brave-checksum) words;
+      namesSignature = lib.elem (toString pins.brave-checksum-asc) words;
       # The keyring reaches verify.sh as a store path, whose basename is joined by a hyphen
       # (`<hash>-checksums-key.asc`). A working-tree path would end in `/checksums-key.asc`, which
       # is what the pin replaced -- so the hyphen is the proof, not a cosmetic detail.

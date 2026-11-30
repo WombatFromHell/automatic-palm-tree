@@ -29,14 +29,14 @@ root.
 ```mermaid
 flowchart TD
   R["tests/run.sh"] --> N["tests/nix-eval.sh<br/>transient systemd scope per capped step<br/>(MemoryMax / MemoryHigh / MemorySwapMax)<br/>peak= reported on stderr"]
-  R --> LN["shipped shell lint<br/>shellcheck over the scripts writeShellApplication never sees:<br/>bootstrap.sh, lib/cache-check.sh,<br/>lib/style.sh, install.sh, terraform.sh, lib/confirm.sh, the pinentry + nasmount scripts"]
+  R --> LN["shipped shell lint<br/>shellcheck over the scripts writeShellApplication never sees:<br/>bootstrap.sh, lib/cache-check.sh, lib/style.sh, install.sh, terraform.sh,<br/>lib/confirm.sh, features/hm-brave/verify.sh, the pinentry + nasmount scripts"]
   R --> DV["nix develop resolves tack, disk and parallel tools<br/>curl jq nix bats parallel shellcheck shfmt nix-unit gnupg tack<br/>+ sfdisk blkid mkfs.vfat mkfs.ext4 mcopy"]
   N --> U["tests/suite.nix<br/>nix-unit test* attributes in one process<br/>filesystems, pins, caches, warnings, swap, loader<br/>+ two tripwires; a failing attribute prints its own diff<br/>skip when nix-unit is absent from the devShell"]
   N --> G["eval suites, one process each<br/>tests/home.nix, mounts.nix, outputs.nix, wrap.nix<br/>via nix eval --impure --file"]
-  N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, brave-layout, shellwrap, yazi-install"]
+  N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, pinned-release, brave-layout, brave-pin, shellwrap, yazi-install"]
   N --> C["configs.nix, one host per process<br/>TEST_HOST = methyl | methyl-nixos | propyl"]
   R --> M["bootstrap.sh mocked rebuild<br/>stub sudo + stub nixos-rebuild report their own cgroup:<br/>the scope wrap is observed, not grepped; plus the no-user-bus fallback"]
-  R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>brave-verify (Brave's vendored checksum proof, real gpg, throwaway keypairs)<br/>skip when bats is absent"]
+  R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>floors, ci, nix-eval, brave-verify (Brave's vendored checksum proof,<br/>real gpg, throwaway keypairs)<br/>skip when bats is absent"]
   R --> T["drive tier only — tests/run.sh --drive, verifier drivegate<br/>tests/terraform.bats inside `nix develop`, which carries the disk tools, inside a scope,<br/>bats --jobs: real mkfs/blkid/mtools/sfdisk on sparse images whose partitions are files,<br/>plus the tests/vm-fixture.nix eval; selected only when the drive's own files changed"]
   LN --> X["exit 0 = repo is green"]
   DV --> X
@@ -207,7 +207,7 @@ first `xilo push`.
 
 ```mermaid
 flowchart LR
-  S["tests/support.nix<br/>lib, flake outputs, features, hosts, hostLib,<br/>hostsAt(dir), featuresAt(dir), pkgs (nixpkgs + tackPins overlay),<br/>fs (modules/defaults/filesystems.nix), rawFeaturePkgs, ck, suite,<br/>fixtureHost(dir, features, overrides) and hmCfg(host, args)<br/>which route fixtures through lib/builders.nix,<br/>assertWarnStubs, failingAssertions"] --> L["tests/loader.nix"]
+  S["tests/support.nix<br/>lib, pins (the .tack input set), pinsToml, flake outputs, features, hosts,<br/>hostLib, hostsAt(dir), featuresAt(dir), pkgs (nixpkgs + tackPins overlay),<br/>fs (lib/filesystems.nix), featurePackage(name)/unstablePackage(name, args), rawFeaturePkgs,<br/>ck, suite, bareEval,<br/>assertWarnStubs, desktopStubs, failingAssertions,<br/>pkgName/pkgNamed/hasPkg/countPkg,<br/>fixtureHost(isNixOS, featureNames, featureValues),<br/>hmCfg(host) and nixosCfg(host)<br/>which route fixtures through lib/builders.nix"] --> L["tests/loader.nix"]
   S --> CA["tests/caches.nix<br/>bare module eval of modules/caches.nix"]
   S --> WA["tests/warnings.nix<br/>bare module eval of modules/warnings-gate.nix"]
   S --> PT["tests/ptrace.nix<br/>bare module eval of features/hm-brave/nixos.nix,<br/>boot.kernel.sysctl stubbed: the value is a default,<br/>not a force, so mkDefault and a plain assignment win"]
@@ -219,6 +219,7 @@ flowchart LR
   S --> PI["tests/pins.nix"]
   S --> WR["tests/wrap.nix<br/>nixGL wrap around a derived package"]
   S --> AP["tests/appdir.nix<br/>fixture build, not an eval"]
+  S --> PR["tests/pinned-release.nix<br/>fixture build over a stub release asset<br/>the helper's install check is the assertion"]
   S --> BL["tests/brave-layout.nix<br/>fixture build over a synthetic rpm payload"]
   S --> YZ["tests/yazi-install.nix<br/>fixture build over the pinned yazi sources"]
   S --> SW["tests/shellwrap.nix<br/>fixture build of credsctl + xilo-wrapped, taken from<br/>the feature modules that ship them<br/>the build's exit status is the shellcheck, and the marker-substituted<br/>wrapper it produces is what tests/xilo.bats drives"]
@@ -249,13 +250,13 @@ Splitting is not cosmetic: forcing three host configs in one eval peaks at ~2.1G
 `nix flake check --no-build` needs ~2.6GB (measured), both over the 1792MB cap — hence
 `configs.nix` runs one host per process. Going over the cap is a failure (exit 137), not a hang.
 `run.sh` prints each eval's `peak=` on its line. Suites that share nothing but the store run in one
-wave: the four fixture builds go first, inside their own subshell, and the heavy eval lane keeps at
+wave: the six fixture builds go first, inside their own subshell, and the heavy eval lane keeps at
 most three in flight (four heavy evals stacked is ~2.5GB, and the caps are per scope, not global).
 The shell lint is a job in that same window, and the two bats tiers run
-at the same time. Measured today on this box: the whole gate ~39s warm, **18 verdict lines** green —
-shell lint (10 files), the devShell tool check (one `nix develop` resolves every tool the gate needs),
-one `nix-unit` run of 219 attributes, 4 eval suites, 4 fixture builds, 3 host configs, the mocked
-rebuild, the stub bats tier (12 suites, 355 tests) as one parallel bats call, `terraform.bats`
+at the same time. Measured today on this box: the whole gate ~49s warm, **20 verdict lines** green —
+shell lint (12 files, globbed over every shipped helper), the devShell tool check (one `nix develop` resolves every tool the gate needs),
+one `nix-unit` run of 215 attributes, 4 eval suites, 6 fixture builds, 3 host configs, the mocked
+rebuild, the stub bats tier (12 suites, 357 tests) as one parallel bats call, `terraform.bats`
 (80 tests) inside `nix develop` **and inside a scope**. Widest peaks: `tests/home.nix`
 ~1000MB (the standalone profile, which forces its Home
 Manager users plus the host's own home module and the raw `_package.nix` derivations it compares
@@ -348,7 +349,7 @@ flowchart TD
     CA3["a required cache outside the registry fails an assertion"]
     CA4["substituters and keys come from the enabled caches in order; [] means none"]
   end
-  subgraph filesystems["filesystems.nix — pure lib (56 attributes)"]
+  subgraph filesystems["filesystems.nix — pure lib (60 attributes)"]
     F1["mkMounts: entry keys win over defaults, entry `options` REPLACE the defaults,<br/>`extraOptions` APPEND them (and land after the subvol), subvol appended last,<br/>an empty option list is dropped, a redefined subvol is not duplicated"]
     F2["mountsFromRecipe: label -> /dev/disk/by-label/<label>, fs -> fsType,<br/>options -> comma string; a partition with no mount is created, not mounted;<br/>empty options are dropped; no partitions mounts nothing"]
     F3["mkUnitMounts: string shorthand, options joined to a comma string,<br/>`extraOptions` joined into the same string, skipIfMissing -> ConditionPathExists,<br/>sugar keys removed; the same trees drive the two mount suites"]

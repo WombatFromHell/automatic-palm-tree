@@ -36,12 +36,12 @@ let
   # hm-ank is the pinned release binary, handed straight to home.packages: it is a CLI with
   # no GPU, so there is no nixGL wrapper to look for. Identity is name + version, never outPath —
   # forcing that would download the asset behind the pin, exactly as the yazi check below.
-  ank = s.pkgs.callPackage ../features/hm-ank/_package.nix {};
+  ank = s.featurePackage "ank";
   ankPin = s.pkgs.tackPins._meta.ank;
 
   # hm-pibolt is an unpack-and-symlink vendor binary, so only pname/version are forced here: forcing
   # outPath is the download. Its layout is the derivation's own installCheckPhase, at build time.
-  pibolt = s.pkgs.callPackage ../features/hm-pibolt/_package.nix {};
+  pibolt = s.featurePackage "pibolt";
   piboltPin = s.pkgs.tackPins._meta.pibolt;
 
   # The copies of one derivation that reached PATH. Absence is allowed — which GUI features a

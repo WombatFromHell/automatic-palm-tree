@@ -29,12 +29,13 @@ if ! command -v nix >/dev/null 2>&1; then
   PATH="/nix/var/nix/profiles/default/bin:$PATH"
 fi
 
-# RAM each run asks for before it creates anything, so every runner refuses with the same number:
-# a guest alone is scoped at 1300M, and a --push run holds that guest plus a host-side build scope
-# (1200M) at the same time. If the gate's threshold and the runner's ever disagree, the runner
-# refuses mid-run and the tier reports an obscure "no log" instead of a headroom refusal.
-vm_headroom_guest=1400
-vm_headroom_push=2500
+# One cap per guest: every runner scopes a guest at this MemoryMax, so the RAM a run needs is
+# derived from it instead of typed a second time. If a threshold and the scope ever disagree, the
+# runner refuses mid-run and the tier reports an obscure 'no log' instead of a headroom refusal.
+vm_guest_cap_mb=1300
+vm_ceiling_slack=64                          # the memcg overshoot above memory.max the suites tolerate
+vm_headroom_guest=$((vm_guest_cap_mb + 100)) # the guest scope, plus slack for the scope itself
+vm_headroom_push=$((vm_guest_cap_mb + 1200)) # that guest plus a host-side pack scope
 
 vm_log_path() { printf '%s/logs/%s-%s.log\n' "$vm_tmp" "$1" "$(date +%s)"; }
 
@@ -72,7 +73,12 @@ vm_selinux_check() {
 # 29.1G/32.7G and 7.5G/8.6G, both over 87%), and the holder on this host is the local model server,
 # not the guest. A host with swap nearly full is already in that state.
 vm_headroom_check() {
-  local need=${1:-2324} swap_need=${2:-1024} line
+  # The caller names the number: a default here would be a third copy of the RAM constants.
+  if [ -z "${1:-}" ]; then
+    printf 'vm_headroom_check: the caller must name the RAM it needs\n' >&2
+    return 1
+  fi
+  local need=$1 swap_need=${2:-1024} line
   line=$(awk -v need="$need" -v swap_need="$swap_need" '
     /^MemAvailable:/ { ram = int($2 / 1024) }
     /^SwapTotal:/    { swap_total = int($2 / 1024) }
@@ -125,9 +131,9 @@ vm_boot() {
   local guest=$1 run_dir=$2 serial=$3 timeout=${4:-300} fifo=${5:-} mode=${6:-redirect}
   local cmd="TMPDIR=$run_dir USE_TMPDIR=1 timeout $timeout $guest/bin/run-*-vm${fifo:+ < $fifo}"
   # The scope has to hold qemu plus the guest's whole RAM (memorySize) plus its page cache: a
-  # 1300M scope around a 1024 MB guest leaves ~276 MB. VM_BOOT_CEILING is the separate cap for
-  # the installed drive (vm_boot_disk).
-  local ceiling=1300M
+  # a scope of vm_guest_cap_mb around a 1024 MB guest leaves ~276 MB. VM_BOOT_CEILING is the
+  # separate cap for the installed drive (vm_boot_disk).
+  local ceiling="${vm_guest_cap_mb}M"
   if [ "$mode" = tee ]; then
     # The console is the interface: the caller sees it while the host keeps the transcript.
     vm_scope "vm-boot-$$" "$ceiling" bash -c "$cmd" 2>&1 | tee -a "$serial"
@@ -238,23 +244,17 @@ vm_abort() {
 }
 
 # End a boot: kill the scope, then wait for the peak sampler and the boot pipeline. Killing first is
-# the point — a guest that never powers off (the installed drive sits at its login prompt) keeps qemu
+# the point -- a guest that never powers off (the installed drive sits at its login prompt) keeps qemu
 # alive until the boot timeout fires, and waiting for the sampler before killing idled a full
-# VM_BOOT_TIMEOUT. The kill also closes nix's run-*-vm, which hangs in `wait` once qemu exits and
-# nothing else ends the pipeline. A guest that powered off cleanly leaves no scope, and systemctl
-# exits 1 on a name it cannot find — under set -e that would fail a run whose every marker passed.
-# $log is the caller's transcript.
+# VM_BOOT_TIMEOUT. systemd-run forks the guest itself, so a kill that arrives before systemd has
+# registered the unit exits 0 without signalling anything (measured here: kill rc=0, guest still
+# running), and a teardown that outruns registration also leaves the sampler without ever seeing the
+# guest, so it burns its whole window. Poll the unit instead: kill while it is active, stop once it
+# is inactive, capped so a hung guest cannot extend the run. The kill also closes nix's run-*-vm,
+# which hangs in `wait` once qemu exits and nothing else ends the pipeline. A guest that powered off
+# cleanly leaves no scope, and systemctl exits 1 on a name it cannot find -- under set -e that would
+# fail a run whose every marker passed. $log is the caller's transcript.
 vm_end_boot() {
-  # Kill first — a guest that never powers off (the installed drive sits at its login prompt) keeps
-  # qemu alive until the boot timeout fires, and waiting for the sampler before killing idled a full
-  # VM_BOOT_TIMEOUT. systemd-run forks the guest itself, so a kill that arrives before systemd has
-  # registered the unit exits 0 without signalling anything (measured here: kill rc=0, guest still
-  # running), and a teardown that outruns registration also leaves the sampler without ever seeing the
-  # guest, so it burns its whole window. Poll the unit instead: kill while it is active, stop once it
-  # is inactive, capped so a hung guest cannot extend the run. A guest that powered off cleanly leaves
-  # no scope, and systemctl exits 1 on a name it cannot find — under set -e that would fail a run
-  # whose every marker passed.
-  # $log is the caller's transcript.
   local deadline=$((SECONDS + 10)) state=""
   while [ "$SECONDS" -lt "$deadline" ]; do
     state=$(systemctl --user show -p ActiveState --value "$1.scope" 2>/dev/null)

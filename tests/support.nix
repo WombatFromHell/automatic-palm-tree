@@ -10,6 +10,8 @@ let
   # `pins` is the input set, the same records lib/default.nix resolves.
   flake = builtins.getFlake (toString root);
   pins = import ../.tack;
+  # pins.toml as data, so a suite reads the lock without re-importing the tack dir.
+  pinsToml = builtins.fromTOML (builtins.readFile ../.tack/pins.toml);
   lib = pins.nixpkgs.lib;
   inherit (import ../lib/host-options.nix {inherit lib;}) hostOptions flakeHostOptions;
   hostLib = import ../lib/host-lib.nix {inherit lib;};
@@ -70,16 +72,23 @@ let
   # set instead of re-importing it. Lazy.
   fs = import ../lib/filesystems.nix {
     inherit lib;
-    nixpkgs = pins.nixpkgs;
+    inherit (pins) nixpkgs;
   };
+
+  # A feature's own derivation, called exactly as production does: callPackage against the package
+  # set the loader hands the modules. Lazy, so a suite that names no package pays nothing.
+  featurePackage = name: pkgsSet.callPackage ../features/hm-${name}/_package.nix {};
+  # The same call against the unstable set, which is what hm-brave builds against; `args` only for
+  # a derivation that takes arguments the package set cannot supply.
+  unstablePackage = name: args: pkgsSet.unstable.callPackage ../features/hm-${name}/_package.nix args;
 
   # The derivations our feature _package.nix files produce, called exactly as production does
   # (hm-brave reads pkgs.unstable, hm-zed picks the noFHS variant). Written once for wrap.nix,
   # home.nix and configs.nix; forcing only pname/outPath builds nothing.
   rawFeaturePkgs = {
-    brave = pkgsSet.unstable.callPackage ../features/hm-brave/_package.nix {};
-    zed = (pkgsSet.callPackage ../features/hm-zed/_package.nix {}).noFHS;
-    ghostty = pkgsSet.callPackage ../features/hm-ghostty/_package.nix {};
+    brave = unstablePackage "brave" {};
+    zed = (featurePackage "zed").noFHS;
+    ghostty = featurePackage "ghostty";
   };
 
   # The Home Manager config a host's `josh` user ends up with, on both sides of the builder: a
@@ -89,6 +98,9 @@ let
     if host.isNixOS
     then (builders.buildNixosConfigurations {"${host.name}" = host;}).${host.name}.config.home-manager.users.josh
     else (builders.buildHomeConfigurations {"${host.name}" = host;})."josh@${host.name}".config;
+  # The NixOS half of the same fact: a NixOS host's own `config`. Lazy, like hmCfg.
+  nixosCfg = host:
+    (builders.buildNixosConfigurations {"${host.name}" = host;}).${host.name}.config;
   # Options NixOS and Home Manager declare but a bare `lib.evalModules` does not: a unit test
   # of a module that writes warnings or assertions has to declare them to read them back.
   # Types match the real ones closely enough.
@@ -204,7 +216,7 @@ let
     then "OK ${name} (${toString (builtins.length checks)} checks)"
     else throw "${name}: FAILED ${lib.concatStringsSep ", " failed}";
 in {
-  inherit lib pins flake features featuresAt hostLib hostsAt fixtureHost builders hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs rawFeaturePkgs;
+  inherit lib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost builders hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs;
   hosts = hostsAt root;
   pkgs = pkgsSet;
 }
