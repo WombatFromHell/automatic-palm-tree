@@ -35,6 +35,9 @@ tests/swap.nix attrs 19
 tests/floors.bats assert 6
 tests/ci.bats assert 7
 tests/vm-fixture.nix checks 8
-tests/vm-check.bats assert 23
+# vm-check.bats 23 -> 22: the published-port proof merged into the interactive harness boot and the
+# run_shell helper went with it, so the two runs' assertions are now asserted once in one run.
+# Nothing the old pair proved was dropped — markers, status, elapsed, ssh address, peak, cleanup.
+tests/vm-check.bats assert 22
 tests/piweb.nix attrs 6
 tests/brave-verify.bats assert 14

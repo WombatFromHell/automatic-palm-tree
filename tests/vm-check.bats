@@ -12,14 +12,6 @@ setup() {
     skip "SELinux is not permissive — qemu cannot open its /dev/shm share"
 }
 
-# Drive tests/vm-shell.sh the way a person drives it, and resolve the host log it reported. Every test
-# below reads markers from that log, so the run, its status and the log path belong in one place.
-run_shell() {
-  run bash "$repo/tests/vm-shell.sh" "$@"
-  assert_status 0
-  log=$(grep -o '^log=.*' <<<"$output" | cut -d= -f2)
-  [ -f "$log" ]
-}
 
 # The push guest is the gate's, not the suite's: bats runs each test in its own process, so nothing
 # in the file can carry a run from one test to the next, and tests/vm-run.sh boots the one
@@ -164,7 +156,9 @@ run_shell() {
   # The fake guest must hold megabytes, not merely exist: the sampler reports whole MB, so a scope
   # holding half one prints peak_guest_mb=0 and this assertion would fail a charge that really
   # happened (measured: memory.peak=512000 for a scope running a bare sleep).
-  vm_scope "vm-boot-fake-$$" 300M bash -c "exec -a fakeqemu-system-x86_64 bash -c 'pad=\$(head -c 4M /dev/urandom); sleep 30'" &
+  # The unit name must match vm_stop_all's vm-[a-z]+-[0-9]+ pattern; a two-word name is never
+  # stopped and `wait` below blocks for the whole sleep (measured: 34s for a test that boots nothing).
+  vm_scope "vm-fake-$$" 300M bash -c "exec -a fakeqemu-system-x86_64 bash -c 'pad=\$(head -c 4M /dev/urandom); sleep 30'" &
   guest=$!
   run vm_free_peak 5 qemu-system "$guest"
   [ "$output" != "peak_guest_mb=0" ]
@@ -244,32 +238,42 @@ EOF
   assert_out 'force=--force stage=deploy zram=0 drive=/dev/vdb system=/nix/store/example'
 }
 
-# The human-facing harness, driven the way a person drives it: commands typed into the console,
-# markers read back from the host's log. S2's proof is that the guest can see what the stages need.
-@test "the interactive harness boots a guest that sees the repo, the stage tools and a blank drive" {
+# The human-facing harness, driven the way a person drives it, in a single boot: the probe checks
+# what the stages need and then fails on purpose, so one guest proves both the markers the host
+# greps for and that a failing probe ends the run instead of idling to the boot timeout. A clean
+# exit is proven by the push run's SHELL DONE, not here.
+@test "the interactive harness boots a guest that sees the repo, the stage tools and a blank drive, and a probe that fails ends the run" {
   local run_root=${VM_TMP:-/var/mnt/data0/temp/flakeroot-tmp}
-  local before
+  local before started elapsed log ssh_line peak
   before=$(find "$run_root" -maxdepth 1 -name 'vm-shell-*' -type d | wc -l)
 
   # ssh is on by default, so the runner proves the forwarded port answers from this host before it
-  # types anything: a guest that cannot be ssh'd into is not a machine a person can drive. The
-  # published-port proof rides on this same boot — VM_SHELL_BIND=0.0.0.0 publishes the port beyond
-  # loopback, so the address the run names must be one a machine on the LAN could actually use.
-  VM_SHELL_BIND=0.0.0.0 run_shell --script "$repo/tests/vm-shell-probe.sh"
+  # types anything. VM_SHELL_BIND=0.0.0.0 publishes the port beyond loopback, so the address the
+  # run names must be one a machine on the LAN could actually use.
+  started=$SECONDS
+  run env VM_SHELL_BIND=0.0.0.0 bash "$repo/tests/vm-shell.sh" --script "$repo/tests/vm-shell-probe.sh"
+  elapsed=$((SECONDS - started))
+
+  # The probe fails on purpose, so the run must end with a failure, not an idle console at the
+  # boot timeout.
+  assert_status 1
+  [ "$elapsed" -lt 120 ]
+
+  log=$(grep -o '^log=.*' <<<"$output" | cut -d= -f2)
+  [ -f "$log" ]
   for marker in 'SHELL OK: repo visible' 'SHELL OK: stage tools present' \
     'SHELL OK: target drive blank' 'SHELL OK: drive named: /dev/vdb' \
     'SHELL OK: store disk mounted: /dev/vdc' \
     'SHELL OK: sshd listening, authorized key installed' \
-    'SHELL OK: secret file delivered' 'SHELL DONE'; do
+    'SHELL OK: secret file delivered' \
+    'SHELL FAIL: probe reached its failing check'; do
     grep -q "$marker" "$log"
   done
 
   assert_out 'ssh=ok'
-  local ssh_line
   ssh_line=$(grep -o 'ssh: .*' <<<"$output" | head -1)
   case "$ssh_line" in *"vm@0.0.0.0"* | *"vm@127.0.0.1"*) false ;; esac # a real address, not the bind
 
-  local peak
   peak=$(grep -o 'peak_guest_mb=[0-9]*' "$log" | cut -d= -f2)
   [ "$peak" -le 1300 ]
 
@@ -279,23 +283,6 @@ EOF
   # The probe reads the secret file but never prints it, so the host's log holds no password.
   run grep -q 'toortest' "$log"
   [ "$status" -ne 0 ]
-}
-
-# A probe that fails must end the run, not sit at a respawned login prompt until the boot timeout:
-# that idle is what makes a failing run look like a hung one. The probe exits, so only SHELL FAIL
-# can end it, and the runner must report a failure rather than a clean exit.
-@test "a probe that fails ends the run instead of idling to the boot timeout" {
-  local started elapsed log
-  started=$SECONDS
-  run bash "$repo/tests/vm-shell.sh" --script "$repo/tests/vm-shell-failing-probe.sh"
-  elapsed=$((SECONDS - started))
-
-  assert_status 1
-  [ "$elapsed" -lt 120 ]
-
-  log=$(grep -o '^log=.*' <<<"$output" | cut -d= -f2)
-  [ -f "$log" ]
-  grep -q 'SHELL FAIL' "$log"
 }
 
 # --boot names a drive that only --push's deploy writes, so it must refuse on the host before a

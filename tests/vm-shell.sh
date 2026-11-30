@@ -10,7 +10,7 @@
 #
 # End a run by typing `poweroff` in the guest (it shuts the VM down, so qemu exits at once) or with
 # Ctrl-]. Either way the run dir is deleted on exit, and "poweroff" stops the guest, never the host:
-# this machine is the caller's, not the guest's (ADR-953e34c78819). Run it with SELinux permissive,
+# this machine is the caller's, not the guest's (TEST_DESIGN.md's VM tier rule). Run it with SELinux permissive,
 # like the gate:
 #
 #   sudo setenforce 0 && tests/vm-shell.sh && sudo setenforce 1
@@ -342,8 +342,9 @@ if [ -n "$script" ]; then
   # fail() exits there is no shell, so it would be read as a username at the login prompt.
   if vm_wait_for "$log" "SHELL DONE\|SHELL FAIL" "$boot_timeout"; then
     if grep -aq 'SHELL FAIL' "$log"; then
-      vm_kill_scope "vm-boot-$$"
-      wait "$boot" || true
+      # Shared teardown, so a failing run's log carries peak_guest_mb like every other run:
+      # vm_kill_scope alone leaves the sampler running and its line races with the exit below.
+      vm_end_boot "vm-boot-$$" "$peak" "$boot"
       printf 'probe failed\n' >>"$log"
       printf 'log=%s\n' "$log"
       exit 1

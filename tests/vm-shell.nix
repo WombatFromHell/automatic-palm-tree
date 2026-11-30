@@ -24,8 +24,8 @@
   system.name = "vm-shell";
 
   # A root shell on the serial console, no password. The guest is scratch: its root is tmpfs, it has
-  # no secrets of its own, and the console is the interface a person drives (ADR-953e34c78819's
-  # scratch-machine rule — nothing durable lives here).
+  # no secrets of its own, and the console is the interface a person drives (TEST_DESIGN.md's
+  # VM tier rule — nothing durable lives here).
   services.getty.autologinUser = "root";
 
   # ssh on by default, so a person can open a second terminal into the guest instead of only the

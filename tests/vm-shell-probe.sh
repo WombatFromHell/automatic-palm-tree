@@ -2,7 +2,8 @@
 # Console probe the scripted smoke types into the interactive guest (tests/vm-shell.sh --script).
 # It is typed, not injected, so it exercises the same console a person would use. Marker lines are
 # what the host greps in its log: a missing marker is a failure even if qemu exited 0. Nothing here
-# runs a stage — S2 proves the guest can see what the stages need.
+# runs a stage — S2 proves the guest can see what the stages need. It then fails on purpose, so
+# one boot also proves that a failing probe ends the run instead of idling to the boot timeout.
 set -u
 
 # shellcheck source=tests/vm-probe-lib.bash
@@ -43,5 +44,7 @@ cred=/repo/tests/vm-spike-secrets.env
 grep -q '^[A-Za-z0-9_-]*:' "$cred" || fail "secret file has no user:pass entry"
 ok "secret file delivered: $(wc -c <"$cred") bytes, contents not printed"
 
-# poweroff, not exit (see vm-probe-lib.bash): shutting the guest down ends the run immediately.
-finish
+# Deliberate failure: the checks above are what the host greps for, and failing here proves the
+# run ends on SHELL FAIL rather than waiting on a respawned login prompt. `fail` prints the marker
+# and exits (vm-probe-lib.bash); the runner tears the guest down.
+fail "probe reached its failing check"
