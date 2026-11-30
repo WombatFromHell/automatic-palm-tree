@@ -41,6 +41,11 @@ setup() {
   mkdir -p "$stub"
   printf '#!/usr/bin/env bash\nprintf "Permissive\n"\n' >"$stub/getenforce"
   printf 'MemTotal: 32000000 kB\nMemAvailable: 900000 kB\nSwapTotal: 8000000 kB\nSwapFree: 200000 kB\n' >"$stub/meminfo"
+  # systemd is stubbed empty: this test judges RAM, and the gate's concurrent-scope guard would
+  # otherwise read whatever else this host is running. getenforce is stubbed too, so the run does not
+  # depend on the host's SELinux state.
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$stub/systemctl"
+  chmod +x "$stub/getenforce" "$stub/systemctl"
   # VM_PUSH is pinned, not inherited: the gate boots its one push guest when VM_PUSH=1, and this PATH
   # has no nix, so an inherited VM_PUSH from the tier would boot against the stub and fail on the
   # boot instead of on the RAM refusal. Same reason the other knobs are pinned.
@@ -51,8 +56,8 @@ setup() {
 
   # The push tier needs vm-shell.sh's own 2500 (a pack scope plus a guest), not cap+1024: without the
   # raised threshold a push run slips past the gate and its refusal hides behind a test skip.
-  run env PATH="$stub:/usr/bin:/bin" VM_PUSH=1 VM_MEMINFO="$stub/meminfo" VM_GATE_MEM=1300 VM_GATE_PEAK_SECONDS=2 \
-    bash "$repo/tests/vm-run.sh"
+  run env PATH="$stub:/usr/bin:/bin" VM_MEMINFO="$stub/meminfo" VM_GATE_MEM=1300 VM_GATE_PEAK_SECONDS=2 \
+    bash "$repo/tests/vm-run-push.sh"
   rm -rf "$stub"
   assert_status 1
   assert_out "headroom: ram=878 swap=195, needs 2500/1024"
@@ -73,7 +78,9 @@ setup() {
   # Single quotes are deliberate: the arithmetic must survive into the stub, not expand here.
   # shellcheck disable=SC2016
   printf '#!/usr/bin/env bash\nprintf "peak_guest_mb=%%s\\n" "$((VM_GATE_MEM + 64))"\n' >"$stub/bats"
-  chmod +x "$stub/getenforce" "$stub/bats"
+  # Stubbed empty for the same reason: the ceiling verdict is what this test judges, not host state.
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$stub/systemctl"
+  chmod +x "$stub/getenforce" "$stub/bats" "$stub/systemctl"
   # Pinned for the same reason as the headroom test: this stub PATH cannot build a closure, so an
   # inherited VM_PUSH=1 would make the gate run a real push guest and fail the status assert on it.
   run env PATH="$stub:/usr/bin:/bin" VM_PUSH=0 VM_MEMINFO="$stub/meminfo" VM_GATE_MEM=1300 VM_GATE_PEAK_SECONDS=2 \
@@ -82,6 +89,22 @@ setup() {
   assert_status 0
   # The verdict must name the suite's peak, not the gate's own empty sample: 0 would pass any ceiling.
   assert_out "peak_guest_mb=1364 <= 1364"
+}
+
+# The sampler charges whichever vm-*.scope pgrep finds, so a guest from a concurrent tier would be what
+# this run's ceiling verdict judges. The gate refuses rather than mischarging. Stub PATH reporting one
+# scope and nothing else; no boot, no RAM dependence.
+@test "the VM gate refuses to run while another guest scope is up" {
+  local stub="$BATS_TMPDIR/vm-busy-stub-$$"
+  mkdir -p "$stub"
+  printf '#!/usr/bin/env bash\nprintf "Permissive\n"\n' >"$stub/getenforce"
+  printf '#!/usr/bin/env bash\nprintf "vm-spike-1.scope active running a guest\n"\n' >"$stub/systemctl"
+  chmod +x "$stub/getenforce" "$stub/systemctl"
+  run env PATH="$stub:/usr/bin:/bin" VM_PUSH=0 VM_GATE_MEM=1300 VM_GATE_PEAK_SECONDS=2 \
+    bash "$repo/tests/vm-run.sh"
+  rm -rf "$stub"
+  assert_status 1
+  assert_out "already on this host"
 }
 
 # The gate boots the push itself, so a push run that dies before printing its log must fail the gate:
@@ -98,8 +121,8 @@ setup() {
   printf '#!/usr/bin/env bash\nprintf "Permissive\n"\n' >"$stub/getenforce"
   printf 'MemTotal: 32000000 kB\nMemAvailable: 20000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 6000000 kB\n' >"$stub/meminfo"
   chmod +x "$stub/nix" "$stub/getenforce"
-  run env PATH="$stub:/usr/bin:/bin" VM_PUSH=1 VM_MEMINFO="$stub/meminfo" VM_GATE_MEM=1300 VM_GATE_PEAK_SECONDS=2 \
-    bash "$repo/tests/vm-run.sh"
+  run env PATH="$stub:/usr/bin:/bin" VM_MEMINFO="$stub/meminfo" VM_GATE_MEM=1300 VM_GATE_PEAK_SECONDS=2 \
+    bash "$repo/tests/vm-run-push.sh"
   rm -rf "$stub"
   assert_status 1
   assert_out "push run ended before printing its log"
@@ -306,8 +329,8 @@ EOF
 # paths into the run dir, and the guest registers them and installs the closure onto the blank drive.
 # It copies gigabytes, so it is opt-in rather than part of every VM gate run.
 @test "--push installs a host closure onto the drive from the guest" {
-  [ "${VM_PUSH:-0}" = 1 ] || skip "VM_PUSH unset — the push guest runs in tests/vm-run.sh"
-  [ -n "${VM_PUSH_LOG:-}" ] || skip "VM_PUSH set but VM_PUSH_LOG empty — run the gate: VM_PUSH=1 bash tests/vm-run.sh"
+  [ "${VM_PUSH:-0}" = 1 ] || skip "VM_PUSH unset — the push guest runs in tests/vm-run-push.sh"
+  [ -n "${VM_PUSH_LOG:-}" ] || skip "VM_PUSH set but VM_PUSH_LOG empty — run the push gate: bash tests/vm-run-push.sh"
 
   local run_root=${VM_TMP:-/var/mnt/data0/temp/flakeroot-tmp}
   local before
@@ -362,8 +385,8 @@ EOF
 # the tmpfs config, so the drive is booted by a second qemu from the kernel and initrd the probe
 # copied out of it (D7), and the proof is a shell the installed system's password opened.
 @test "--push HOST --boot boots the installed drive and answers its login" {
-  [ "${VM_PUSH:-0}" = 1 ] || skip "VM_PUSH unset — the push guest runs in tests/vm-run.sh"
-  [ -n "${VM_PUSH_LOG:-}" ] || skip "VM_PUSH set but VM_PUSH_LOG empty — run the gate: VM_PUSH=1 bash tests/vm-run.sh"
+  [ "${VM_PUSH:-0}" = 1 ] || skip "VM_PUSH unset — the push guest runs in tests/vm-run-push.sh"
+  [ -n "${VM_PUSH_LOG:-}" ] || skip "VM_PUSH set but VM_PUSH_LOG empty — run the push gate: bash tests/vm-run-push.sh"
 
   log="$VM_PUSH_LOG"
   # The boot files come from the installed closure. root=fstab makes systemd read this drive's uuids

@@ -8,7 +8,8 @@
 # skips proves nothing. Run it with:
 #
 #   sudo setenforce 0        # SELinux permissive, needed for unprivileged qemu to open its share
-#   bash tests/vm-run.sh
+#   bash tests/vm-run.sh       # the boot tier: the suites only
+#   bash tests/vm-run-push.sh  # the same gate plus its one --push --boot guest (sets VM_PUSH=1)
 #   sudo setenforce 1        # restore afterwards
 #
 # RAM is a precondition too (vm_headroom_check): a tier on a host where RAM and swap are both nearly
@@ -53,6 +54,17 @@ if [ "${1:-}" = stop ]; then
 fi
 if [ ! -e /dev/kvm ]; then
   printf 'FAIL /dev/kvm is absent — the VM tier needs hardware acceleration.\n'
+  exit 1
+fi
+# Another VM run on this host is what this gate would judge: vm_free_peak charges whichever
+# vm-*.scope pgrep finds (vm-lib.bash), so a guest from a concurrent tier lands in the ceiling verdict
+# of the run that did not boot it. Measured: two gates on one host, and the run whose guest peaked at
+# 1300 charged a decoy peak from the other scope. Refuse instead of mischarging, and read the unit
+# name only, for the same reason vm_stop_all does; bash tests/vm-run.sh stop clears a scope a dead
+# run left behind.
+if systemctl --user list-units --type=scope --no-pager --all 2>/dev/null |
+  awk '{print $1}' | grep -qE '^vm-[a-z0-9-]+\.scope'; then
+  printf 'FAIL a vm-*.scope is already on this host — the gate samples every guest scope, so the verdict would judge a guest this run did not boot. End it with: bash tests/vm-run.sh stop\n'
   exit 1
 fi
 # --push runs a host pack scope plus a 1GB guest, so it needs vm-shell.sh's own threshold, and the
@@ -111,7 +123,8 @@ trap interrupted INT TERM
 # completed run to them through VM_PUSH_LOG. They then only assert against that log, and a failed
 # run still fails each of them on its own missing markers. vm-shell.sh prints its log path on stdout
 # on every failure after the headroom check, and the threshold above closes the only refusal that
-# precedes it, so a dead push is a gate failure here, not a test skip.
+# precede it, so a dead push is a gate failure here, not a test skip. VM_PUSH comes from
+# tests/vm-run-push.sh; the boot tier never sets it, and the push tests then skip.
 if [ "${VM_PUSH:-0}" = 1 ]; then
   vm_say "push: one --push --boot guest; the push tests assert against its log"
   push_out="$vm_tmp/push-out.$$"

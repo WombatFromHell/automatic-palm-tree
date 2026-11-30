@@ -441,6 +441,8 @@ is missing rather than skipping, because a VM tier that silently skips proves no
 gate prints goes to the terminal and to its log file, so a foregrounded run is followable live and the
 log is complete afterwards; `bash tests/vm-run.sh stop` ends a tier running elsewhere by asking
 systemd to stop its `vm-*.scope` units, then removing the scratch dirs whose owner is gone.
+`tests/vm-run-push.sh` is the push entry: it sets `VM_PUSH=1` and hands the same gate, so the gate still
+owns the one push run and the ceiling verdict still sees the deploy guest's peak.
 
 What it proves that no stub can: a blank drive partitioned and formatted by `terraform.sh`, a closure
 installed by `nixos-install`, and that drive booting its own installed generation as far as its login
@@ -498,7 +500,7 @@ config: naming a store path there fails the derivation's reference check, which 
 first `--push`. The push probe asserts the closure is registered in the guest's store, installs it
 onto the blank drive with `install.sh --stage prepare,terraform,deploy`, and asserts the boot loader
 entries and store paths that came out of that install. It copies gigabytes, so it runs only under
-`VM_PUSH=1`.
+`VM_PUSH=1`, which `tests/vm-run-push.sh` sets; `tests/vm-run.sh` on its own is the boot tier.
 
 Booting the installed drive (`--push HOST --boot`) is a second qemu run, not a reboot: `reboot` inside
 the deploy guest re-runs the same tmpfs config with the same kernel and initrd, so the drive is never

@@ -6,7 +6,7 @@ verifiers:
     run: bash tests/run.sh
     default: true
   vmgate:
-    run: VM_PUSH=1 bash tests/vm-run.sh
+    run: bash tests/vm-run-push.sh
     default: false
     inputs: ["tests/vm-*", "tests/vm-fixture/*", "terraform.sh"]
   drivegate:

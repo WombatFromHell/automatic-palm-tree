@@ -218,8 +218,12 @@ vm_stop_all() {
     # calls that talk to systemd run with the tty signals ignored.
     trap '' INT TERM
     local units u
+    # The unit name is the first column only: list-units prints each unit's command line too, so a
+    # whole-line grep reads a scope that merely mentions vm- in its argv as a guest (measured: a
+    # runner scope whose command line named vm-shell-<pid> matched, and systemctl was then told a
+    # unit that does not exist). Names are what this can stop, and vm-spike has no suffix to match.
     units=$(systemctl --user list-units --type=scope --no-pager --all 2>/dev/null |
-      grep -oE 'vm-[a-z]+-[0-9]+\.scope' | sort -u || true)
+      awk '{print $1}' | grep -oE '^vm-[a-z0-9-]+\.scope' | sort -u || true)
     if [ -z "$units" ]; then
       printf 'stopped=0\n'
       exit 0
