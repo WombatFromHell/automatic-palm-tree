@@ -8,8 +8,8 @@
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. pi-web's tags are v-prefixed, and a
   # tag would name a ref GitHub's archive endpoint cannot serve, so pins.toml freezes the commit by
-  # rev (metadata.json's strategy "none" said the same) and fetch_mode = "build" keeps the download
-  # at build time, so evaluating a config never fetches.
+  # rev and fetch_mode = "build" keeps the download at build time, so evaluating a config never
+  # fetches.
   pin = tackPins._meta.piweb;
 
   # Nar of the pinned commit, not a git clone: pi-web builds from files, and nar keeps fetches cheap.
@@ -17,7 +17,7 @@
 in
   buildNpmPackage (finalAttrs: {
     pname = "pi-web";
-    # The commit is the version, as metadata.json stored it; the tarball carries no tag to read.
+    # The commit is the version; the tarball carries no tag to read.
     version = pin.rev;
 
     inherit src;

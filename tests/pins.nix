@@ -131,17 +131,16 @@ in {
     };
   };
 
-  # Version comes off the lock, read through the package set the way production reads it, so no
-  # metadata.json is left to keep the two in step. Only `drvAttrs.version` is forced: forcing
-  # `outPath` would fetch the crate set behind Cargo.lock (tests/ank.nix is the same reasoning).
+  # Version comes off the lock, read through the package set the way production reads it. Only
+  # `drvAttrs.version` is forced, because forcing `outPath` would fetch the crate set behind
+  # Cargo.lock (tests/ank.nix is the same reasoning).
   testMigratedDerivationsReadTheirVersionFromTheLock = {
     expr = map (n: (featurePackage n).drvAttrs.version) migrated;
     expected = map lockVersion migrated;
   };
 
   # The asset url carries the architecture as a literal, so the derivation has to say which system
-  # it built for: `meta.platforms` is what nixpkgs refuses a mismatched host on. This replaces
-  # metadata.json's `arches`/`hashes` lists, which named the systems per asset hash.
+  # it built for: `meta.platforms` is what nixpkgs refuses a mismatched host on.
   testPinnedAssetDerivationsDeclareOnePlatform = {
     expr = map (n: (featurePackage n).meta.platforms) assetPins;
     expected = lib.replicate (lib.length assetPins) ["x86_64-linux"];
@@ -154,8 +153,8 @@ in {
     expected = ["1.100.58" "1.100.58" "1.100.58"];
   };
 
-  # The bytes the lock pins are the bytes metadata.json and the vendored checksum files carried:
-  # the deb hash, and the published checksum and its signature as their own fixed inputs.
+  # The bytes the lock pins are the bytes Brave publishes: the deb hash, and the published checksum
+  # and its signature as their own fixed inputs.
   testBravePinsCarryTheBytesTheyReplaced = {
     expr = map (n: pins._meta.${n}.sha256) ["brave" "brave-checksum" "brave-checksum-asc"];
     expected = [
@@ -199,7 +198,7 @@ in {
     ];
   };
 
-  # Version comes off the lock, so no metadata.json is left to read.
+  # The derivation's version comes off the lock, read through the resolver.
   testBraveDerivationReadsTheResolver = {
     expr = (featurePackage "brave").version;
     expected = "1.100.58";

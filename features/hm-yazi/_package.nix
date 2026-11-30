@@ -3,8 +3,8 @@
   tackPins,
   unstable,
 }: let
-  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. pins.toml freezes the commit by rev
-  # (metadata.json's strategy "none" said the same), so nothing here auto-discovers a newer one.
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. pins.toml freezes the commit by rev,
+  # so nothing here auto-discovers a newer one.
   pin = tackPins._meta.yazi;
 
   # The fork's tree, plus the man pages, which upstream publishes in a separate repository
@@ -22,7 +22,7 @@
 in
   unstable.rustPlatform.buildRustPackage (finalAttrs: {
     pname = "yazi";
-    # The commit is the version, as metadata.json stored it; the archive carries no tag to read.
+    # The commit is the version; the archive carries no tag to read.
     version = pin.rev;
     inherit buildPhase;
 

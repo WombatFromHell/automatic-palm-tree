@@ -5,8 +5,8 @@
   tackPins,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. The tag template is the channel
-  # filter metadata.json carried: the repo also publishes android-v*/ios-v* releases, and
-  # `bolt-v{version}` never matches those, so `tack update pibolt` moves only the desktop tags.
+  # filter: the repo also publishes android-v*/ios-v* releases, and `bolt-v{version}` never
+  # matches those, so `tack update pibolt` moves only the desktop tags.
   pin = tackPins._meta.pibolt;
 in
   # Upstream ships a prebuilt bun single-file executable, so nothing here compiles. The tarball is

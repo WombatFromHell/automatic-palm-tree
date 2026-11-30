@@ -4,7 +4,7 @@
   tackPins,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. The tag template discovers the
-  # release, so `tack update ghostty` moves it (metadata.json's strategy "semver" said the same).
+  # release, so `tack update ghostty` moves it.
   pin = tackPins._meta.ghostty;
 
   inherit (pin) version;

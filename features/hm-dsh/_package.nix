@@ -64,7 +64,7 @@
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "deepseek-harness";
-    # The commit is the version, as metadata.json stored it; the tarball carries no tag to read.
+    # The commit is the version; the tarball carries no tag to read.
     version = pin.rev;
     src = tackPins.dsh;
 
