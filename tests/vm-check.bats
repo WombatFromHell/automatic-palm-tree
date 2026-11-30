@@ -100,7 +100,9 @@ run_shell() {
 @test "the VM gate fails when its push run dies before printing a log" {
   local stub="$BATS_TMPDIR/vm-push-dead-stub-$$"
   mkdir -p "$stub"
-  printf '#!/usr/bin/env bash\nexit 1\n' >"$stub/nix"
+  # A dead nix that still reports progress: the line a slow build prints is the thing a person needs
+  # to see while the run hangs, so it must reach the gate's stream, not only a file the gate deletes.
+  printf '#!/usr/bin/env bash\nprintf "copying path nix-store-stub from cache.nixos.org\n" >&2\nexit 1\n' >"$stub/nix"
   printf '#!/usr/bin/env bash\nprintf "Permissive\n"\n' >"$stub/getenforce"
   printf 'MemTotal: 32000000 kB\nMemAvailable: 20000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 6000000 kB\n' >"$stub/meminfo"
   chmod +x "$stub/nix" "$stub/getenforce"
@@ -109,6 +111,7 @@ run_shell() {
   rm -rf "$stub"
   assert_status 1
   assert_out "push run ended before printing its log"
+  assert_out "copying path nix-store-stub"
 }
 
 # Teardown must not idle the boot timeout on a guest that never powers off. No boot: a fake process
@@ -141,18 +144,32 @@ run_shell() {
   # shellcheck source=tests/vm-lib.bash
   source "$repo/tests/vm-lib.bash"
 
-  # pgrep -f matches any command line containing the pattern. A nix build of the qemu package has
-  # /nix/store/…-qemu-… in its command line, sits in user.slice, and its cgroup reports every
-  # megabyte the user is running — measured as peak_guest_mb=3082 against a 1300MB ceiling.
-  local decoy="qemu-decoy-$$"
-  bash -c "exec -a $decoy sleep 30" &
-  local decoy=$!
+  # pgrep -f matches any command line containing the pattern, and systemd-run --scope waits as the
+  # guest's parent with the guest's own command line in its argv. That wrapper sits in user.slice,
+  # whose memory.peak is every megabyte the user has running — measured here as peak_guest_mb=12822
+  # against a 1300M ceiling, and as 3082 from a nix build of the qemu package.
+  bash -c "exec -a qemu-decoy-$$ sleep 30" &
+  decoy=$!
+  bash -c "exec -a qemu-system-x86_64-wrapper sleep 30" &
+  wrapper=$!
 
   run vm_free_peak 4
   [ "$output" = "peak_guest_mb=0" ]
 
-  kill "$decoy" 2>/dev/null || true
-  wait "$decoy" 2>/dev/null || true
+  kill "$decoy" "$wrapper" 2>/dev/null || true
+  wait "$decoy" "$wrapper" 2>/dev/null || true
+
+  # The guest's own scope is what must be charged: a fake process inside a vm-*.scope counts as a
+  # guest, so a guard that refused every scope would fail this too.
+  # The fake guest must hold megabytes, not merely exist: the sampler reports whole MB, so a scope
+  # holding half one prints peak_guest_mb=0 and this assertion would fail a charge that really
+  # happened (measured: memory.peak=512000 for a scope running a bare sleep).
+  vm_scope "vm-boot-fake-$$" 300M bash -c "exec -a fakeqemu-system-x86_64 bash -c 'pad=\$(head -c 4M /dev/urandom); sleep 30'" &
+  guest=$!
+  run vm_free_peak 5 qemu-system "$guest"
+  [ "$output" != "peak_guest_mb=0" ]
+  vm_stop_all || true
+  wait "$guest" 2>/dev/null || true
 }
 
 @test "vm_end_boot reaps a guest whose scope unit systemd has not registered" {
@@ -345,7 +362,9 @@ EOF
   # would cost gigabytes, which is what this assertion is there to catch.
   local cap peak
   cap=$(grep -o 'MemoryMax=[0-9]*M' "$log" | head -1 | cut -d= -f2 | tr -d M)
-  peak=$(grep -o 'peak_guest_mb=[0-9]*' "$log" | head -1 | cut -d= -f2)
+  # The push lane boots two guests (deploy, then the installed drive), so the bound is the highest
+  # peak in the log, not the first one — the same rule tests/vm-run.sh applies to the gate's ceiling.
+  peak=$(grep -o 'peak_guest_mb=[0-9]*' "$log" | cut -d= -f2 | sort -n | tail -1)
   [ "$peak" -le "$((cap + 64))" ]
 
   # Nothing carries over: the store image and the pushed closure die with the run dir.

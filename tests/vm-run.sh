@@ -98,7 +98,9 @@ interrupted() {
   done
   # systemd's own mechanism, not a signal: a guest lives in a scope no tty signal can reach.
   vm_stop_all
-  if [ -n "$push_out" ]; then rm -f "$push_out"; fi
+  # Kept, not deleted: on an interrupt this file is the post-mortem, and the push's exit status is
+  # never the verdict, so there is nothing else saying why the run stopped.
+  if [ -n "$push_out" ]; then vm_say "push output kept: $push_out"; fi
   vm_say "interrupted — log=$log"
   exit 130
 }
@@ -113,9 +115,12 @@ trap interrupted INT TERM
 if [ "${VM_PUSH:-0}" = 1 ]; then
   vm_say "push: one --push --boot guest; the push tests assert against its log"
   push_out="$vm_tmp/push-out.$$"
-  bash "$repo/tests/vm-shell.sh" --push methyl-test --boot --script "$repo/tests/vm-shell-push-probe.sh" >"$push_out" 2>&1 &
+  # tee, not a redirect: the build log is the only thing that explains a push that hangs, so it shows
+  # as it happens (and lands in the log) while push_out stays the place the log path is parsed from.
+  # The pipeline's pid is tee: it closes when vm-shell closes stdout, and killing it closes the pipe.
+  bash "$repo/tests/vm-shell.sh" --push methyl-test --boot --script "$repo/tests/vm-shell-push-probe.sh" 2>&1 | tee -a "$log" "$push_out" &
   push_pid=$!
-  # Alive signal is the push run itself, so this sampler ends with the push instead of burning the
+  # Alive signal is the push pipeline, so this sampler ends with the push instead of burning the
   # whole window waiting for guests that have not started yet.
   vm_free_peak "$peak_seconds" qemu-system "$push_pid" | tee -a "$log" &
   push_peak=$!

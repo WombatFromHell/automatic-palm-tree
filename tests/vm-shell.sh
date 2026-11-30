@@ -139,14 +139,18 @@ rm -rf "$run/tmp/xchg/.git"
 # reaches the guest as raw store paths off this run's own share, so the guest never reads this
 # host's live /nix/store — which matters because it has autologin root and no password.
 if [ -n "$push_host" ]; then
+  # -L prints each derivation's log as it builds and -v keeps a failure's full log, so a build that
+  # stalls is readable while it stalls. Its stderr is not sent to $log: the caller's stream carries
+  # it (vm-run.sh tees the whole lane into its own log), and $log keeps only this run's markers.
   vm_say "push: building $push_host's closure on the host"
   build_secs=$SECONDS
   push_system=$(vm_scope "vm-push-$$" 1200M bash -c \
-    "cd $repo && nix build --no-link --print-out-paths .#nixosConfigurations.$push_host.config.system.build.toplevel" 2>>"$log") || {
-    printf 'vm-shell.sh: no closure for host %s — the build failed (see %s)\n' "$push_host" "$log" >&2
+    "cd $repo && nix build -L -v --no-link --print-out-paths .#nixosConfigurations.$push_host.config.system.build.toplevel") || {
+    printf 'vm-shell.sh: no closure for host %s — the build failed (its log is on the stream above; run markers in %s)\n' "$push_host" "$log" >&2
     exit 1
   }
-  printf 'push_build_secs=%s\n' "$((SECONDS - build_secs))" >>"$log"
+  # The phase a push spends most of its wall time in, reported rather than buried in the log.
+  vm_say "push_build_secs=$((SECONDS - build_secs))"
   printf '%s\n' "$push_system" >"$run/tmp/xchg/push-system"
   printf 'push=%s\n' "$push_system" >>"$log"
   # Copying is the slow half of the handover, and it is paid every run: the archive is this run's, so

@@ -35,6 +35,6 @@ tests/swap.nix attrs 19
 tests/floors.bats assert 6
 tests/ci.bats assert 7
 tests/vm-fixture.nix checks 8
-tests/vm-check.bats assert 22
+tests/vm-check.bats assert 23
 tests/piweb.nix attrs 6
 tests/brave-verify.bats assert 14

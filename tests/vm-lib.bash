@@ -285,14 +285,24 @@ vm_free_peak() {
     # pgrep exits 1 while the VM has not spawned qemu yet, and pipefail turns that into a failed
     # assignment, which under `set -e` kills the sampler before it prints any peak at all. The
     # caller reads peak_guest_mb from the log, so a missed first poll must not be fatal.
-    pid=$(pgrep -f "$pattern" | head -1 || true)
-    if [ -n "$pid" ]; then
+    # pgrep exits 1 while the VM has not spawned qemu yet, and pipefail turns that into a failed
+    # assignment, which under `set -e` kills the sampler before it prints any peak at all. The
+    # caller reads peak_guest_mb from the log, so a missed first poll must not be fatal.
+    # Only a guest scope is chargeable: systemd-run --scope waits as the guest's parent and carries
+    # the guest's command line in its own argv, so the pattern matches that wrapper too, and the
+    # wrapper sits in user.slice, whose memory.peak is every megabyte the user has running
+    # (measured: 12822 against a 1300M ceiling). The guest's cgroup is always the vm-*.scope that
+    # vm_scope created, so the scope selects the pid rather than the first match. Reads here are
+    # guarded: a pid that vanishes between pgrep and the read would otherwise kill the sampler
+    # under set -e, which cost the gate its verdict on a run whose every test passed.
+    cg=""
+    for pid in $(pgrep -f "$pattern" || true); do
+      cg=$(awk -F: '$1 == "0" { print $3 }' "/proc/$pid/cgroup" 2>/dev/null | head -1 || true)
+      case "$cg" in */vm-*.scope) break ;; *) cg="" ;; esac
+    done
+    if [ -n "$cg" ]; then
       seen=1
       gone=0
-      # Unguarded, a pid that vanishes between pgrep and the read makes awk exit 2, pipefail turns
-      # that into a failed assignment, and `set -e` kills the sampler — which cost the gate its
-      # verdict on a run whose every test passed.
-      cg=$(awk -F: '$1 == "0" { print $3 }' "/proc/$pid/cgroup" 2>/dev/null | head -1 || true)
       # memory.peak is the cgroup's high-water mark, so a poll between spikes cannot miss one;
       # memory.current is the fallback for a kernel without it, and the max keeps either honest.
       cur=$(cat "/sys/fs/cgroup${cg}/memory.peak" 2>/dev/null || cat "/sys/fs/cgroup${cg}/memory.current" 2>/dev/null || printf 0)
