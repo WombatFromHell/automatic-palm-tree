@@ -2,7 +2,7 @@
 # The VM harness against a real boot: memory capped in a scope, guest state fresh every run, log on
 # the host that called it. This is the slow tier — it boots a guest and needs /dev/kvm plus SELinux
 # permissive — so it runs through its own gate, tests/vm-run.sh, and never inside tests/run.sh
-# (TEST_DESIGN.md's guide rule, .pi/PLAN-vm-e2e.md).
+# (TEST_DESIGN.md's guide rule).
 load helpers
 
 setup() {

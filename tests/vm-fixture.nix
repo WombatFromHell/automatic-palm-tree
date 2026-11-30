@@ -4,7 +4,7 @@
 # The point is drift: terraform.sh carries the subvolume list as a shell string, and the fixture
 # carries its mounts as a Nix attrset. If those two disagree, deploy installs a system whose boot
 # mounts hide the store, and the host never comes up. Comparing them here is the cheap half of the
-# proof; booting the fixture is the expensive half (tests/vm-e2e.bats).
+# proof; booting the fixture is the expensive half (tests/vm-check.bats).
 let
   s = import ./support.nix;
   inherit (s) lib ck suite;

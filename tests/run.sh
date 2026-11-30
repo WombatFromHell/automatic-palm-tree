@@ -280,7 +280,7 @@ wave_jobs=(
 
 if [ "$drive" = 1 ]; then
   # The VM fixture host, asserted against the subvolume tree terraform.sh creates. Eval only: the VM
-  # tier that boots it is tests/vm-e2e.bats, which this gate never runs.
+  # tier that boots it is tests/vm-check.bats, which this gate never runs.
   wave_jobs+=("vm-fixture|tests/vm-fixture.nix|nix eval --impure --file tests/vm-fixture.nix")
 fi
 # gate_job for one entry: scope up to the first '|', label the next field, cmd the remainder.

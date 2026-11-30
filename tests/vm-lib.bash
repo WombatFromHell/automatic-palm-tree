@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared VM harness for the tiers that boot a guest on this machine. Three properties, all measured
-# on this host (see .pi/PLAN-vm-e2e.md):
+# on this host (spike checkpoint: tests/vm-spike-run.sh):
 #
 #   MemoryMax lives in a transient systemd scope. systemd-kill's MemoryMax= is silently a no-op, and
 #   the kernel's EOL 'MemoryMax=' on the command line aborts systemd (exit 78), so the property goes
