@@ -12,7 +12,6 @@ setup() {
     skip "SELinux is not permissive — qemu cannot open its /dev/shm share"
 }
 
-
 # The push guest is the gate's, not the suite's: bats runs each test in its own process, so nothing
 # in the file can carry a run from one test to the next, and tests/vm-run.sh boots the one
 # --push --boot run that serves both push tests and hands its log to them as VM_PUSH_LOG. A push

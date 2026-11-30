@@ -17,7 +17,7 @@ tests/xilo.bats assert 42
 tests/configs.nix checks 28
 tests/home.nix checks 21
 tests/mounts.nix checks 8
-tests/outputs.nix checks 13
+tests/outputs.nix checks 15
 tests/wrap.nix checks 15
 tests/ank.nix attrs 3
 tests/caches.nix attrs 14
@@ -26,7 +26,7 @@ tests/filesystems.nix attrs 61
 tests/loader.nix attrs 52
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
-tests/pins.nix attrs 14
+tests/pins.nix attrs 15
 tests/ptrace.nix attrs 5
 tests/niri-watcher.nix attrs 4
 tests/suite.nix attrs 4
@@ -38,6 +38,13 @@ tests/vm-fixture.nix checks 8
 # vm-check.bats 23 -> 22: the published-port proof merged into the interactive harness boot and the
 # run_shell helper went with it, so the two runs' assertions are now asserted once in one run.
 # Nothing the old pair proved was dropped — markers, status, elapsed, ssh address, peak, cleanup.
-tests/vm-check.bats assert 22
+# then 22 -> 24: tests/vm-check.bats grew at 1a6f598 while its floor was left behind. Floors ratchet
+# up only, so the ledger moves with the suite rather than the suite being trimmed to the floor.
+tests/vm-check.bats assert 24
 tests/piweb.nix attrs 6
 tests/brave-verify.bats assert 14
+# mdrender.bats runs a live server and costs a build, so it stays outside tests/run.sh's
+# eval-and-stub gate; it is floored here so the contract it proves is still counted.
+# then 8 -> 11: the root now lists the served docs, so the root test asserts the listing instead of
+# the 404. Nothing it proved was dropped — the unlisted-doc 404 still asserts on its own.
+tests/mdrender.bats assert 11

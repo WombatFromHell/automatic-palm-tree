@@ -186,3 +186,12 @@ frozen = "5d3800e6abcc0b924daaca0cf0c33ebab26fc97c"
 url = "https://github.com/haksolot/ank/releases/download/{tag}/ank-{version}-x86_64-unknown-linux-musl.tar.gz"
 type = "fixed"
 tag = "v{version}"
+
+# The preview's diagram engine: jsdelivr serves the npm bundle, whose version is the literal in the
+# url. mermaid's git tags stop at v11.0.0 and it publishes no GitHub release named v12.4.0, so there
+# is no tag for `tack update` to discover -- bump the url by hand. `tiny` is the 3.0MB build (the
+# full bundle is 5.7MB) and still carries flowchart, the only diagram type our docs use.
+[inputs.mermaid]
+url = "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js"
+type = "fixed"
+unpack = "file"

@@ -10,6 +10,7 @@
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
     "home-manager": "github:nix-community/home-manager/release-26.05",
     "kait2en": "github:LukeChannings/KaiT2en-NixOS",
+    "mermaid": "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js",
     "niri-spicy": "github:WombatFromHell/niri-spicy-builder",
     "nix-cachyos-kernel": "github:xddxdd/nix-cachyos-kernel/release",
     "nixgl": "github:nix-community/nixGL",
@@ -110,6 +111,12 @@
     "narHash": "sha256-jzCdhNtC9cD48W6CezYEoRsWoAt1tjeM0/CXLfGvZqk=",
     "lastModified": 1794954957,
     "public": true
+  },
+  "mermaid": {
+    "type": "fixed",
+    "url": "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js",
+    "sha256": "sha256-qN/JMIok1WFVMIAJNqSDc5F0bJwNknGk9un8bkX3628=",
+    "unpack": "file"
   },
   "niri-spicy": {
     "type": "github",

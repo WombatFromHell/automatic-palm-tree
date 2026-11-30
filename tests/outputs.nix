@@ -43,6 +43,15 @@ let
   styleApp = out.apps.x86_64-linux.style;
   styleScript = builtins.readFile ../lib/style.sh;
 
+  # mdrender serves the named docs through node:http (lib/mdrender.sh). cmark-gfm needs the table
+  # extension to turn pipes into a table, mermaid is streamed out of the hash-pinned store copy, and
+  # mdrender serves the named docs through node:http (lib/mdrender.sh). cmark-gfm needs the table
+  # extension to turn pipes into a table, mermaid is streamed out of the hash-pinned store copy, and
+  # the route whitelist is what keeps everything else unreachable — including .ank notes, and the
+  # repo itself, since the root only lists the docs being served.
+  mdrenderApp = out.apps.x86_64-linux.mdrender;
+  mdrenderScript = builtins.readFile ../lib/mdrender.sh;
+  flakeSource = builtins.readFile ../flake.nix;
   checks = [
     (ck "the flake exposes configurations, checks, apps and a devShell"
       (lib.attrNames out
@@ -85,6 +94,32 @@ let
         && lib.hasInfix "shellcheck" styleScript
         && lib.hasInfix "oxfmt" styleScript
         && lib.hasInfix "fd" styleScript))
+    (ck "mdrender exists on every supported system"
+      (lib.attrNames out.apps
+        == lib.attrNames out.devShells
+        && lib.all (system: builtins.hasAttr "mdrender" out.apps.${system}) (lib.attrNames out.apps)))
+    # Tables on, mermaid local, and the hash pinned: without the extension the preview shows raw
+    # pipe text, and without the pin the bundle is whatever upstream serves next. The three docs are
+    # named rather than globbed, so a feature's USAGE.md cannot leak into the preview.
+    (ck "mdrender is a runnable app that renders tables offline with pinned mermaid"
+      (mdrenderApp.type
+        == "app"
+        && lib.hasSuffix "mdrender" mdrenderApp.program
+        && lib.hasInfix ''"-e", "table"'' mdrenderScript
+        && lib.hasInfix "node --input-type=module" mdrenderScript
+        && lib.hasInfix "routes.get" mdrenderScript
+        && lib.hasInfix "send(res, 404" mdrenderScript
+        && lib.hasInfix "/mermaid.min.js" mdrenderScript
+        && lib.hasInfix "fs.watchFile" mdrenderScript
+        && lib.hasInfix "server.listen(PORT, HOST)" mdrenderScript
+        && lib.hasInfix "const HOST = \"127.0.0.1\"" mdrenderScript
+        && lib.hasInfix ".ank/*" mdrenderScript
+        && lib.hasInfix "indexPage" mdrenderScript
+        && !lib.hasInfix "https://cdn.jsdelivr.net" mdrenderScript
+        && lib.hasInfix "files=(README.md DESIGN.md TEST_DESIGN.md)" mdrenderScript
+        && !lib.hasInfix "git ls-files" mdrenderScript
+        && lib.hasInfix "runtimeEnv.MERMAID_JS" flakeSource
+        && !lib.hasInfix "pkgs.fetchurl" flakeSource))
     (ck "checks are keyed by supported system" (lib.attrNames out.checks == ["x86_64-linux"]))
     (ck "every configuration gets a check named after it"
       (lib.attrNames out.checks.x86_64-linux == expectedChecks))

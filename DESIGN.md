@@ -1,5 +1,25 @@
 # DESIGN — Architecture
 
+## Contents
+
+Live outline with line numbers: `grep -n '^#' DESIGN.md`.
+
+- Layout
+- Loader pipeline
+- Host authoring ergonomics
+- Drive layout
+- NixOS module composition
+- Home Manager composition
+- Cache chain
+- Pins
+- Input boundary
+- Build RAM
+  - More cores, same RAM
+  - Which evaluator
+  - What to run
+- User-facing ergonomics
+- Credential records
+
 Plain flake (no flake-parts). Everything the flake exposes is produced by `./lib`, which is
 split by concern: discovery, validation, package sets, and config builders. Hosts and features
 are data; the loader is the only place that knows how they combine.
@@ -15,16 +35,11 @@ lib/               # pure loader, one concern per file
   host-lib.nix     #   host-facing composition: mergeModules, mergeHome, profiles
   features.nix     #   feature discovery + resolveFeaturePaths (unknown feature = throw)
   builders.nix     #   nixosSystem / homeManagerConfiguration, module order
-  filesystems.nix  #   mountsFromRecipe (a host's terraform.json -> fileSystems: uuid, or label when
-                   #   no uuid is declared -> device,
-                   #   fs -> fsType, comma options; an entry with no mount is created, not mounted)
-                   #   / mkMounts (defaults + one entry per mount: `options` replaces the defaults,
-                   #   `extraOptions` appends, `subvol` sugar adds one trailing option)
-                   #   / mkUnitMounts (mount + automount units; automount = true adds the lazy
-                   #   .automount unit, skipIfMissing conditions on the device)
-                   #   / joinUnitMounts (concat groups, never //)
-                   #   / unitName (where -> unit name, exported so consumers and tests
-                   #   name a unit exactly the way mkUnitMounts does)
+  filesystems.nix  #   mountsFromRecipe, mkMounts, mkUnitMounts, joinUnitMounts, unitName:
+                   #   the terraform.json -> fileSystems / mount-unit bridge (see "Drive layout")
+  cache-check.sh   #   script behind apps.cache-check (eval-only cache pre-flight)
+  style.sh         #   formatter runner behind apps.style
+  mdrender.sh      #   preview server behind apps.mdrender (rendered docs + live reload)
 modules/           # NixOS/HM modules the loader always imports
   cache-registry.nix caches.nix feature-options.nix host-facts.nix nix-settings.nix
   warnings-gate.nix defaults/{nixos,home-manager}.nix packages/{pyz-wrapper,pinned-release}.nix
@@ -44,7 +59,7 @@ terraform.sh       # the only thing here that touches a drive (ADR-b77ec913151f)
 lib/confirm.sh     # one confirm per destructive step, shared by install.sh and terraform.sh
 ```
 
-40 features: 14 home-only, 17 NixOS-only, 9 with both a `home.nix` and a `nixos.nix`;
+41 features: 15 home-only, 16 NixOS-only, 10 with both a `home.nix` and a `nixos.nix`;
 2 carry an `_overlays.nix` (`nixos-cachyos`, `nixos-niri`).
 
 ## Loader pipeline
@@ -96,7 +111,7 @@ graphical,gaming,extras,nixos-defaults}.nix` plus `hosts/methyl-base/profiles/` 
 Discovery also accepts symlinked feature dirs, symlinked host files and symlinked module files,
 because `readDir` reports `"symlink"` for a checkout pointing at another tree.
 
-## Drive layout (`terraform.sh` + `hosts/<host>/terraform.json`)
+## Drive layout
 
 One file describes the drive and both sides read it. `terraform.sh` is the only code allowed to touch
 a disk (ADR-b77ec913151f); `install.sh --stage terraform` is its caller. `owns` decides the direction:
@@ -137,7 +152,29 @@ failed leaves it untouched. A filesystem this run adopted keeps the uuid it carr
 refuses a partition carrying a different one; `install.sh --stage deploy` refuses while a mounted
 partition declares none.
 
-## NixOS module composition (order matters)
+**Schema.**
+
+| field        | rules                                                                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owns`       | `true` reproduces the layout from zero, `false` adopts what exists and appends. Must equal `flakeHost.ownsWholeDisk` — `install.sh` refuses the mismatch, and refuses an owning host with no file at all.     |
+| `disk`       | optional `/dev/disk/by-id/...`; only meaningful on a drive with nothing to identify it by, and must resolve (`realpath -e`). `owns: true` always needs it (`--disk` also works): a wipe cannot be discovered. |
+| `partitions` | layout order. Exactly one entry mounts `/`, and that entry must carry a `label` — mkfs is what creates it.                                                                                                    |
+
+| entry field | rules                                                                                                                                                                                                                                                                                                             |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`      | handle printed in the plan and by `--emit` (lowercased label, anything else folded to `-`; `esp` for an unlabeled vfat, `p<N>` otherwise). Not a device name.                                                                                                                                                     |
+| `label`     | filesystem label, written by `mkfs -L`/`-n` and compared by `--verify`. Omit where the filesystem has none — a foreign ESP is found by its `vfat` signature or GPT type.                                                                                                                                          |
+| `fs`        | `ext4`, `vfat`, `btrfs`, `xfs`. Anything else refuses: terraform.sh does not format it.                                                                                                                                                                                                                           |
+| `size`      | bytes, `K`/`M`/`G`, or `rest`. Required when a partition has to be created, and on every entry when `owns: true`; omitted means "adopt whatever it is". `rest` takes what is left of the last gap — a second `rest` gets nothing and refuses.                                                                     |
+| `type`      | sfdisk typecode (`EF00`, `83`) or GUID, compared as a GUID against `sfdisk --json`. This is the partition _type_, not `PARTUUID`.                                                                                                                                                                                 |
+| `mount`     | `/` makes the entry the root, `vfat` makes it the ESP. `--mount` (default `/mnt`) must resolve to the root entry.                                                                                                                                                                                                 |
+| `uuid`      | the filesystem UUID, read back off the drive by `--record`. It names one filesystem where a label is unique only within one drive; `--verify` refuses a UUID the drive no longer carries, and a UUID on a partition this run would format refuses, because `mkfs` invents one.                                    |
+| `options`   | comma list, no spaces. Defaults per filesystem (`ext4` `noatime`, `btrfs` `noatime,compress=zstd`, `xfs` `noatime,logbsize=256k,noquota`, `vfat` `fmask=0077,dmask=0077`); `"options": ""` means the kernel's, not the fallback. Btrfs-only options on a non-btrfs entry, or xfs-only on a non-xfs entry, refuse. |
+
+Btrfs subvolumes are **not** in the recipe: `create_subvolumes` builds the tree the layout mounts
+(`@`, `@home`, `@nix`, `@log`, `@cache`, `@snapshots`, `@swap`) and adopts one that already exists.
+
+## NixOS module composition
 
 ```mermaid
 flowchart TD
@@ -231,13 +268,17 @@ Every feature that ships a prebuilt binary calls one helper, `config.lib.nixGL.w
 Home Manager has no nixGL namespace, and identity when `targets.genericLinux.nixGL.packages` is null
 (Home Manager's own wrapper is a no-op on null, which is the shape a NixOS host has). When the wrap
 does happen it delegates to Home Manager's `lib.nixGL.wrap`, which picks
-`wrappers.`${targets.genericLinux.nixGL.defaultWrapper}`— so the driver set follows the host rather
-than a hardcoded Mesa:`features/hm-nixgl`declares`features.nixgl.wrapper` (`mesa`by default;`nvidia`/`nvidiaPrime`on an Nvidia host, which needs the config built with`--impure`and has not
-been run on a box with an Nvidia GPU).`features/hm-nixgl`supplies packages only when`flakeHost.isNixOS` is false — on NixOS the system already provides GL/EGL/drivers, and setting
-packages there would pull foreign Mesa into the closure. The three callers (`hm-brave`, `hm-zed`, `hm-ghostty`) install through their program module
-(`programs.chromium`installs`finalPackage`, `programs.zed-editor`installs`package`,
-`programs.ghostty`installs`package`), so none of them adds a second copy to `home.packages`.
-`hm-brave`takes`commandLineArgs`because`programs.chromium`overrides its package whenever`features.brave-browser.passwordStore` is set; with no flags its bin entries stay plain symlinks.
+`wrappers.${targets.genericLinux.nixGL.defaultWrapper}`, so the driver set follows the host
+rather than a hardcoded Mesa: `features/hm-nixgl` declares `features.nixgl.wrapper` (`mesa` by
+default; `nvidia`/`nvidiaPrime` on an Nvidia host, which needs the config built with `--impure`
+and has not been run on a box with an Nvidia GPU). `features/hm-nixgl` supplies packages only when
+`flakeHost.isNixOS` is false — on NixOS the system already provides GL/EGL/drivers, and setting
+packages there would pull foreign Mesa into the closure. The three callers (`hm-brave`, `hm-zed`,
+`hm-ghostty`) install through their program module (`programs.chromium` installs `finalPackage`,
+`programs.zed-editor` installs `package`, `programs.ghostty` installs `package`), so none of them
+adds a second copy to `home.packages`. `hm-brave` takes `commandLineArgs` because
+`programs.chromium` overrides its package whenever `features.brave-browser.passwordStore` is set;
+with no flags its bin entries stay plain symlinks.
 
 ## Input boundary
 
@@ -416,6 +457,7 @@ flowchart LR
   E7["credsctl (on PATH)<br/>list, encrypt, decrypt [--env], rm, init [--from-ssh], keys, get,<br/>set, rekey, recipients, protected, verify"] --> CR["credential records, one file each<br/>name.cred = systemd-creds, sealed to this machine<br/>name.sops.json / name.sops.yaml = sops, portable"]
   E8["nix run .#apps.&lt;system&gt;.cache-check &lt;host&gt;"] --> CF["eval-only cache pre-flight (lib/cache-check.sh):<br/>which caches the host's enabled features require<br/>but do not substitute from"]
   E9["nix run .#apps.&lt;system&gt;.style"] --> ST["lib/style.sh: every .nix through alejandra + statix,<br/>every .sh/.bats through shfmt + shellcheck, markdown through oxfmt (.ank excluded)<br/>tools from the app's runtimeInputs, not the host profile"]
+  E13["nix run .#apps.&lt;system&gt;.mdrender [files...] [PORT]"] --> PR["loopback preview of the named markdown files:<br/>node:http serves only those routes, mermaid comes from the mermaid pin,<br/>an edit reloads the page already open"]
   E10["nix develop"] --> DEV["curl jq nix bats parallel shellcheck shfmt nix-unit gnupg tack<br/>+ terraform.sh's disk tools (util-linux,<br/>dosfstools, mtools, e2fsprogs, xfsprogs):<br/>where `tack update` and terraform.bats run"]
   E11["install.sh --stage prepare|terraform|deploy|postdeploy|reboot <host>"] --> INS["staged installer on the target drive:<br/>prepare read-only + partition-table checksum,<br/>terraform through terraform.sh (--verify decides whether the stage asks),<br/>deploy nixos-install --root, postdeploy ssh keys + passwords,<br/>one confirm per stage (--force is the testing override)"]
   E12["terraform.sh --emit | --recipe <file> [--verify] [--record]"] --> DRV["reproduce hosts/<host>/terraform.json on its drive<br/>and re-read the drive before reporting success;<br/>mkfs is told the uuid the recipe declares;<br/>--record writes the identities into the recipe it was given"]
@@ -445,7 +487,7 @@ The gate checks this behaviour through `tests/bootstrap.bats` (stubs, no root), 
 The only output still absent is `packages`: nothing here is a library another flake imports.
 Style is not a gate step — see TEST_DESIGN.md.
 
-## Credential records (`features/hm-creds`)
+## Credential records
 
 `home.nix` ships one script on `PATH` (`config.packages` in the shared `mkHomeConfig`) plus `sops`
 itself, and both backends speak one record shape at mode `0400`: a `.cred` holds **exactly one

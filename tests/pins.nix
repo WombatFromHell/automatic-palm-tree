@@ -146,7 +146,6 @@ in {
     expected = lib.replicate (lib.length assetPins) ["x86_64-linux"];
   };
 
-
   # The literal above is the oracle the suites assert against; this guard is what keeps the platform
   # declared once. A derivation restating it as a literal is a second copy of the same fact, and the
   # value test cannot see it: an equal value passes whatever source wrote it.
@@ -209,6 +208,16 @@ in {
     ];
   };
 
+  # mermaid publishes the npm bundle, not a git tag or a GitHub release for that version (its tags
+  # stop at v11.0.0), so this pin has no tag channel: pins.toml names the jsdelivr url literally and
+  # the lock carries the bytes. unpack = "file" makes the pin the bundle itself, not a tree.
+  testMermaidPinIsTheLiteralBundleThePreviewLoads = {
+    expr = [pinsToml.inputs.mermaid.url pins._meta.mermaid.sha256];
+    expected = [
+      "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js"
+      "sha256-qN/JMIok1WFVMIAJNqSDc5F0bJwNknGk9un8bkX3628="
+    ];
+  };
   # The derivation's version comes off the lock, read through the resolver.
   testBraveDerivationReadsTheResolver = {
     expr = (featurePackage "brave").version;

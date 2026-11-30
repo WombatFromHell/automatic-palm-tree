@@ -401,6 +401,8 @@ fi
 # tier needs /dev/kvm, SELinux permissive and a systemd memory scope, and it costs minutes plus a
 # gigabyte, so it runs separately with `bats tests/vm-check.bats`. A vm-*.bats suite added to the
 # list below would boot a guest inside a gate whose point is that it only evaluates.
+# tests/mdrender.bats is the other suite this gate never runs: it drives a live server, so it needs
+# the app's own node and cmark-gfm and costs a build. Run it with `bats tests/mdrender.bats`.
 stub_suites=(tests/bootstrap.bats tests/build-harness.bats tests/njust.bats tests/creds.bats
   tests/creds-sops.bats tests/xilo.bats tests/install.bats tests/cache-check.bats
   tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/brave-verify.bats)

@@ -77,6 +77,18 @@
             text = builtins.readFile ./lib/style.sh;
           });
         };
+        # Docs preview (lib/mdrender.sh): a loopback node:http server over the named docs. Only the
+        # routes it registers answer, so the root lists only the docs being served, and mermaid is
+        # straight from the `mermaid` pin in .tack — nothing is written to the repo.
+        mdrender = {
+          type = "app";
+          program = lib.getExe (pkgs.writeShellApplication {
+            name = "mdrender";
+            runtimeInputs = [pkgs.cmark-gfm pkgs.nodejs-slim];
+            runtimeEnv.MERMAID_JS = "${pins.mermaid}";
+            text = builtins.readFile ./lib/mdrender.sh;
+          });
+        };
       }
     );
 
