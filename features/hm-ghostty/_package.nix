@@ -2,6 +2,7 @@
   stdenv,
   lib,
   tackPins,
+  pinnedAssetPlatform,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. The tag template discovers the
   # release, so `tack update ghostty` moves it.
@@ -70,7 +71,6 @@ in
       changelog = "https://ghostty.org/docs/install/release-notes/${builtins.replaceStrings ["."] ["-"] finalAttrs.version}";
       license = licenses.mit;
       mainProgram = "ghostty";
-      # The pinned asset is the x86_64 AppImage, the only system this flake's hosts run.
-      platforms = ["x86_64-linux"];
+      platforms = [pinnedAssetPlatform];
     };
   })

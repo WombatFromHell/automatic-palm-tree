@@ -5,6 +5,7 @@
   nodejs-slim_24,
   curl,
   tackPins,
+  pinnedAssetPlatform,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. pi-web's tags are v-prefixed, and a
   # tag would name a ref GitHub's archive endpoint cannot serve, so pins.toml freezes the commit by
@@ -122,7 +123,6 @@ in
       homepage = "https://pi-web.dev/";
       license = lib.licenses.mit;
       mainProgram = "pi-web";
-      # The pinned tree builds for the one system this flake's hosts run.
-      platforms = ["x86_64-linux"];
+      platforms = [pinnedAssetPlatform];
     };
   })

@@ -1,6 +1,7 @@
 {
   pkgs,
   tackPins,
+  pinnedAssetPlatform,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json: a release asset, so the version is
   # the tag `tack update xilo` discovered and the hash is of the tarball it fetched.
@@ -23,6 +24,5 @@ in
     description = "xilo — self-hosted Nix binary cache (CLI and `xilo serve`)";
     homepage = "https://github.com/stubbedev/xilo";
     license = pkgs.lib.licenses.mit;
-    # The pinned asset is the linux x86_64 release, the only system this flake's hosts run.
-    systems = ["x86_64-linux"];
+    systems = [pinnedAssetPlatform];
   }

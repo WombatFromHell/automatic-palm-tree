@@ -3,6 +3,7 @@
   stdenv,
   patchelf,
   tackPins,
+  pinnedAssetPlatform,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. The tag template is the channel
   # filter: the repo also publishes android-v*/ios-v* releases, and `bolt-v{version}` never
@@ -88,7 +89,6 @@ in
       changelog = "https://github.com/opensec-git/Pi-Bolt/releases/tag/${pin.tag}";
       license = lib.licenses.mit;
       mainProgram = "pi";
-      # The pinned asset is the linux-x64 release, the only system this flake's hosts run.
-      platforms = ["x86_64-linux"];
+      platforms = [pinnedAssetPlatform];
     };
   })

@@ -9,6 +9,7 @@
   xdg-utils,
   lib,
   tackPins,
+  pinnedAssetPlatform,
   commandLineArgs ? "",
   alsa-lib,
   at-spi2-atk,
@@ -215,7 +216,6 @@ in
       mainProgram = "brave";
       license = lib.licenses.mpl20;
       sourceProvenance = [lib.sourceTypes.binaryNativeCode];
-      # The pinned asset is an amd64 deb, the only system this flake's hosts run.
-      platforms = ["x86_64-linux"];
+      platforms = [pinnedAssetPlatform];
     };
   })

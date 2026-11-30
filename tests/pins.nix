@@ -146,6 +146,17 @@ in {
     expected = lib.replicate (lib.length assetPins) ["x86_64-linux"];
   };
 
+
+  # The literal above is the oracle the suites assert against; this guard is what keeps the platform
+  # declared once. A derivation restating it as a literal is a second copy of the same fact, and the
+  # value test cannot see it: an equal value passes whatever source wrote it.
+  testNoAssetPackageRestatesThePlatformLiteral = {
+    expr =
+      lib.all
+      (f: !lib.hasInfix "\"x86_64-linux\"" (builtins.readFile ../features/${f}/_package.nix))
+      (lib.filter (f: builtins.pathExists ../features/${f}/_package.nix) features);
+    expected = true;
+  };
   # Brave's release assets are three pins, so they have to move together: a deb from one release
   # checked against another release's checksum is exactly the failure the pin records replace.
   testBravePinsAgreeOnOneVersion = {

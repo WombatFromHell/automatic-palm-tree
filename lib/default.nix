@@ -45,10 +45,14 @@
     lib.mapAttrs (_: input: input.packages)
     (lib.filterAttrs (_: input: input ? packages) (builtins.removeAttrs inputs ["self"]));
 
-  # Both members land in every package set this file builds, so a derivation reads
-  # them through callPackage like a build dependency.
-  baseOverlay = _final: _prev: {inherit tackPins flakePackages;};
+  # The system every pinned asset is published for. A derivation states it in meta.platforms so
+  # nixpkgs refuses a host it cannot run; naming it once here keeps that fact from being restated
+  # once per feature.
+  pinnedAssetPlatform = "x86_64-linux";
 
+  # All three members land in every package set this file builds, so a derivation reads
+  # them through callPackage like a build dependency.
+  baseOverlay = _final: _prev: {inherit tackPins flakePackages pinnedAssetPlatform;};
   # The unstable set gets baseOverlay only: it is read as `pkgs.unstable`, a member of
   # the set above it, so it must never ask for itself.
   unstableFor = lib.genAttrs systems (system:

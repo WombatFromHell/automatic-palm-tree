@@ -11,6 +11,7 @@
   pnpmConfigHook,
   runCommand,
   tackPins,
+  pinnedAssetPlatform,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. Every tag is prerelease, so nothing
   # auto-discovers it: pins.toml freezes the commit by rev, and fetch_mode = "build" keeps the
@@ -307,7 +308,6 @@ in
       homepage = "https://github.com/deepseek-ai/deepseek-harness";
       license = lib.licenses.mit;
       mainProgram = "dsh";
-      # The pinned tree builds for the one system this flake's hosts run.
-      platforms = ["x86_64-linux"];
+      platforms = [pinnedAssetPlatform];
     };
   })

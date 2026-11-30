@@ -16,6 +16,7 @@
   buildFHSEnv,
   lib,
   tackPins,
+  pinnedAssetPlatform,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. The tag template discovers the
   # release, so `tack update zed` moves it.
@@ -101,7 +102,6 @@ in
       changelog = "https://github.com/zed-industries/zed/releases/tag/v${finalAttrs.version}";
       mainProgram = executableName;
       license = licenses.gpl3Only;
-      # The pinned asset is the x86_64 release, the only system this flake's hosts run.
-      platforms = ["x86_64-linux"];
+      platforms = [pinnedAssetPlatform];
     };
   })

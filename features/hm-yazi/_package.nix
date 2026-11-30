@@ -1,6 +1,7 @@
 {
   lib,
   tackPins,
+  pinnedAssetPlatform,
   unstable,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. pins.toml freezes the commit by rev,
@@ -95,8 +96,7 @@ in
       homepage = "https://github.com/rylos/yazi";
       license = lib.licenses.mit;
       mainProgram = "yazi";
-      # The pinned tree builds for the one system this flake's hosts run.
-      platforms = ["x86_64-linux"];
+      platforms = [pinnedAssetPlatform];
       priority = 4; # prefer this override to the nixpkgs variant
     };
   })

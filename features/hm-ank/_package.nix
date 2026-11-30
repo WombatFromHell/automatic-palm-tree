@@ -1,6 +1,7 @@
 {
   pkgs,
   tackPins,
+  pinnedAssetPlatform,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json: a release asset, so the version is
   # the tag `tack update ank` discovered and sha256 is the hash of the tarball it fetched.
@@ -22,8 +23,7 @@ in
     description = "Ank — task and decision ledger for AI coding agents, with claims backed by git";
     homepage = "https://github.com/haksolot/ank";
     license = pkgs.lib.licenses.asl20;
-    # The pinned asset is the linux x86_64 musl release, the only system this flake's hosts run.
-    systems = ["x86_64-linux"];
+    systems = [pinnedAssetPlatform];
     # The licence ships beside the binary, in the layout Home Manager and nixpkgs read.
     extraInstall = ''
       mkdir -p $out/share/licenses/ank-cli
