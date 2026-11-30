@@ -178,6 +178,20 @@ in {
     expr = mk {} {};
     expected = {};
   };
+
+  # One rule for naming a partition's device: the UUID wins when the drive carries one (a label is
+  # unique only within one drive, so it names a filesystem only on this drive), otherwise the label
+  # names it. A partition with neither is refused by mountsFromRecipe, which validates the UUID shape.
+  testDeviceOfPrefersUuidThenLabel = {
+    expr = [
+      (fs.deviceOf {
+        label = "root";
+        uuid = "BBD9-580F";
+      })
+      (fs.deviceOf {label = "root";})
+    ];
+    expected = ["/dev/disk/by-uuid/BBD9-580F" "/dev/disk/by-label/root"];
+  };
   # A mount entry is an attrset; the bare-string shorthand only exists on mkUnitMounts, so
   # mkMounts must reject it instead of merging a string.
   testMountsRejectsDeviceAsString = {

@@ -175,9 +175,9 @@ let
           # name: a recipe that declares a UUID is a recipe whose mounts name one filesystem, where a
           # label is unique only within one drive.
           rootDevice =
-            if root != null && root.uuid or "" != ""
-            then "/dev/disk/by-uuid/${root.uuid}"
-            else "/dev/disk/by-label/${root.label or ""}";
+            if root != null
+            then fs.deviceOf root
+            else "";
           extra = lib.filterAttrs (m: f: !builtins.hasAttr m derived) cfg.fileSystems;
         in
           !builtins.pathExists ../hosts/${host}/terraform.json

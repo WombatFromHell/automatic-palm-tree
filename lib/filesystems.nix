@@ -33,6 +33,14 @@
   # btrfs UUID with dashes), which is what this admits.
   uuidShape = "[A-Za-z0-9][A-Za-z0-9-]*";
 
+  # The device a partition names: its UUID when the drive carries one, otherwise its label. This is
+  # the path only -- mountsFromRecipe validates the UUID shape and refuses a partition that names
+  # neither, naming the partition in the message.
+  deviceOf = p:
+    if p.uuid or "" != ""
+    then "/dev/disk/by-uuid/${p.uuid}"
+    else "/dev/disk/by-label/${p.label or ""}";
+
   merge = defaults: entry: let
     all = defaults // entry;
     extras = (defaults.extraOptions or []) ++ (entry.extraOptions or []);
@@ -103,10 +111,7 @@ in {
       then throw "terraform recipe: partition ${p.name or p.mount} mounts ${p.mount} and has no filesystem"
       else
         {
-          device =
-            if uuid != ""
-            then "/dev/disk/by-uuid/${uuid}"
-            else "/dev/disk/by-label/${p.label}";
+          device = deviceOf p;
           fsType = p.fs;
         }
         // optionalAttrs (options != []) {inherit options;};
@@ -186,4 +191,7 @@ in {
 
   # Exported so a consumer names a unit exactly the way mkUnitMounts does.
   inherit unitName;
+
+  # Exported so a consumer names a partition's device exactly the way mountsFromRecipe does.
+  inherit deviceOf;
 }
