@@ -45,6 +45,14 @@ run_boot() { PATH="$stubs:$PATH" bash "$repo/bootstrap.sh" "$@"; }
   assert_call "--option extra-trusted-public-keys cache.example:2"
 }
 
+@test "bootstrap.sh never sets NIXOS_INSTALL_BOOTLOADER itself" {
+  # nixos-rebuild-ng sets that variable and activates under `env -i`, so an env prefix never reaches
+  # the activation and only the flag boots the bootloader. The argv above proves the flag; this proves
+  # the prefix is absent, which is the half a stubbed PATH cannot observe.
+  run grep 'env NIXOS_INSTALL_BOOTLOADER' "$repo/bootstrap.sh"
+  assert_no_out "env NIXOS_INSTALL_BOOTLOADER"
+}
+
 @test "user@host on a box that has nixos-rebuild: rebuild the host, which activates home too" {
   run run_boot josh@example.test
   [ "$status" -eq 0 ]
