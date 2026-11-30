@@ -5,7 +5,7 @@ slug: metadata-json-is-the-pin-contract-and-derivation
 title: metadata.json is the pin contract and derivations read it through pinMeta
 created: 2026-11-04T16:49:26Z
 author: josh@methyl-bazzite
-status: accepted
+status: superseded
 scope:
   - features/*/_package.nix
 constraint: |
@@ -20,7 +20,7 @@ verified:
   - by: josh@methyl-bazzite
     at: 2026-11-29T05:15:46Z
 schema: 4
-version: 6
+version: 7
 ---
 
 pinMeta is injected into every package set, so a derivation takes the contract like any build
