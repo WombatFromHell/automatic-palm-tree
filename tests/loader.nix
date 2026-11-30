@@ -209,8 +209,11 @@ in {
     expr = d.methyl-bazzite.nixosModules;
     expected = [];
   };
+  # At most one Home Manager user per host, and that user is josh. methyl-test derives none: its
+  # Home Manager generation is home-manager-path, 1.65 GB of a closure the VM tier pushes over a
+  # unix socket, so the throwaway host ships no Home Manager at all.
   testJoshIsTheOnlyHomeManagerUserEveryHost = {
-    expr = lib.all (h: h.hmUsernames == ["josh"]) (builtins.attrValues d);
+    expr = lib.all (h: h.hmUsernames == ["josh"] || h.hmUsernames == []) (builtins.attrValues d);
     expected = true;
   };
   testNixosHostsDeriveAdminFromIsAdmin = {

@@ -8,14 +8,11 @@
 in {
   imports = [./hardware-configuration.nix];
 
-  hardware.graphics.enable = true;
+  # Deliberately minimal: this host is deployed by the VM tier to prove install -> reboot, so it
+  # carries no GL stack, no audio/print/plymouth, and no firmware package set. Those were most of
+  # the 6.5 GiB closure, and the closure's bytes are what the push run's register and deploy halves
+  # copy - shrinking them is the cheapest speed the tier has.
   services.openssh.enable = true;
-  features = {
-    qemu = {
-      enable = false;
-      spiceAgent.enable = true;
-    };
-  };
 
   fileSystems =
     mounts
