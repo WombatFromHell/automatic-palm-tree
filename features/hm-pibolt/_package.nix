@@ -23,7 +23,7 @@ in
     pname = "pi-bolt-bin";
     # pins.toml's tag pattern carries the channel prefix; the store path wants the version numbers
     # the tag names: pi-bolt-bin-v1.4.0, not pi-bolt-bin-bolt-v1.4.0.
-    version = pin.version;
+    inherit (pin) version;
 
     # tack unpacks the locked tarball into a store dir whose name is the pin's, so there is no
     # unpackPhase here and no xz assumption to keep in sync with upstream.

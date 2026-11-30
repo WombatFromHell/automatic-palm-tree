@@ -27,7 +27,7 @@ lib/               # pure loader, one concern per file
                    #   name a unit exactly the way mkUnitMounts does)
 modules/           # NixOS/HM modules the loader always imports
   cache-registry.nix caches.nix feature-options.nix host-facts.nix nix-settings.nix
-  warnings-gate.nix defaults/{nixos,home-manager}.nix packages/pyz-wrapper.nix
+  warnings-gate.nix defaults/{nixos,home-manager}.nix packages/{pyz-wrapper,pinned-release}.nix
 features/<name>/   # nixos.nix, home.nix, optional _overlays.nix; private helpers are _*.nix
 hosts/             # host records: <name>.nix or <name>/ (nixos.nix + home-<user>.nix
                    #   + terraform.json, the drive layout terraform.sh reproduces)
