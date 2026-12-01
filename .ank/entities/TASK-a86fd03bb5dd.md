@@ -5,7 +5,7 @@ slug: a-value-consuming-flag-with-no-value-is-refused
 title: a value-consuming flag with no value is refused, not sent empty
 created: 2026-12-01T19:22:20Z
 author: josh@methyl-bazzite
-status: open
+status: done
 scope:
   - features/hm-njust/nix.just
   - tests/njust.bats
@@ -16,8 +16,15 @@ done_criteria: |
 criteria_by: creator
 verify: [gate]
 method: diagnose
+proof:
+  - type: test
+    ref: local/5bc86da26e81@c091013
+    tree: scope/b8a1343e85ab
+    criteria: 2e27c620c446
+    verifier: gate@dc484de6fdb9
+    via: verifier
 schema: 4
-version: 1
+version: 3
 ---
 
 The flag loops pair a value-consuming flag with `${arr[i + 1]:-}` and `${arr[i + 2]:-}`. When
