@@ -563,6 +563,24 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   assert_no_call 'nix-store --optimise'
 }
 
+@test "sweep refuses a flag that takes a value and shares the ones that take none" {
+  run njust sweep --max
+  assert_status 1
+  assert_out "Error: sweep shares only flags that take no value; '--max'"
+  assert_no_call '^'
+  run njust sweep -k 3
+  assert_status 1
+  assert_out "Error: sweep shares only flags that take no value; '-k'"
+  assert_no_call '^'
+  run njust sweep -v 14d --sudo --dry-run
+  assert_status 0
+  assert_out_count 'would run: sudo env' 4
+  assert_out 'expire-generations -14 days -v'
+  assert_out 'nix-env --delete-generations 14d -v'
+  assert_out 'nix-collect-garbage --delete-old -v'
+  assert_out 'nix-store --optimise -v'
+}
+
 @test "nh's own clean subcommands are passed verbatim through _clean" {
   run njust clean user --no-gcroots --no-direnv --dry -k 5
   assert_out 'nh clean user --no-gcroots --no-direnv --dry -k 5'

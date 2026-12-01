@@ -17,7 +17,9 @@ tests/install.bats assert 171
 # asserted per recipe (_clean, _deploy, _nh) on exit status, the flag named, and no client call.
 # 201 -> 211: _deploy pairs nix build's --system/--remote/--remote-store with their value, asserted
 # as a token pair on the stub's argv and as no attribute built from the value itself.
-tests/njust.bats assert 211
+# 211 -> 223: sweep refuses a flag that takes a value (five clients, five flag grammars) and still
+# fans --sudo and -v out to every step, asserted on the four preview lines the steps print.
+tests/njust.bats assert 223
 tests/nix-eval.bats assert 8
 # then 264 -> 276 and 61 -> 67: a recipe may declare a btrfs subvolume tree, so terraform.sh stages
 # exactly what it declares and lib/filesystems.nix derives the mounts from it; both suites assert the

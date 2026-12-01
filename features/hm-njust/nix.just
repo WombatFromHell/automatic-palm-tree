@@ -252,7 +252,10 @@ sweep *args:
     flags=()
     for a in "${arr[@]}"; do
         case "$a" in
-        -*) flags+=("$a") ;;
+        # sweep fans flags out to five clients whose flag grammars differ, so a flag that takes a
+        # value has no meaning here: refuse it and point at the step that can take it.
+        --sudo|--dry-run|-v) flags+=("$a") ;;
+        -*) { echo "Error: sweep shares only flags that take no value; '$a' belongs to one step" >&2; exit 1; } ;;
         *) duration="$a" ;;
         esac
     done
