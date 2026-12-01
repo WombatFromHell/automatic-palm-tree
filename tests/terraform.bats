@@ -29,7 +29,18 @@ if [ ! -d "\${@:last:1}" ]; then
   echo "mount: \${@:last:1}: mount point does not exist" >&2
   exit 32
 fi
-printf '%s %s\n' "\${@:last:1}" "\${@:last-1:1}" >> "$stubs/mounts"
+# A remount replaces what findmnt answers for that target, and a subvolume mount reports itself as
+# device[/@name], so the subvolume is recorded here too: that is what lets the run's adopt and
+# verify guards tell a subvolume mount from a mount of the filesystem root.
+target="\${@:last:1}"
+src="\${@:last-1:1}"
+for a in "\$@"; do
+  case "\$a" in
+  subvol=*) sub="\${a#subvol=}"; src="\$src[/\${sub%%,*}]" ;;
+  esac
+done
+{ grep -v "^\$target " "$stubs/mounts" 2>/dev/null; printf '%s %s\n' "\$target" "\$src"; } >"$stubs/mounts.new"
+mv "$stubs/mounts.new" "$stubs/mounts"
 exit \${MOUNT_EXIT:-0}
 EOF
 
@@ -37,6 +48,15 @@ EOF
   stub umount <<EOF
 #!/usr/bin/env bash
 echo "umount \$*" >> "$calls"
+# -R takes the whole subtree down, and plain umount one target at a time drops just that target. The
+# recorded mounts have to go with the unmount, or findmnt keeps answering for paths this run already
+# unmounted and a rerun "adopts" mounts that are not live.
+if [ "\$1" = -R ]; then
+  : >"$stubs/mounts"
+else
+  grep -v "^\$2 " "$stubs/mounts" 2>/dev/null >"$stubs/mounts.new"
+  mv "$stubs/mounts.new" "$stubs/mounts"
+fi
 exit \${UMOUNT_EXIT:-0}
 EOF
 
@@ -62,6 +82,12 @@ EOF
   stub findmnt <<EOF
 #!/usr/bin/env bash
 echo "findmnt \$*" >> "$calls"
+# --emit asks for the whole table (-o TARGET,SOURCE); the same recorded mounts answer it, so an
+# emitted tree is read off what this run mounted rather than canned. shortcut: -t is not filtered
+# here, --emit matches by device, upgrade if a test needs one.
+for arg in "\$@"; do
+  if [ "\$arg" = "TARGET,SOURCE" ]; then cat "$stubs/mounts" 2>/dev/null; exit 0; fi
+done
 path="\${@:\$#}"
 src="\$(grep -m1 "^\$path " "$stubs/mounts" 2>/dev/null | cut -d' ' -f2)"
 if [ -n "\$src" ]; then echo "\$src"; exit 0; fi
@@ -707,7 +733,11 @@ EOF
 # plain umount refuses a busy target, so a rerun on a drive that is already staged died here and the
 # identities were never recorded (seen on the methyl-test guest, where the deploy stage had staged
 # /mnt before terraform ran again).
-@test 'the subvolume switch unmounts what hangs below $mount, not just $mount' {
+# A rerun whose @ is already live changes nothing at all. The switch is only this run's to make: an
+# earlier rerun unmounted whatever sat at $mount — the ESP and every sibling of @ hang below it, so
+# umount needed -R (seen on the methyl-test guest, where the deploy stage had staged /mnt before
+# terraform ran again). A mount this run did not make is now refused, never unmounted.
+@test 'a rerun whose @ is live unmounts nothing and records' {
   truncate -s 128M "$disk_dir/own.img"
   stub_lsblk "$disk_dir/own.img"
   recipe_file "$stubs/owned.json" true "boot:boot:vfat:8M:/boot,nixos:nixos:btrfs:rest:/"
@@ -716,10 +746,41 @@ EOF
   : >"$calls"
   TF_NODES=0 run terraform_recipe_run own "$stubs/owned.json" --disk "$disk_dir/own.img" --record
   [ "$status" -eq 0 ]
-  assert_calls "^umount -R $disk_dir/mnt$" 2
+  assert_out "tree live, nothing to switch"
+  assert_calls "^umount" 0
+  assert_no_call "btrfs subvolume create"
   assert_out "recorded the filesystem identities"
 }
 
+# A plain-root mount at $mount that this run did not make is a mount belonging to somebody else, and
+# switching it would take down a mount tree terraform.sh never created.
+# A mount at $mount that is not this drive's root partition belongs to somebody else — this machine's
+# own root on a live host, or another install's volume — and switching it would take a mount tree
+# terraform.sh never created down.
+@test "a $mount mounted from another device is refused before any unmount" {
+  truncate -s 128M "$disk_dir/own.img"
+  stub_lsblk "$disk_dir/own.img"
+  recipe_file "$stubs/owned.json" true "boot:boot:vfat:8M:/boot,nixos:nixos:btrfs:rest:/"
+  printf '%s %s\n' "$disk_dir/mnt" "${disk_dir}-elsewhere/root" >"$stubs/mounts"
+  run terraform_recipe_run own "$stubs/owned.json" --disk "$disk_dir/own.img"
+  [ "$status" -eq 2 ]
+  assert_out "will not lay a subvolume tree into somebody else's mount"
+  assert_no_call "umount"
+  assert_no_call "btrfs subvolume create"
+}
+
+# $mount is where the target drive's root is mounted, and the switch unmounts it: a staging root of /
+# would take this machine's own mount tree down.
+@test "--mount / is refused before anything is written" {
+  truncate -s 128M "$disk_dir/own.img"
+  stub_lsblk "$disk_dir/own.img"
+  recipe_file "$stubs/owned.json" true "boot:boot:vfat:8M:/boot,nixos:nixos:btrfs:rest:/"
+  run terraform_recipe_run own "$stubs/owned.json" --disk "$disk_dir/own.img" --mount /
+  [ "$status" -eq 2 ]
+  assert_out "--mount must be a staging directory"
+  assert_no_call "mkfs"
+  assert_no_call "^mount "
+}
 # A dry run writes nothing, and mounting is a write to this machine's mount table.
 @test "owns=true --dry-run on a btrfs root creates and mounts no tree" {
   truncate -s 128M "$disk_dir/own.img"
@@ -771,6 +832,9 @@ EOF
   [ "$status" -eq 0 ]
   printf '@\n' >"$stubs/subvols"
   : >"$calls"
+  # What the deploy stage leaves behind: this drive's plain filesystem root mounted at $mount, with
+  # only @ in the tree. Switching it is the whole point of the branch, so the mount is unmounted.
+  printf '%s %s\n' "$disk_dir/mnt" "$disk_dir/tree.img2" >"$stubs/mounts"
 
   run terraform_recipe_run tree "$stubs/tree.json" --disk "$disk_dir/tree.img"
   [ "$status" -eq 0 ]
@@ -995,6 +1059,36 @@ EOF
   [ "$status" -eq 2 ]
   assert_out "not a filesystem UUID"
   assert_unchanged lin
+}
+# The uuid a recipe declares belongs to the entry that declares it, not to whichever partition the
+# recipe happened to list first, so a recipe that names the root before the ESP is checked against
+# both identities rather than the pair in list order.
+@test "a recipe that names the root before the ESP checks each entry's own uuid" {
+  owned lin blank
+  format_slice lin 1 "$ESP_START" "$ESP_N" vfat boot
+  format_slice lin 2 "$LINUX_START" "$LINUX_N" ext4 nixos
+  nodes lin
+  recipe_file "$stubs/recipe.json" false "root:nixos:ext4:16M:/,esp:boot:vfat:8M:/boot"
+  recipe_uuid "$stubs/recipe.json" root "$(uuid_of lin 2)"
+  recipe_uuid "$stubs/recipe.json" esp "$(uuid_of lin 1)"
+  snapshot_regions lin "$LINUX_START" "$LINUX_N" "$ESP_START" "$ESP_N"
+  run terraform_recipe_run lin "$stubs/recipe.json"
+  [ "$status" -eq 0 ]
+  assert_no_call "mkfs"
+  assert_out "esp: adopt"
+}
+
+# Reading a recipe is a precondition, not a hint: a field jq cannot read must refuse the run, not be
+# answered as "nothing declared".
+@test "a recipe whose options are not a string is refused, not read as nothing" {
+  recipe_file "$stubs/bad.json" false "esp:boot:vfat:8M:/boot,nixos:nixos:btrfs:16M:/"
+  jq '.partitions[0].options = ["noatime"]' "$stubs/bad.json" >"$stubs/bad.json.new"
+  mv "$stubs/bad.json.new" "$stubs/bad.json"
+  run terraform_recipe_run lin "$stubs/bad.json" --disk "$disk_dir/lin.img"
+  [ "$status" -eq 2 ]
+  assert_out "cannot read recipe $stubs/bad.json"
+  assert_no_call "mkfs"
+  assert_no_call "sfdisk"
 }
 
 # The reproduction records nothing: assigning the filesystem identities is a separate act, so a run
@@ -1543,6 +1637,116 @@ assert_no_json() {
   assert_out "root: format ext4"
   [ "$(type_of blank 1)" = "" ]
   [ "$(type_of blank 2)" = "" ]
+}
+
+# ---- slice R7: the subvolume tree the recipe declares ----
+
+# A recipe declares partitions; the tree is content of the filesystem one of them holds. Declaring it
+# here is what lets one recipe and one host config agree instead of copies naming the same
+# subvolumes by hand.
+@test "a recipe that declares a subvolume tree stages exactly the tree it declares" {
+  truncate -s 128M "$disk_dir/tree.img"
+  stub_lsblk "$disk_dir/tree.img"
+  recipe_file "$stubs/tree.json" true "boot:boot:vfat:8M:/boot,nixos:nixos:btrfs:rest:/"
+  recipe_subvolumes "$stubs/tree.json" \
+    '[{"name":"@","mount":"/"},{"name":"@home","mount":"/home"},{"name":"@srv","mount":"/srv/data","boot":false},{"name":"@snapshots","mount":"/.snapshots"}]'
+
+  run terraform_recipe_run tree "$stubs/tree.json" --disk "$disk_dir/tree.img"
+  [ "$status" -eq 0 ]
+  # A nested path needs the directory above it, which the run makes; mkdir is not stubbed, so the
+  # proof is the directory itself. The subvolume is created under that path and mounted by the name
+  # it is read as.
+  [ -d "$disk_dir/mnt/srv" ]
+  assert_call "btrfs subvolume create $disk_dir/mnt/@srv"
+  assert_call "^mount -t btrfs -o subvol=@srv,noatime,compress=zstd $disk_dir/tree.img2 $disk_dir/mnt/srv/data$"
+  assert_call "^mount -t btrfs -o subvol=@snapshots,noatime,compress=zstd $disk_dir/tree.img2 $disk_dir/mnt/.snapshots$"
+  # @ is the root's own mount, live at $mount, so it is created but never mounted as a sibling.
+  assert_call "btrfs subvolume create $disk_dir/mnt/@"
+  assert_no_call "^mount -t btrfs -o subvol=@,.* $disk_dir/mnt/@$"
+  # The names a recipe that declares nothing gets are not laid down here.
+  assert_no_call "subvolume create $disk_dir/mnt/@nix"
+}
+
+@test "a malformed subvolume declaration is refused before any write" {
+  truncate -s 128M "$disk_dir/tree.img"
+  stub_lsblk "$disk_dir/tree.img"
+  recipe_file "$stubs/tree.json" true "boot:boot:vfat:8M:/boot,nixos:nixos:btrfs:rest:/"
+  for shape in \
+    '[{"name":"@","mount":"/home"}]|must carry @ mounted at /' \
+    '[{"name":"@","mount":"/"},{"name":"@home","mount":"/"}]|mounts the same path twice' \
+    '[{"name":"@","mount":"/"},{"name":"@home","mount":"/home"},{"name":"@again","mount":"/home"}]|mounts the same path twice' \
+    '[{"name":"@","mount":"/"},{"name":"@boot","mount":"/boot"}]|mounts the same path twice' \
+    '[{"name":"@","mount":"/"},{"name":"@","mount":"/srv"}]|same subvolume twice' \
+    '[{"name":"@","mount":"/"},{"name":"a/b","mount":"/x"}]|will not build' \
+    '[{"name":"@","mount":"/"},{"name":"@home","mount":"home"}]|will not build' \
+    '[{"name":"@","mount":"/"},{"name":"@home","mount":"/home/"}]|will not build' \
+    '[{"name":"@","mount":"/"},{"name":"@home","mount":"/.."}]|will not build' \
+    '[{"name":"@","mount":"/"},{"name":"@home","mount":"/my dir"}]|will not build' \
+    '[{"name":"@","mount":"/"},{"name":"@home","mount":"/home","boot":"yes"}]|will not build'; do
+    recipe_subvolumes "$stubs/tree.json" "${shape%%|*}"
+    run terraform_recipe_run tree "$stubs/tree.json" --disk "$disk_dir/tree.img"
+    [ "$status" -eq 2 ]
+    assert_out "${shape#*|}"
+  done
+  assert_no_call mkfs
+}
+
+@test "a tree is declared only where it can be staged, and never on a drive the host does not own" {
+  truncate -s 128M "$disk_dir/tree.img"
+  stub_lsblk "$disk_dir/tree.img"
+  # The tree is content of the filesystem the root partition holds: a sibling partition staging one
+  # would be a mount of a device terraform.sh never mounted as a root.
+  recipe_file "$stubs/other.json" true "boot:boot:vfat:8M:/boot,nixos:nixos:btrfs:rest:/,data:data:btrfs:16M:/data"
+  jq '(.partitions[] | select(.name == "data")) += {subvolumes: [{name: "@", mount: "/"}]}' "$stubs/other.json" \
+    >"$stubs/other.new" && mv "$stubs/other.new" "$stubs/other.json"
+  run terraform_recipe_run tree "$stubs/other.json" --disk "$disk_dir/tree.img"
+  [ "$status" -eq 2 ]
+  assert_out "only the btrfs partition mounting /"
+
+  # owns=false adopts filesystems that already carry their own content; laying a tree on somebody
+  # else's drive is not an adopt.
+  recipe_file "$stubs/shared.json" false "esp:boot:vfat:8M:/boot,root:nixos:btrfs:rest:/"
+  recipe_subvolumes "$stubs/shared.json" '[{"name":"@","mount":"/"},{"name":"@home","mount":"/home"}]'
+  run terraform_recipe_run tree "$stubs/shared.json" --disk "$disk_dir/tree.img"
+  [ "$status" -eq 2 ]
+  assert_out "does not own"
+
+  # mount takes subvol= once and keeps the last one silently, so a declared tree and a declared
+  # subvol= cannot both be asked for on one entry.
+  recipe_file "$stubs/conflict.json" true "boot:boot:vfat:8M:/boot,nixos:nixos:btrfs:rest:/:subvol=@old"
+  recipe_subvolumes "$stubs/conflict.json" '[{"name":"@","mount":"/"},{"name":"@home","mount":"/home"}]'
+  run terraform_recipe_run tree "$stubs/conflict.json" --disk "$disk_dir/tree.img"
+  [ "$status" -eq 2 ]
+  assert_out "cannot take subvol= twice"
+
+  assert_no_call mkfs
+}
+
+@test "--emit reads the subvolume tree off what is mounted on the root filesystem" {
+  owned subs pre-btrfs
+  nodes subs
+  snapshot subs
+  printf '%s\n' "/ $disk_dir/subs.img2[@]" "/home $disk_dir/subs.img2[@home]" >"$stubs/mounts"
+
+  run emit_run --emit --disk "$disk_dir/subs.img"
+  [ "$status" -eq 0 ]
+  assert_json '.partitions[1].subvolumes == [{"name":"@","mount":"/"},{"name":"@home","mount":"/home"}]'
+  assert_json '.partitions[0] | has("subvolumes") | not'
+  # boot is not a property of a mount, so nothing here claims it and stderr names who must declare it.
+  assert_json '.partitions[1].subvolumes | map(has("boot")) == [false, false]'
+  assert_err "boot: true is not inferable"
+  assert_no_call "mount "
+  assert_unchanged subs
+}
+
+@test "--emit emits no subvolume tree when nothing is mounted, rather than inventing one" {
+  owned bare pre-btrfs
+  nodes bare
+  snapshot bare
+  run emit_run --emit --disk "$disk_dir/bare.img"
+  [ "$status" -eq 0 ]
+  assert_json '.partitions[1] | has("subvolumes") | not'
+  assert_err "no subvolume tree is mounted"
 }
 
 # ---- slice R6: appending into free space (ADR-c2cd97401185) ----

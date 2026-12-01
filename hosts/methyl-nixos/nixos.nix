@@ -18,25 +18,8 @@ in {
     niri.niriSpicy.enable = true;
   };
 
-  # The btrfs subvolume tree stays host-side (ADR-887173ed9424): terraform.sh creates it by the names
-  # that ADR fixes, not from the recipe, which declares partitions and filesystems rather than the
-  # content of one of them. Those mounts are subvolumes of the labelled root the recipe names, so
-  # they take its device, fsType and options. A recipe entry naming one of these paths would be
-  # overridden here, and tests/configs.nix fails that device mismatch.
-  fileSystems =
-    mounts
-    // fsLib.mkMounts mounts."/"
-    {
-      "/" = {subvol = "@";};
-      "/home" = {subvol = "@home";};
-      "/nix" = {subvol = "@nix";};
-      # Boot logging reads /var/log before the root filesystem switch, so it mounts early.
-      "/var/log" = {
-        subvol = "@log";
-        neededForBoot = true;
-      };
-      "/var/cache" = {subvol = "@cache";};
-      "/var/lib/swap" = {subvol = "@swap";};
-      "/.snapshots" = {subvol = "@snapshots";};
-    };
+  # The btrfs subvolume tree is declared in ./terraform.json (ADR-887173ed9424), so the host states a
+  # path once: every mount here comes from that recipe, and lib/filesystems.nix refuses a declaration
+  # terraform.sh cannot stage.
+  fileSystems = mounts;
 }

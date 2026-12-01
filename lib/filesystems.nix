@@ -12,7 +12,7 @@
   lib,
   nixpkgs,
 }: let
-  inherit (builtins) intersectAttrs isString removeAttrs;
+  inherit (builtins) intersectAttrs isBool isString removeAttrs;
   inherit
     (lib)
     concatStringsSep
@@ -94,14 +94,22 @@ in {
   # Everything else that loses a mount quietly is refused. An entry with a mount and no label has
   # no device to name (`--emit` omits the label when the filesystem carries none), and two entries
   # claiming one mount point would keep only the last, since listToAttrs and `//` both drop the
-  # earlier one.
+  # A partition may declare `subvolumes`, the tree terraform.sh creates inside its filesystem. Each
+  # declaration is a mount of that same device, fsType and options plus `subvol=<name>`, keyed by the
+  # path the host reads it at; the one mounted at / replaces the partition's own mount, because the
+  # host reads / from subvol=@ and not from the filesystem root. `boot: true` marks a mount systemd
+  # has to bring up before the root filesystem switch. The shapes are refused here the way
+  # terraform.sh refuses them at run: a subvolume mount that names nothing is a host booting into a
+  # filesystem nobody created.
   mountsFromRecipe = recipe: let
     wanted = filter (p: (p.mount or "") != "") (recipe.partitions or []);
-    points = map (p: p.mount) wanted;
-    doubled = filter (m: builtins.length (filter (p: p.mount == m) wanted) > 1) (unique points);
+
+    # The option list a partition declares: a comma list, where "" means the kernel's defaults.
+    opts = p: filter (o: o != "") (splitString "," (p.options or ""));
+
     entry = p: let
-      options = filter (o: o != "") (splitString "," (p.options or ""));
       uuid = p.uuid or "";
+      options = opts p;
     in
       if uuid != "" && builtins.match uuidShape uuid == null
       then throw "terraform recipe: partition ${p.name or p.mount} declares \"${uuid}\", which is not a filesystem UUID"
@@ -115,15 +123,74 @@ in {
           fsType = p.fs;
         }
         // optionalAttrs (options != []) {inherit options;};
-  in
-    if doubled != []
-    then throw "terraform recipe: ${concatStringsSep ", " doubled} is claimed by more than one partition"
-    else
-      builtins.listToAttrs (map (p: {
+
+    # What one partition contributes to fileSystems: its own mount, or, when it declares a tree, one
+    # mount per subvolume of it. merge is the house sugar mkMounts wraps: `subvol=` lands after the
+    # partition's own options, is never repeated, and the `subvol` attribute itself is dropped, since
+    # NixOS mounts by the option, not by an attribute. A tree mount always has that option, so the
+    # empty-option drop mkMounts does is not needed here.
+    mountsOf = p:
+      if p.subvolumes or [] == []
+      then [
+        {
           name = p.mount;
           value = entry p;
+        }
+      ]
+      else
+        map
+        (s: {
+          name = s.mount;
+          value =
+            merge (entry p) {subvol = s.name;} // optionalAttrs (s.boot or false) {neededForBoot = true;};
         })
-        wanted);
+        p.subvolumes;
+
+    # A declared tree is refused rather than quietly mounted: only the btrfs partition mounting / can
+    # carry one, it has to carry @ at /, and a name is a directory component while a mount is a path
+    # the host reads, and neither may hold a space: terraform.sh keeps a tree as one space-separated
+    # list, so a space would split an entry apart.
+    complaint = p: let
+      subs = p.subvolumes or [];
+      root = lib.findFirst (s: s.mount == "/") null subs;
+      badShape =
+        filter
+        (s:
+          s.name or ""
+          == ""
+          || builtins.match "^@?[A-Za-z0-9._-]*$" (s.name or "") == null
+          || builtins.match "^/[A-Za-z0-9._/-]*$" (s.mount or "") == null
+          || ((s.mount or "") != "/" && lib.hasSuffix "/" (s.mount or ""))
+          || lib.hasInfix ".." (s.mount or "")
+          || !isBool (s.boot or false))
+        subs;
+    in
+      if subs == []
+      then []
+      else if p.fs or "" != "btrfs" || p.mount or "" != "/"
+      then ["partition ${p.name or p.mount} declares subvolumes and is not the btrfs partition mounting /"]
+      else if builtins.length (filter (s: s.name == "@") subs) != 1
+      then ["partition ${p.name or p.mount} declares a tree that does not carry @"]
+      else if root == null || root.name != "@"
+      then ["partition ${p.name or p.mount} declares a tree whose @ is not mounted at /"]
+      else if badShape != []
+      then ["partition ${p.name or p.mount} declares a subvolume name or path that is not a name and an absolute path"]
+      else if filter (o: lib.hasPrefix "subvol=" o) (opts p) != []
+      then ["partition ${p.name or p.mount} declares subvol= beside a subvolume tree, and mount keeps only one"]
+      else if builtins.length subs != builtins.length (unique (map (s: s.name) subs))
+      then ["partition ${p.name or p.mount} declares the same subvolume twice"]
+      else [];
+
+    complaints = concatLists (map complaint (recipe.partitions or []));
+    mounts = concatLists (map mountsOf wanted);
+    doubled =
+      filter (m: builtins.length (filter (e: e.name == m) mounts) > 1) (unique (map (e: e.name) mounts));
+  in
+    if complaints != []
+    then throw "terraform recipe: ${concatStringsSep "; " complaints}"
+    else if doubled != []
+    then throw "terraform recipe: ${concatStringsSep ", " doubled} is claimed more than once"
+    else builtins.listToAttrs mounts;
 
   # -> { mounts, automounts }, both LISTS (systemd derives unit names from `where`); combine
   # groups with `joinUnitMounts`, never `//`.

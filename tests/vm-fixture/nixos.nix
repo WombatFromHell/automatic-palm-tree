@@ -16,7 +16,6 @@
   };
   recipe = builtins.fromJSON (builtins.readFile ./terraform.json);
   mounts = fsLib.mountsFromRecipe recipe;
-  subvols = import ./subvols.nix;
 in {
   networking.hostName = "vm-fixture";
   system.stateVersion = "25.11";
@@ -26,14 +25,9 @@ in {
   boot.loader.efi.canTouchEfiVariables = false;
   boot.loader.systemd-boot.enable = true;
 
-  fileSystems =
-    mounts
-    // fsLib.mkMounts mounts."/" (lib.mapAttrs (where: subvol: {
-        inherit subvol;
-        # Boot logging reads /var/log before the root filesystem switch, so it mounts early.
-        neededForBoot = where == "/var/log";
-      })
-      subvols);
+  # Every mount comes from ./terraform.json, including the subvolume tree and which member mounts
+  # for boot, so the fixture derives its mounts the way hosts/methyl-test's do.
+  fileSystems = mounts;
 
   # The accounts install.sh's postdeploy sets passwords for: root, and one wheel admin. Neither has
   # a password at build time — the point of the tier is that chpasswd gives them one.

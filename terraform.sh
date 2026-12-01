@@ -74,6 +74,13 @@ while [ $# -gt 0 ]; do
     ;;
   --mount)
     mount=$(value "$1" "${2:-}")
+    # $mount is where this run mounts the target drive's root, and the btrfs switch unmounts it. A
+    # staging root of / would take down this machine's own mount tree, so it is never accepted.
+    case "$mount" in
+    / | /*/) refuse "--mount must be a staging directory, not $mount" ;;
+    /*) ;;
+    *) refuse "--mount must be an absolute path, not $mount" ;;
+    esac
     shift
     ;;
   --root-fs)
@@ -614,6 +621,10 @@ if [ -n "$emit" ]; then
   kept=()
   best_name=""
   best_bytes=0
+  # The root candidate's node and filesystem, kept so the subvolume tree below can be read off the
+  # device rather than guessed.
+  best_node=""
+  best_fs=""
   skipped=""
   while IFS="$sep" read -r idx node size pname; do
     [ -n "$node" ] || continue
@@ -646,6 +657,8 @@ if [ -n "$emit" ]; then
     elif [ "$bytes" -gt "$best_bytes" ]; then
       best_name="$name"
       best_bytes="$bytes"
+      best_node="$node"
+      best_fs="$fs"
     fi
     kept+=("$name$sep$label$sep$fs$sep$(human_size "$bytes")$sep$mount$sep$(mount_opts "$fs")$sep$(uuid_of "$node")")
   done <<<"$rows"
@@ -655,11 +668,30 @@ if [ -n "$emit" ]; then
   fi
   # $root is empty when nothing was a root candidate, and a row never has an empty name, so the
   # guess only ever lands on the largest filesystem.
-  jq -n --arg rows "$(printf '%s\n' "${kept[@]}")" --arg sep "$sep" --arg root "$best_name" '{
+  # The subvolume tree is content of the root filesystem, so it is emitted only from what is mounted
+  # on it: findmnt reports a subvolume mount as <device>[/@name], and --raw keeps a wrapped device
+  # name from splitting into rows that invent mounts (finding 12). Nothing mounted emits nothing -- a
+  # tree guessed here would name subvolumes the drive does not have (ADR-2e63b3079610). `boot` is not
+  # inferable from a mount, so it is never emitted.
+  subs=""
+  if [ "$best_fs" = btrfs ]; then
+    dev=$(realpath "$best_node" 2>/dev/null || printf '%s' "$best_node")
+    subs=$(findmnt -r -t btrfs -o TARGET,SOURCE 2>/dev/null |
+      jq -R -s --arg dev "$dev" '
+        split("\n") | map(select(length > 0)) |
+        map(capture("^(?<mount>[^ ]+) +(?<source>.+)$")) |
+        map(select(.source | startswith($dev + "["))) |
+        map({name: (.source | capture("\\[(?<n>.+)\\]$") | .n | ltrimstr("/")), mount: .mount})' 2>/dev/null) ||
+      subs=""
+    [ "$subs" = "[]" ] && subs=""
+  fi
+
+  jq -n --arg rows "$(printf '%s\n' "${kept[@]}")" --arg sep "$sep" --arg root "$best_name" --arg subs "$subs" '{
     owns: false,
     partitions: ($rows / "\n" | map(select(. != "")) | map(
       . as $r | ($r / $sep) |
       {name: .[0], label: .[1], fs: .[2], size: .[3], mount: (if .[0] == $root and .[4] == "" then "/" else .[4] end), options: .[5], uuid: .[6]}
+      + (if .[0] == $root and $subs != "" then {subvolumes: ($subs | fromjson)} else {} end)
       | with_entries(select(.value != ""))))
   }'
 
@@ -672,6 +704,13 @@ if [ -n "$emit" ]; then
   fi
   printf 'terraform.sh --emit: mounts are guesses (largest filesystem as /, vfat as /boot); sizes and filesystems came off the drive\n' >&2
   printf 'terraform.sh --emit: options are the ones hosts/<host>/nixos.nix mounts that filesystem with\n' >&2
+  if [ "$best_fs" = btrfs ]; then
+    if [ -n "$subs" ]; then
+      printf 'terraform.sh --emit: subvolumes are the ones mounted on %s; boot: true is not inferable from a mount, declare it on the member that must mount before switch_root\n' "$dev" >&2
+    else
+      printf 'terraform.sh --emit: no subvolume tree is mounted on %s, so none is emitted -- declare subvolumes only if the host mounts from one\n' "$dev" >&2
+    fi
+  fi
   printf 'terraform.sh --emit: next: terraform.sh --recipe <file> --mount <dir> --verify\n' >&2
   exit 0
 fi
@@ -692,7 +731,8 @@ if [ -n "$recipe" ]; then
   # Mount options are declared per partition as a comma list, the same list disko's mountOptions
   # holds. A space would reach mount as two separate arguments, so it is refused here rather than
   # passed on to fail later.
-  declared_opts=$(jq -r '[.partitions[] | .options // empty] | join(",")' "$recipe" 2>/dev/null || true)
+  declared_opts=$(jq -r '[.partitions[] | .options // empty] | join(",")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
   case "$declared_opts" in
   *" "*) refuse "recipe options must be a comma-separated list, not \"$declared_opts\"" ;;
   esac
@@ -700,16 +740,66 @@ if [ -n "$recipe" ]; then
   # mount would hand them to a filesystem with no such parameter and fail on an unknown option. The
   # fallback in mount_opts is already scoped by filesystem; this is the declared case. quota is not
   # in the list because ext4 takes it too.
-  mismatched=$(jq -r '[.partitions[] | select(.fs != "btrfs") | select((.options // "") | test("compress=|subvol=|datacow|space_cache|ssspread|flushoncommit")) | "\(.name): \(.options)"] | join("; ")' "$recipe" 2>/dev/null || true)
+  mismatched=$(jq -r '[.partitions[] | select(.fs != "btrfs") | select((.options // "") | test("compress=|subvol=|datacow|space_cache|ssspread|flushoncommit")) | "\(.name): \(.options)"] | join("; ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
   [ -z "$mismatched" ] || refuse "the recipe mounts a non-btrfs partition with btrfs options — $mismatched"
-  mismatched=$(jq -r '[.partitions[] | select(.fs != "xfs") | select((.options // "") | test("logbsize=|inode64")) | "\(.name): \(.options)"] | join("; ")' "$recipe" 2>/dev/null || true)
+  mismatched=$(jq -r '[.partitions[] | select(.fs != "xfs") | select((.options // "") | test("logbsize=|inode64")) | "\(.name): \(.options)"] | join("; ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
   [ -z "$mismatched" ] || refuse "the recipe mounts a non-xfs partition with xfs options — $mismatched"
-  root_opts=$(jq -r '.partitions[] | select(.mount == "/") | (.options // "null")' "$recipe" 2>/dev/null || true)
+  root_opts=$(jq -r '.partitions[] | select(.mount == "/") | (.options // "null")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
   # A UUID becomes part of a device name, so a slash or a space is refused here — the same rule
   # lib/filesystems.nix enforces at eval. The UUIDs sit beside the recipe's partition order rather
   # than in the entry row, so the plan loops that read that row do not change shape.
-  bad_uuid=$(jq -r '[.partitions[] | select((.uuid // "") != "") | select(.uuid | test("^[A-Za-z0-9][A-Za-z0-9-]*$") | not) | "\(.name): \(.uuid)"] | join("; ")' "$recipe" 2>/dev/null || true)
+  bad_uuid=$(jq -r '[.partitions[] | select((.uuid // "") != "") | select(.uuid | test("^[A-Za-z0-9][A-Za-z0-9-]*$") | not) | "\(.name): \(.uuid)"] | join("; ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
   [ -z "$bad_uuid" ] || refuse "recipe declares a uuid that is not a filesystem UUID — $bad_uuid"
+  # Subvolumes are content of one filesystem, so they are declared on the partition that mounts /, and
+  # only there: terraform.sh stages a tree under the mount root and nowhere else. A drive this host
+  # does not own is never given one.
+  bad_tree=$(jq -r '[.partitions[] | select(.subvolumes != null) | select(.mount != "/" or .fs != "btrfs") | "\(.name): \(.fs) at \(.mount // "no mount")"] | join("; ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
+  [ -z "$bad_tree" ] || refuse "the recipe declares subvolumes on $bad_tree — only the btrfs partition mounting / can carry a tree"
+  if [ "$owns" != true ]; then
+    shared_tree=$(jq -r '[.partitions[] | select(.subvolumes != null) | .name] | join("; ")' "$recipe") ||
+      refuse "cannot read recipe $recipe"
+    [ -z "$shared_tree" ] ||
+      refuse "the recipe declares subvolumes on $shared_tree of a drive this host does not own: terraform.sh never lays a subvolume tree on a shared drive"
+  fi
+  # A subvolume name is a directory component and its mount is a path the host reads, so both are
+  # shapes rather than strings: a slash in a name would build a path below a directory this run does
+  # not own, a relative path would be concatenated onto the mount root, and a space would split the
+  # tree's entries apart. `@` mounted at `/` is the
+  # mount the config boots from, so a declared tree has to carry it.
+  bad_sub=$(jq -r '[.partitions[] as $p | ($p.subvolumes // [])[] | select((.name != "@" and (.name | test("^@?[A-Za-z0-9._-]+$") | not)) or (.mount | test("^/[A-Za-z0-9._/-]*$") | not) or (.mount != "/" and (.mount | test("/$"))) or (.mount | test("(^|/)\\.\\.(/|$)")) or ((.boot // false) | type != "boolean")) | "\($p.name): \(.name) at \(.mount // "no mount")"] | join("; ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
+  [ -z "$bad_sub" ] || refuse "the recipe declares a subvolume with a name or path terraform.sh will not build — $bad_sub"
+  doubled=$(jq -r '[.partitions[] | (.subvolumes // [])[] | .name] | group_by(.) | map(select(length > 1) | .[0]) | join("; ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
+  [ -z "$doubled" ] || refuse "the recipe declares the same subvolume twice — $doubled"
+  # A subvolume path may not collide with a partition path: two mounts of one directory silently
+  # overwrite each other. The root partition's own `/` is excluded, because `@` mounted at `/` is the
+  # same mount replacing it, not a second one.
+  doubled=$(jq -r '[.partitions[] | select(.mount != null and .mount != "" and .mount != "/") | .mount] + [.partitions[] | (.subvolumes // [])[] | .mount] | group_by(.) | map(select(length > 1) | .[0]) | join("; ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
+  [ -z "$doubled" ] || refuse "the recipe mounts the same path twice — $doubled"
+  root_sub=$(jq -r '[.partitions[] | (.subvolumes // [])[] | select(.mount == "/") | .name] | join("; ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
+  # mount takes subvol= once and keeps the last one silently, so an entry that declares a tree cannot
+  # also carry subvol= in its options.
+  subvol_opts=$(jq -r '[.partitions[] | select(.subvolumes != null) | select((.options // "") | test("subvol=")) | .name] | join("; ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
+  [ -z "$subvol_opts" ] ||
+    refuse "the entry declaring a subvolume tree also declares subvol= in its options — $subvol_opts: one mount cannot take subvol= twice"
+  declared_tree=$(jq -r '[.partitions[] | (.subvolumes // [])[] | "\(.name):\(.mount)"] | join(" ")' "$recipe") ||
+    refuse "cannot read recipe $recipe"
+  if [ -n "$declared_tree" ]; then
+    # The config mounts `/` from subvol=@, so a tree that does not carry it would leave the plain
+    # filesystem root live at / while the host reads a subvolume nobody mounted.
+    [ "$root_sub" = "@" ] ||
+      refuse "a declared subvolume tree must carry @ mounted at /, the mount the config boots from — ${root_sub:-none}"
+    subvolume_tree="$declared_tree"
+  fi
   uuid_lines=$(jq -r '.partitions[] | .uuid // ""' "$recipe" 2>/dev/null) ||
     refuse "cannot read recipe $recipe"
   uuids=()
@@ -965,23 +1055,31 @@ record_recipe() {
 # owned_run — reproduce a whole drive (ADR-b77ec913151f owned mode): one fresh GPT laid out to the
 # recipe's sizes, then the filesystems the recipe names, then the staging mount. The table write and
 # every mkfs sit behind a confirm of their own; --force is the only non-interactive answer.
-# subvolume_tree — the btrfs subvolume tree the host's fileSystems mounts (ADR-eaca61b8), each as
-# <subvolume>:<where it is mounted>. The names come from the layout parity that ADR fixes, not from
-# the recipe: a recipe declares partitions and filesystems, and this is the content of one of them.
+# subvolume_tree — the tree a recipe that declares none gets: the names the host's config mounts
+# today, held here until the recipe carries them (ADR-887173ed9424 keeps them host-side). Each entry
+# is <subvolume>:<where it is mounted>. A recipe that declares its own tree replaces this just below,
+# and tests/vm-fixture.nix reads this line as the drift guard against the fixture's tree.
 subvolume_tree="@:/ @home:/home @nix:/nix @log:/var/log @cache:/var/cache @snapshots:/.snapshots @swap:/var/lib/swap"
+[ -z "${declared_tree:-}" ] || subvolume_tree="$declared_tree"
 
 # create_subvolumes <dir> — lay that tree down under a mount of the filesystem's own root. Each one
 # is asked for with `btrfs subvolume show` first, so a tree that already exists is adopted rather
 # than recreated.
 create_subvolumes() {
-  local sub
+  local sub path parent
   for sub in $subvolume_tree; do
-    run btrfs subvolume show "$1/${sub%%:*}" >/dev/null 2>&1 || run btrfs subvolume create "$1/${sub%%:*}"
+    path="$1/${sub%%:*}"
+    # A nested subvolume needs its parent directory; the top-level ones sit in a root that already
+    # has it, and mkdir -p of an existing directory is not a destructive step.
+    parent=${sub#*:}
+    parent=${parent%/*}
+    [ "$parent" = / ] || run mkdir -p "$1$parent"
+    run btrfs subvolume show "$path" >/dev/null 2>&1 || run btrfs subvolume create "$path"
   done
 }
 
 owned_run() {
-  local name label fs size type mnt need sect pos plan node i src root_node adopted declared current opts
+  local name label fs size type mnt need sect pos plan node i src root_node adopted declared current opts want_sub
   pos=$align
   plan=""
   while IFS="$sep" read -r name label fs size type mnt; do
@@ -1095,28 +1193,36 @@ owned_run() {
   # siblings of @ can only be made with the filesystem root mounted, so the mount is switched here
   # rather than trusted.
   if [ "$root_fs" = btrfs ] && [ "$dry" = 0 ]; then
-    src=$(findmnt -n -o SOURCE "$mount" 2>/dev/null || true)
-    src=${src%%\[*}
-    [ -z "$src" ] || [ "$src" = "$root_node" ] ||
-      refuse "$mount is mounted from ${src:-nothing}, not the root partition $root_node: terraform.sh will not lay a subvolume tree into somebody else's mount"
-    # -R, not plain umount: the ESP and every sibling of @ hang below $mount, and umount refuses a
-    # busy target — which is how a second run on a staged drive died before recording anything.
-    if [ -n "$src" ]; then
+    parse_mount "$mount"
+    [ -z "$MOUNT_DEV" ] || [ "$MOUNT_DEV" = "$root_node" ] ||
+      refuse "$mount is mounted from ${MOUNT_DEV:-nothing}, not the root partition $root_node: terraform.sh will not lay a subvolume tree into somebody else's mount"
+    if [ "$MOUNT_SUB" = @ ]; then
+      say "$mount already mounted from ${root_node}[/@] — tree live, nothing to switch"
+    else
+      # Only a mount of $root_node is ever unmounted here: the guard above refuses anything else that
+      # sits at $mount, so a live host's own root or another install's volume is never taken down. A
+      # plain-root mount of this drive is the deploy stage's staging mount, and switching it is the
+      # point of this branch.
+      # -R, not plain umount: every sibling of @ hangs below $mount, and umount refuses a busy
+      # target — which is how a second run on a drive staged without @ died before recording anything.
+      if [ -n "$MOUNT_DEV" ]; then
+        run umount -R "$mount"
+      fi
+      run mount -t btrfs "$root_node" "$mount"
+      create_subvolumes "$mount"
       run umount -R "$mount"
+      run mount -t btrfs -o "subvol=@${opts:+,$opts}" "$root_node" "$mount"
     fi
-    run mount -t btrfs "$root_node" "$mount"
-    create_subvolumes "$mount"
-    run umount -R "$mount"
-    run mount -t btrfs -o "subvol=@${opts:+,$opts}" "$root_node" "$mount"
-    # Creating the tree is only half of staging. Every sibling of @ is a mount the host's config
+    want_sub="@"
+    # Creating the tree is only half of staging. Every mount of a sibling is a mount the host's config
     # declares, and an unmounted one is a boot failure rather than a cosmetic gap: deploy writes
     # the closure into @nix and the ssh keys into @home, and the boot mount of an empty @nix over
     # /nix hides them, so stage 2's init is not in /nix/store and systemd lands in
-    # emergency.target. @ itself is already live at $mount, so only its siblings are mounted here,
-    # each with the root's options. mount_extra brings the mkdir, the adopt-if-mounted guard and
-    # --dry-run for free.
+    # emergency.target. The root's own mount is already live at $mount, so only the siblings are
+    # mounted here, each with the root's options. mount_extra brings the mkdir, the adopt-if-mounted
+    # guard and --dry-run for free.
     for sub in $subvolume_tree; do
-      if [ "${sub%%:*}" = @ ]; then continue; fi
+      if [ "${sub#*:}" = / ]; then continue; fi
       mount_extra "$root_node" "$mount${sub#*:}" btrfs "subvol=${sub%%:*}${opts:+,$opts}"
     done
     mounted_now=1
@@ -1142,20 +1248,37 @@ owned_run() {
   verify_recipe
   # Only a mount this run made is checked: a mount it adopted belongs to whoever set it up.
   if [ "$mounted_now" = 1 ]; then
-    verify_mount "$root_node"
+    verify_mount "$root_node" "${want_sub:-}"
   fi
 }
+
+# What a mount resolves to: MOUNT_DEV is the device, MOUNT_SUB the subvolume a btrfs mount names after
+# it. findmnt writes a subvolume mount as `<device>[/@name]`, where the leading slash is the filesystem
+# root's rather than part of the name the recipe declares; both are empty when nothing is mounted.
+parse_mount() {
+  local src
+  src=$(findmnt -n -o SOURCE "$1" 2>/dev/null || true)
+  MOUNT_DEV=${src%%\[*}
+  case "$src" in
+  *\]*) MOUNT_SUB=${src#*\[} ;;
+  *) MOUNT_SUB="" ;;
+  esac
+  MOUNT_SUB=${MOUNT_SUB%]}
+  MOUNT_SUB=${MOUNT_SUB#/}
+}
+
 
 # The staging mount has to resolve to the root entry, not to something else that happens to sit at
 # that directory (a scratch tmpfs, another install's volume).
 verify_mount() {
-  local src
-  src=$(findmnt -n -o SOURCE "$mount" 2>/dev/null || true)
-  # A subvolume mount reports the subvolume alongside the device (`/dev/loop1p2[/@]`), so the device
-  # is what is compared here.
-  src=${src%%\[*}
-  [ "$src" = "$1" ] ||
-    refuse "the staging mount $mount resolves to ${src:-nothing}, not the root partition $1"
+  parse_mount "$mount"
+  # A subvolume mount reports the subvolume alongside the device (`/dev/loop1p2[/@]`). The device is
+  # always compared; when the caller names the subvolume / must mount it is compared too, because a
+  # mount of the plain filesystem root is not the mount the config boots from.
+  [ "$MOUNT_DEV" = "$1" ] ||
+    refuse "the staging mount $mount resolves to ${MOUNT_DEV:-nothing}, not the root partition $1"
+  [ -z "${2:-}" ] || [ "$MOUNT_SUB" = "$2" ] ||
+    refuse "the staging mount $mount is ${MOUNT_SUB:-the filesystem root}, not $2, which is what the config mounts at /"
 }
 
 # --verify is read-only: it reports whether the drive currently satisfies the recipe, and writes
@@ -1188,9 +1311,11 @@ fi
 decision() { [ -n "$1" ] && printf 'adopt' || printf 'format %s' "$2"; }
 add_pending() { pending+=("$1$sep$2$sep$3$sep${4:-}"); }
 esp=""
+esp_uuid=""
 esp_sig=""
 root_part=""
 root_sig=""
+root_uuid=""
 pending=()
 plan=()
 if [ -z "$recipe" ]; then
@@ -1373,11 +1498,13 @@ if [ -n "$recipe" ]; then
     "$esp_name")
       esp="$node"
       esp_sig="$sig"
+      esp_uuid="${uuids[$n]:-}"
       ;;
     "$root_name")
       root_part="$node"
       root_sig="$sig"
       root_fs="$fs"
+      root_uuid="${uuids[$n]:-}"
       ;;
     esac
   done
@@ -1390,9 +1517,11 @@ fi
 before=$(table_checksum)
 before_entries=""
 [ -z "$recipe" ] || before_entries=$(printf '%s\n' "$table" | jq -c '.partitiontable.partitions')
-check_uuid "$esp" "$esp_device" "$esp_sig" "${uuids[0]:-}"
+# The uuid a recipe declares belongs to the entry that declares it, so it is read by entry index
+# (captured when the entry resolves) rather than by position in the uuid list.
+check_uuid "$esp" "$esp_device" "$esp_sig" "$esp_uuid"
 [ -n "$root_sig" ] || root_sig=$(signature "$root_part")
-check_uuid "$root_part" "$root_device" "$root_sig" "${uuids[1]:-}"
+check_uuid "$root_part" "$root_device" "$root_sig" "$root_uuid"
 
 # What this run will do, read-only, before any of it.
 printf 'terraform: drive %s\n' "$disk"

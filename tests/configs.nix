@@ -101,7 +101,7 @@ let
       };
       # The mount set the generated hardware-configuration.nix declares today, expressed as
       # (mountpoint -> subvol), which is what the recipe terraform.sh reproduces must equal (ADR-eaca61b8).
-      # `{}` means fsLib's mkMounts still owns the mounts.
+      # `{}` means the host declares no subvolume tree at all.
       mounts = {
         "/" = "@";
         "/home" = "@home";
@@ -165,8 +165,8 @@ let
       # The recipe is the source of a host's partition mounts (ADR-62773e12d275): fileSystems is
       # derived from it, so device, fsType and options agree by construction. What stays worth
       # checking here is what a hand-written mount could still get wrong: every mount the config
-      # declares is either one the recipe names, or a btrfs subvolume of the labelled root
-      # terraform.sh creates. Anything else names a device this drive does not have.
+      # declares is one the recipe names, or a mount fsLib hand-wrote beside it. The subvolume tree is
+      # declared in the recipe, so anything left over names a device this drive does not have.
       (ck "${host}: every mount is the recipe's or a subvolume of its root"
         (let
           derived = fs.mountsFromRecipe recipe;
@@ -198,13 +198,17 @@ let
             (lib.attrValues extra))))
       (ck "${host}: systemd-boot is the loader, and EFI variables match the host"
         (cfg.boot.loader.systemd-boot.enable && cfg.boot.loader.efi.canTouchEfiVariables == e.efiVariables))
-      (ck "${host}: its layout mounts the subvolume tree fsLib declared"
+      (ck "${host}: its layout mounts the subvolume tree the oracle names"
         ((lib.all
             (m:
               (cfg.fileSystems.${m} or {}).fsType
               == "btrfs"
               && lib.elem "subvol=${e.mounts.${m}}" ((cfg.fileSystems.${m} or {}).options or []))
             (lib.attrNames e.mounts))
+          # The oracle names the whole tree, so a subvolume the oracle does not name is a drift this
+          # file catches rather than a boot surprise.
+          && (lib.attrNames (lib.filterAttrs (_: f: lib.any (o: lib.hasPrefix "subvol=" o) (f.options or [])) cfg.fileSystems)
+            == lib.attrNames e.mounts)
           && (e.mounts == {} || cfg.fileSystems."/var/log".neededForBoot)
           && (e.mounts == {} || cfg.fileSystems."/boot".fsType == "vfat")))
 

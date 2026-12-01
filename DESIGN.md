@@ -123,9 +123,10 @@ resolved by signature, not a flag.
 
 The config reads the same file at eval: `fsLib.mountsFromRecipe` turns each mounted entry into a
 `fileSystems` item, so a mount can never name a device the run will not create
-(ADR-62773e12d275). The btrfs subvolume tree stays host-side (ADR-887173ed9424): the host derives it
-from the recipe's root entry with `mkMounts mounts."/"`, which inherits that entry's device, fsType
-and options and appends `subvol=@<name>`. Options therefore have two homes — the recipe is what
+(ADR-62773e12d275). A btrfs entry that declares `subvolumes` contributes one mount per member -- the
+same tree `terraform.sh` stages, since ADR-887173ed9424 moved the tree from the host into the recipe:
+the mount inherits the entry's device, fsType and options, appends `subvol=<name>`, and sets
+`neededForBoot` on a `boot: true` member. Options therefore have two homes —
 `terraform.sh` mounts the drive with, `fileSystems` is what NixOS mounts at boot — and fsLib keeps
 them one-way: `extraOptions` appends, `options` replaces the whole list. An override on a
 recipe-derived mount is the only way the two sides can disagree, and nothing in the gate catches it.
@@ -170,9 +171,8 @@ partition declares none.
 | `mount`     | `/` makes the entry the root, `vfat` makes it the ESP. `--mount` (default `/mnt`) must resolve to the root entry.                                                                                                                                                                                                 |
 | `uuid`      | the filesystem UUID, read back off the drive by `--record`. It names one filesystem where a label is unique only within one drive; `--verify` refuses a UUID the drive no longer carries, and a UUID on a partition this run would format refuses, because `mkfs` invents one.                                    |
 | `options`   | comma list, no spaces. Defaults per filesystem (`ext4` `noatime`, `btrfs` `noatime,compress=zstd`, `xfs` `noatime,logbsize=256k,noquota`, `vfat` `fmask=0077,dmask=0077`); `"options": ""` means the kernel's, not the fallback. Btrfs-only options on a non-btrfs entry, or xfs-only on a non-xfs entry, refuse. |
+| `subvolumes` | Array on the btrfs entry mounting `/`: `{name, mount, boot}` per member. `@` is required and mounts `/`; `boot: true` sets `neededForBoot`, so systemd mounts it before `nix.mount`. `terraform.sh` creates and stages exactly this list, and a recipe that declares none gets the fallback tree. Refused: a tree on another partition or filesystem, a second `@`, a duplicate mount, or `subvol=` in the entry's own options. |
 
-Btrfs subvolumes are **not** in the recipe: `create_subvolumes` builds the tree the layout mounts
-(`@`, `@home`, `@nix`, `@log`, `@cache`, `@snapshots`, `@swap`) and adopts one that already exists.
 
 ## NixOS module composition
 

@@ -12,7 +12,11 @@ tests/creds-sops.bats assert 88
 tests/install.bats assert 171
 tests/njust.bats assert 152
 tests/nix-eval.bats assert 8
-tests/terraform.bats assert 251
+# then 264 -> 276 and 61 -> 67: a recipe may declare a btrfs subvolume tree, so terraform.sh stages
+# exactly what it declares and lib/filesystems.nix derives the mounts from it; both suites assert the
+# new shapes and the refusals. Then 276 -> 284: --emit reads that tree off what is mounted on the
+# drive, and refuses to invent one when nothing is mounted.
+tests/terraform.bats assert 284
 tests/xilo.bats assert 42
 tests/configs.nix checks 28
 tests/home.nix checks 21
@@ -22,7 +26,7 @@ tests/wrap.nix checks 15
 tests/ank.nix attrs 3
 tests/caches.nix attrs 14
 tests/dsh.nix attrs 6
-tests/filesystems.nix attrs 61
+tests/filesystems.nix attrs 67
 tests/loader.nix attrs 52
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1

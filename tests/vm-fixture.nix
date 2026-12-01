@@ -1,8 +1,8 @@
-# Green suite: the VM e2e fixture host (tests/vm-fixture/), asserted against the tree the installer
-# actually lays down. Eval only — nothing here builds a system or boots a VM (see TEST_DESIGN.md).
+# Green suite: the VM e2e fixture host (tests/vm-fixture/), asserted against the tree its recipe
+# declares. Eval only — nothing here builds a system or boots a VM (see TEST_DESIGN.md).
 #
-# The point is drift: terraform.sh carries the subvolume list as a shell string, and the fixture
-# carries its mounts as a Nix attrset. If those two disagree, deploy installs a system whose boot
+# The point is drift: the recipe declares the subvolume tree once and lib/filesystems.nix derives the
+# mounts from it. If the derivation and the declaration disagree, deploy installs a system whose boot
 # mounts hide the store, and the host never comes up. Comparing them here is the cheap half of the
 # proof; booting the fixture is the expensive half (tests/vm-check.bats).
 let
@@ -23,30 +23,13 @@ let
   rootUuid = (lib.findFirst (p: p.mount == "/") null recipe.partitions).uuid;
   rootDevice = "/dev/disk/by-uuid/${rootUuid}";
 
-  # terraform.sh's subvolume_tree, parsed out of the script that creates it, so the expectation is
-  # the installer's own list rather than a copy of it kept in this file.
-  tree = let
-    line =
-      lib.findFirst
-      (l: lib.hasPrefix "subvolume_tree=" l)
-      null
-      (lib.splitString "\n" (builtins.readFile ../terraform.sh));
-    value = builtins.head (builtins.match "subvolume_tree=\"([^\"]*)\"" line);
-    entries = lib.splitString " " value;
-  in
+  # The tree the recipe declares: terraform.sh stages exactly this list, so the expectation is the
+  # installer's own declaration rather than a copy kept here.
+  tree =
     lib.foldl
-    (
-      acc: entry: let
-        # <subvolume>:<mount path>, so the mount path is the key.
-        pair = builtins.match "^([^:]+):(.+)$" entry;
-      in
-        acc
-        // {
-          ${lib.head (lib.tail pair)} = lib.head pair;
-        }
-    )
+    (acc: sub: acc // {${sub.mount} = sub.name;})
     {}
-    entries;
+    (lib.concatMap (p: p.subvolumes or []) recipe.partitions);
 
   # fsLib consumes `subvol` as sugar into the mount's options, and fileSystems keeps options as a
   # list, so the subvolume is read back out of that list.

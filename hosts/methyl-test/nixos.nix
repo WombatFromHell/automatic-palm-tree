@@ -14,20 +14,8 @@ in {
   # copy - shrinking them is the cheapest speed the tier has.
   services.openssh.enable = true;
 
-  fileSystems =
-    mounts
-    // fsLib.mkMounts mounts."/"
-    {
-      "/" = {subvol = "@";};
-      "/home" = {subvol = "@home";};
-      "/nix" = {subvol = "@nix";};
-      # Boot logging reads /var/log before the root filesystem switch, so it mounts early.
-      "/var/log" = {
-        subvol = "@log";
-        neededForBoot = true;
-      };
-      "/var/cache" = {subvol = "@cache";};
-      "/var/lib/swap" = {subvol = "@swap";};
-      "/.snapshots" = {subvol = "@snapshots";};
-    };
+  # The btrfs subvolume tree is declared in ./terraform.json (ADR-887173ed9424), so the host states a
+  # path once: every mount here comes from that recipe, and lib/filesystems.nix refuses a declaration
+  # terraform.sh cannot stage.
+  fileSystems = mounts;
 }

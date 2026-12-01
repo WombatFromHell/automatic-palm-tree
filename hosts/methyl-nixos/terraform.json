@@ -17,7 +17,16 @@
       "size": "rest",
       "mount": "/",
       "options": "noatime,compress=zstd",
-      "uuid": "53a42765-a157-46c4-9521-3859c8fb5680"
+      "uuid": "53a42765-a157-46c4-9521-3859c8fb5680",
+      "subvolumes": [
+        { "name": "@", "mount": "/", "boot": true },
+        { "name": "@nix", "mount": "/nix" },
+        { "name": "@home", "mount": "/home" },
+        { "name": "@log", "mount": "/var/log", "boot": true },
+        { "name": "@cache", "mount": "/var/cache" },
+        { "name": "@swap", "mount": "/var/lib/swap" },
+        { "name": "@snapshots", "mount": "/.snapshots" }
+      ]
     }
   ]
 }

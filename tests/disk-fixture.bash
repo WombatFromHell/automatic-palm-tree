@@ -332,6 +332,13 @@ recipe_uuid() {
     "$1" >"$1.new" && mv "$1.new" "$1"
 }
 
+# recipe_subvolumes <file> <json array> — declare a subvolume tree on the partition that mounts /,
+# the way a recipe carries one. Written with jq so the file stays real JSON.
+recipe_subvolumes() {
+  jq --argjson subs "$2" '(.partitions[] | select(.mount == "/")) += {subvolumes: $subs}' \
+    "$1" >"$1.new" && mv "$1.new" "$1"
+}
+
 # stub_lsblk <paths...> — the candidate set discovery enumerates. A fixture image stands in for a
 # /dev name: the reader accepts a path that exists, which is what lets discovery run on files.
 # With no paths it reports no disk at all, which is the default setup state. SIZE is included

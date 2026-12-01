@@ -92,6 +92,31 @@ entries=$(find /mnt/boot/loader/entries -maxdepth 1 -type f 2>/dev/null | wc -l)
 [ "$(find /mnt/nix/store -maxdepth 1 -type d 2>/dev/null | wc -l)" -gt 100 ] ||
   fail "the closure is not on the drive: $(find /mnt/nix/store -maxdepth 1 2>/dev/null | wc -l) entries"
 ok "installed on the drive: $entries boot entries, $(find /mnt/nix/store -maxdepth 1 -type d | wc -l) store paths"
+# 7b. Every subvolume the recipe declares, mounted where the recipe mounts it. The drive's own
+#     volume list cannot prove this: with /mnt mounted from @, `btrfs subvolume list -o /mnt` only
+#     lists what is *under* @, and the volumes the recipe declares are siblings of @ — what it
+#     reports instead are the volumes the host's config makes for its own mount points. findmnt
+#     names the volume a mount came from, which is the identity the recipe declares, and a sibling
+#     that never mounted is a boot failure rather than a cosmetic gap.
+root_src=$(findmnt -n -o SOURCE /mnt)
+root_sub=${root_src#*[}
+root_sub=${root_sub%]}
+root_sub=${root_sub#/}
+[ "$root_sub" = "@" ] ||
+  fail "/ is mounted from ${root_src:-nothing}, not the subvolume @ the recipe declares"
+vols=0
+while read -r m sub; do
+  src=$(findmnt -n -o SOURCE "/mnt$m")
+  seen=${src#*[}
+  seen=${seen%]}
+  seen=${seen#/}
+  [ "$seen" = "$sub" ] ||
+    fail "$m is mounted from ${src:-nothing}, not the subvolume $sub the recipe declares"
+  vols=$((vols + 1))
+done < <(jq -r '.partitions[].subvolumes[]? | select(.name != "@") | "\(.mount) \(.name)"' "$recipe")
+[ "$vols" -gt 0 ] || fail "the recipe declares no subvolume besides @, so nothing here proves the tree"
+ok "recipe subvolume tree live on the drive: @ at /mnt and $vols mounted siblings"
+
 
 # 8. The way in. deploy leaves root locked, so the drive's login prompt is unanswerable until
 #    postdeploy writes passwords into the installed tree. The fixture file is on this share; the

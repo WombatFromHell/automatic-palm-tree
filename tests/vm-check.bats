@@ -342,6 +342,7 @@ EOF
     'SHELL OK: closure registered' \
     'SHELL OK: recipe uuids resolve on the drive' \
     'SHELL OK: deployed the pushed closure' \
+    'SHELL OK: recipe subvolume tree live on the drive' \
     'SHELL OK: installed on the drive' 'SHELL DONE'; do
     grep -q "$marker" "$log"
   done
@@ -363,6 +364,17 @@ EOF
   # The recipe reaches the guest carrying the uuids it declares, and terraform.sh formats the drive
   # with exactly those — so the closure this run booted mounts its own drive by its own fstab.
   grep -q '^push_recipe=.* uuids=recorded' "$log"
+
+  # The installed fstab is what systemd reads at boot, so it has to name every mount the recipe declares,
+  # subvolume paths included: methyl-test is the host that declares a tree, and configs.nix never
+  # evaluates it. The closure is on this host, so this costs no boot.
+  local fstab missing="" path
+  fstab="$(grep -o '^push=/nix/store/[^ ]*' "$log" | tail -1 | cut -d= -f2)/etc/fstab"
+  [ -f "$fstab" ]
+  for path in $(jq -r '([.partitions[] | .mount // empty] + [.partitions[] | (.subvolumes // [])[] | .mount])[]' "$repo/hosts/methyl-test/terraform.json" | sort -u); do
+    grep -qF " $path " "$fstab" || missing="$missing $path"
+  done
+  [ -z "$missing" ] || { printf 'the installed fstab does not name%s\n' "$missing" >&2; false; }
 
   # The point of the store disk: gigabytes of registration must cost disk, not the guest's RAM. The
   # bound is the cap this run printed, not a hand-copied number — a memcg can overshoot its
@@ -398,6 +410,14 @@ EOF
   # A drive that fails to mount its own uuids drops to emergency mode, which prints no login prompt:
   # that is the defect this test exists to catch, so emergency must not appear in the drive's region.
   run grep -q 'Reached target Emergency Mode' "$log"
+  [ "$status" -ne 0 ]
+
+  # systemd still reaches multi-user when a plain fstab mount fails, so the emergency-mode check above
+  # only covers the mounts marked boot. A failed mount is an error-level PID1 message and journald's TTY
+  # mode forwards those to the serial console, so no declared mount may fail anywhere in this log.
+  # shortcut: relies on journald's console forwarding; if a green push run shows this line never
+  # appears, drop it and prove the non-boot mounts from inside the drive instead.
+  run grep -q 'Failed to mount' "$log"
   [ "$status" -ne 0 ]
 
   # The prompt is the installed system's own, and it only starts after multi-user is reached. Answering

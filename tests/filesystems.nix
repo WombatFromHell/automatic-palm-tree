@@ -575,7 +575,7 @@ in {
     };
     expectedError = {
       type = "ThrownError";
-      msg = "claimed by more than one partition";
+      msg = "claimed more than once";
     };
   };
   # A partition with no filesystem has no fsType for NixOS to mount with.
@@ -598,6 +598,177 @@ in {
   testRecipeWithNoPartitionsMountsNothing = {
     expr = fs.mountsFromRecipe {};
     expected = {};
+  };
+  # A partition that declares a tree contributes one mount per subvolume of it, each reading the same
+  # device with `subvol=` appended after the partition's own options, and no `subvol` attribute left
+  # behind for NixOS to choke on.
+  testRecipeSubvolumeTreeDerivesMounts = {
+    expr = fs.mountsFromRecipe {
+      partitions = [
+        {
+          name = "root";
+          label = "nixos";
+          fs = "btrfs";
+          mount = "/";
+          options = "noatime";
+          subvolumes = [
+            {
+              name = "@";
+              mount = "/";
+              boot = true;
+            }
+            {
+              name = "@home";
+              mount = "/home";
+            }
+          ];
+        }
+      ];
+    };
+    expected = {
+      "/" = {
+        device = "/dev/disk/by-label/nixos";
+        fsType = "btrfs";
+        options = ["noatime" "subvol=@"];
+        neededForBoot = true;
+      };
+      "/home" = {
+        device = "/dev/disk/by-label/nixos";
+        fsType = "btrfs";
+        options = ["noatime" "subvol=@home"];
+      };
+    };
+  };
+
+  # A tree is a tree of the filesystem mounted at /, so declaring one anywhere else is a layout
+  # terraform.sh cannot stage.
+  testRecipeSubvolumeTreeOnAnotherPartitionThrows = {
+    expr = fs.mountsFromRecipe {
+      partitions = [
+        {
+          name = "data";
+          label = "data";
+          fs = "ext4";
+          mount = "/srv";
+          subvolumes = [
+            {
+              name = "@";
+              mount = "/srv";
+            }
+          ];
+        }
+      ];
+    };
+    expectedError = {
+      type = "ThrownError";
+      msg = "declares subvolumes and is not the btrfs partition mounting /";
+    };
+  };
+
+  # The host reads / from subvol=@, so a tree without it is a root nobody mounts.
+  testRecipeSubvolumeTreeWithoutAtThrows = {
+    expr = fs.mountsFromRecipe {
+      partitions = [
+        {
+          name = "root";
+          label = "nixos";
+          fs = "btrfs";
+          mount = "/";
+          subvolumes = [
+            {
+              name = "@home";
+              mount = "/home";
+            }
+          ];
+        }
+      ];
+    };
+    expectedError = {
+      type = "ThrownError";
+      msg = "declares a tree that does not carry @";
+    };
+  };
+
+  # A name becomes a directory component and a mount a path, so both shapes are refused; the trailing
+  # slash of "/" itself is the one legal exception.
+  testRecipeSubvolumeBadShapeThrows = {
+    expr = fs.mountsFromRecipe {
+      partitions = [
+        {
+          name = "root";
+          label = "nixos";
+          fs = "btrfs";
+          mount = "/";
+          subvolumes = [
+            {
+              name = "@";
+              mount = "/";
+            }
+            {
+              name = "@home";
+              mount = "home";
+            }
+          ];
+        }
+      ];
+    };
+    expectedError = {
+      type = "ThrownError";
+      msg = "is not a name and an absolute path";
+    };
+  };
+
+  # mount keeps only the last subvol= it is given, so a partition cannot declare one beside its tree.
+  testRecipeSubvolOptionBesideTreeThrows = {
+    expr = fs.mountsFromRecipe {
+      partitions = [
+        {
+          name = "root";
+          label = "nixos";
+          fs = "btrfs";
+          mount = "/";
+          options = "subvol=@old";
+          subvolumes = [
+            {
+              name = "@";
+              mount = "/";
+            }
+          ];
+        }
+      ];
+    };
+    expectedError = {
+      type = "ThrownError";
+      msg = "declares subvol= beside a subvolume tree";
+    };
+  };
+
+  # Two subvolumes reading one path would drop one mount silently.
+  testRecipeSubvolumeDuplicateMountThrows = {
+    expr = fs.mountsFromRecipe {
+      partitions = [
+        {
+          name = "root";
+          label = "nixos";
+          fs = "btrfs";
+          mount = "/";
+          subvolumes = [
+            {
+              name = "@";
+              mount = "/";
+            }
+            {
+              name = "@home";
+              mount = "/";
+            }
+          ];
+        }
+      ];
+    };
+    expectedError = {
+      type = "ThrownError";
+      msg = "is claimed more than once";
+    };
   };
 
   # joinUnitMounts merges groups in order and yields {} on no groups.
