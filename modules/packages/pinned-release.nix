@@ -17,6 +17,11 @@
   license,
   extraInstall ? "",
   extraCheck ? "",
+  # How the binary stamps its release. Upstream conventions differ: `ank` and `xxl` print it on
+  # `--version`, pig prints it only on the `version` subcommand (`pig --version` is the Pi version
+  # pig follows, not the release the pin names). A caller states it; assets that stamp on
+  # `--version` keep the default.
+  versionArgs ? "--version",
   # The asset url names an architecture, so the caller states the system the asset was published
   # for; that is what makes nixpkgs refuse a mismatched host rather than build a foreign binary.
   systems ? [stdenv.hostPlatform.system],
@@ -51,8 +56,9 @@ stdenv.mkDerivation {
 
     ${extraCheck}
     # Nothing here compiled the asset, so the stamp the binary prints is the whole proof that the
-    # bytes fetched are the ones the tag names.
-    "$out/bin/${mainProgram}" --version | grep -q "${pin.version}"
+    # bytes fetched are the ones the tag names. The stamp command is the one the caller named, since
+    # an asset that answers on a subcommand would otherwise be checked with a flag it ignores.
+    "$out/bin/${mainProgram}" ${versionArgs} | grep -q "${pin.version}"
 
     runHook postInstallCheck
   '';

@@ -20,13 +20,13 @@ let
   raw = s.rawFeaturePkgs;
   rawPkgs = lib.attrValues raw;
 
-  # Two features no real host enables (hm-ghostty and hm-pibolt). The zram tier of nixos-swap has
+  # Two features no real host enables (hm-ghostty and hm-pi). The zram tier of nixos-swap has
   # no host either and is covered by fixture hosts in tests/swap.nix.
   # A fixture host asks for them through the same builder, so the effect is what gets checked.
   # hm-nixgl is part of the ask: ghostty's GPU wrapper is a no-op without it, exactly as on NixOS.
   # hm-base reads tack through the input's own package set (`flakePackages`).
   tack = s.pkgs.flakePackages.tack.x86_64-linux.tack;
-  fx = s.hmCfg (s.fixtureHost false ["hm-ghostty" "hm-nixgl" "hm-pibolt"] {});
+  fx = s.hmCfg (s.fixtureHost false ["hm-ghostty" "hm-nixgl" "hm-pi"] {});
   # The copies of one derivation that reached a package list, by the name the package reports
   # (support.nix's pkgName). One rule, used on both sides of the builder: a fixture and a host must
   # not answer the question differently.
@@ -39,11 +39,11 @@ let
   ank = s.featurePackage "ank";
   ankPin = s.pkgs.tackPins._meta.ank;
 
-  # hm-pibolt is an unpack-and-symlink vendor binary, so only pname/version are forced here: forcing
-  # outPath is the download. Its layout is the derivation's own installCheckPhase, at build time.
-  pibolt = s.featurePackage "pibolt";
-  piboltPin = s.pkgs.tackPins._meta.pibolt;
-
+  # hm-pi unpacks a pinned release asset and adds a wrapper, so only pname/version are forced here:
+  # forcing outPath is the download. The wrapper running is the derivation's own installCheckPhase,
+  # at build time; what the eval tier can see is the shell the derivation ships.
+  pig = s.featurePackage "pi";
+  pigPin = s.pkgs.tackPins._meta.pi;
   # The copies of one derivation that reached PATH. Absence is allowed — which GUI features a
   # host enables is the host's business — so the companion check below keeps this from going
   # vacuous on a host with no GUI feature at all.
@@ -122,20 +122,30 @@ let
     (ck "every package from a feature derivation is wrapped and on PATH exactly once"
       (lib.all wrappedOnce rawPkgs))
 
-    # The two features no real host enables yet: pi-bolt lands on PATH unwrapped (a plain
-    # binary, not a GPU app), ghostty lands wrapped exactly once.
+    # The two features no real host enables yet: pig lands on PATH unwrapped (a plain binary, not a
+    # GPU app), ghostty lands wrapped exactly once.
     (ck "a fixture host asking for hm-ghostty gets the wrapped package exactly once"
       ((lib.length (fxInstalled raw.ghostty))
         == 1
         && (lib.head (fxInstalled raw.ghostty)).outPath != raw.ghostty.outPath))
     # One package object carries both `pi` and `pi-start`, so the count is one, not two; the version
-    # is the release version the pinned tag carries, which is what a bump would move.
-    (ck "a fixture host asking for hm-pibolt gets it on PATH exactly once, unwrapped, at the pinned release"
-      ((lib.length (fxInstalled pibolt))
+    # One package object carries both `pig` and the `pi` wrapper, so the count is one, not two; the
+    # version is the release version the pinned tag carries, which is what a bump would move.
+    (ck "a fixture host asking for hm-pi gets it on PATH exactly once, unwrapped, at the pinned release"
+      ((lib.length (fxInstalled pig))
         == 1
-        && (lib.head (fxInstalled pibolt)).outPath == pibolt.outPath
-        && (lib.head (fxInstalled pibolt)).version == piboltPin.version
-        && (lib.head (fxInstalled pibolt)).meta.mainProgram == "pi"))
+        && (lib.head (fxInstalled pig)).outPath == pig.outPath
+        && (lib.head (fxInstalled pig)).version == pigPin.version
+        && (lib.head (fxInstalled pig)).meta.mainProgram == "pig"))
+    # The eval tier cannot run the wrapper, so it reads the shell the derivation ships: bin/pi sets
+    # PIG_USE_PI_DIRS and execs the copied pig, and the check stamps on the `version` subcommand --
+    # `pig --version` prints the Pi version pig follows, not the release this pin names.
+    (ck "hm-pi ships pi as a wrapper over the pinned pig, on Pi's directories, and stamps on the subcommand"
+      (lib.hasInfix "PIG_USE_PI_DIRS=1" pig.drvAttrs.installPhase
+        && lib.hasInfix "$out/bin/pi" pig.drvAttrs.installPhase
+        && lib.hasInfix "/bin/pig" pig.drvAttrs.installPhase
+        && lib.hasInfix " version | grep -q" pig.drvAttrs.installCheckPhase
+        && !(lib.hasInfix "--version" pig.drvAttrs.installCheckPhase)))
 
     # The pinned fork build is what the program module installs. The upstream wrapper inherits
     # pname/version from the unwrapped package, so `version` reads back as the pinned commit.

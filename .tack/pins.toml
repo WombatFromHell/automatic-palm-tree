@@ -147,7 +147,7 @@ type = "fixed"
 tag = "v{version}"
 tags_from = "https://github.com/brave/brave-browser/raw/refs/heads/master/CHANGELOG_DESKTOP.md"
 
-# zed, ghostty and pi-bolt are release assets: a fixed pin whose url names the asset, whose tag
+# zed, ghostty and pi are release assets: a fixed pin whose url names the asset, whose tag
 # pattern discovers the release, and whose sha256 is the asset's own hash. `tack update <pin>` moves
 # them; the tag pattern is what discovers the release.
 
@@ -162,13 +162,6 @@ tag = "v{version}"
 url = "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage"
 type = "fixed"
 tag = "v{version}"
-
-# The asset url names the tag, not the version numbers. The tag pattern is the channel filter:
-# the repo also publishes android-v*/ios-v*, which `bolt-v{version}` never matches.
-[inputs.pibolt]
-url = "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.xz"
-type = "fixed"
-tag = "bolt-v{version}"
 
 # Source archives, frozen by rev, so no `tack update` moves them. yazi is built by the
 # unstable package set, but the pin itself is set-independent.
@@ -195,3 +188,13 @@ tag = "v{version}"
 url = "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js"
 type = "fixed"
 unpack = "file"
+
+# PiG's linux asset is one static Go binary. Its tags are plain semver (`v0.9.0`), so there is no
+# channel to filter, and the asset name is what picks linux
+# amd64 out of the android/darwin/windows/arm64 releases and the `pig-acp-*`/`pig-standard-*` ones.
+# The pin is named for the program the feature exposes; the asset itself is `pig`.
+[inputs.pi]
+url = "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz"
+type = "fixed"
+unpack = "tarball"
+tag = "v{version}"

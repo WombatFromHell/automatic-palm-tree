@@ -34,7 +34,9 @@ tests/xilo.bats assert 42
 # 28 -> 33: methyl-test is the payload the push tier installs, so configs.nix guards the minimal
 # deployable environment it ships (channels, no docs, networkd, root's drive-login password, defaults).
 tests/configs.nix checks 33
-tests/home.nix checks 21
+# 21 -> 22: hm-pi (the PiG asset) is checked at eval too -- the wrapper and the subcommand stamp are
+# read off the derivation's shell, since forcing outPath would download the asset.
+tests/home.nix checks 22
 tests/mounts.nix checks 8
 tests/outputs.nix checks 15
 tests/wrap.nix checks 15

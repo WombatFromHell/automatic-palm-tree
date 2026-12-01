@@ -28,10 +28,10 @@ let
   lockVersion = n: pins._meta.${n}.version or pins._meta.${n}.rev;
 
   # Pins whose derivation this suite forces, plus the ones tests/dsh.nix and tests/piweb.nix own.
-  migrated = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank" "xilo"];
+  migrated = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo"];
 
   # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
-  assetPins = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank" "xilo"];
+  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo"];
 
   # Brave ships one release as three pins, so every Brave attribute reads the same three names.
   bravePins = ["brave" "brave-checksum" "brave-checksum-asc"];

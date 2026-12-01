@@ -16,7 +16,7 @@
     "nixgl": "github:nix-community/nixGL",
     "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.gz",
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
-    "pibolt": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.xz",
+    "pi": "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
@@ -157,13 +157,13 @@
     "narHash": "sha256-OKvZpNQnLc24N/vuklyiHDYmFT4ZQRb5b3Rovh1/Hkg=",
     "lastModified": 1795983772
   },
-  "pibolt": {
+  "pi": {
     "type": "fixed",
-    "url": "https://github.com/opensec-git/Pi-Bolt/releases/download/bolt-v1.4.0/pi-bolt-linux-x64.tar.xz",
-    "sha256": "sha256-cHVmi7H97tw0Lzt6VSmM+tpu2t+/oJiUDrcGySG+rSc=",
+    "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.9.0/pig-0.9.0-linux-amd64.tar.gz",
+    "sha256": "sha256-0suV9ifuAMuNdbQawuiiT5f2a44ILS5OCiMu7xMpHKw=",
     "unpack": "tarball",
-    "tag": "bolt-v1.4.0",
-    "version": "1.4.0"
+    "tag": "v0.9.0",
+    "version": "0.9.0"
   },
   "piweb": {
     "type": "github",

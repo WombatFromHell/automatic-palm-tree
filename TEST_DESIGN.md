@@ -343,7 +343,7 @@ flowchart TD
     C8["nix.package is upstream Nix, not Lix (a Lix evaluator costs ~450MB more per host config);<br/>wl-watcher execs store paths only, and installs what its script calls"]
   end
   subgraph home["home.nix — forces the standalone HM config"]
-    H1["builder facts: username, homeDirectory, genericLinux target;<br/>plus a fixture host asking for two features no real host lists (hm-ghostty, hm-pibolt),<br/>each of which must reach PATH exactly once"]
+    H1["builder facts: username, homeDirectory, genericLinux target;<br/>plus a fixture host asking for two features no real host lists (hm-ghostty, hm-pi),<br/>each of which must reach PATH exactly once"]
     H2["features + packages the profile and the host contribute;<br/>hm-base ships packages, not program flags;<br/>expectations come from the host's own module and from what the config installs,<br/>so a host gaining or losing a feature stays green"]
     H3["nixGL wrapper names; packages set on this non-NixOS host;<br/>the host uses the default wrapper (mesa); every package from a feature derivation<br/>is wrapped (outPath differs from _package.nix's) and on PATH exactly once,<br/>with a companion check that at least one is installed so this cannot go vacuous"]
   end
@@ -559,7 +559,7 @@ flowchart TD
   N --> N6["other architectures: every host is x86_64-linux,<br/>so the per-system pin boundaries are not exercised"]
   N --> N7["assertion text: NixOS assertions are data on .config.assertions,<br/>they never throw at eval, so we assert the collected list"]
   N --> N8["warnings observed at eval: they go to the CLI, not into a derivation log.<br/>The build tier fails them via modules/warnings-gate.nix"]
-  N --> N9["store layouts beyond the three proven: hm-ghostty's AppDir, hm-brave's rpm<br/>and hm-yazi's completion layout. ank, dsh, piweb, xilo, zed, dmemcg, korthos,<br/>lsfg and pi-bolt unpack real vendor assets whose fixture would have to download<br/>them; pi-bolt checks its own layout at build time through installCheckPhase"]
+  N --> N9["store layouts beyond the three proven: hm-ghostty's AppDir, hm-brave's rpm<br/>and hm-yazi's completion layout. ank, dsh, piweb, xilo, zed, dmemcg, korthos,<br/>lsfg and pig unpack real vendor assets whose fixture would have to download<br/>them; each checks its own layout at build time through installCheckPhase"]
 ```
 
 The twelve `features/*/_package.nix` derivations are covered on their **input** side by
@@ -570,12 +570,12 @@ installPhase over a synthetic AppDir, `tests/brave-layout.nix` proves hm-brave's
 re-running its installPhase over a synthetic rpm payload, `tests/yazi-install.nix` proves hm-yazi's
 completion, man and icon layout by re-running its postInstall over the sources actually pinned, and
 the wrap is proven at eval by `tests/wrap.nix`. The other nine (`hm-ank`, `hm-dsh`, `hm-piweb`,
-`hm-xilo`, `hm-zed`, `nixos-dmemcg`, `nixos-korthos`, `nixos-lsfg`, `hm-pibolt`) unpack assets
+`hm-xilo`, `hm-zed`, `nixos-dmemcg`, `nixos-korthos`, `nixos-lsfg`, `hm-pi`) unpack assets
 whose fixture would have
-to download them, so they stay input-side only; hm-pibolt additionally runs `pi --version` and
-`pi-start --help` from the store path in its own `installCheckPhase`, so a broken interpreter
-rewrite or a tree moved away from the binary fails the build rather than the activation. methyl-bazzite
-lists `hm-pibolt`, so that check runs on a real rebuild.
+to download them, so they stay input-side only; hm-pi additionally stamps on `pig version` and runs
+its `pi` wrapper in its own `installCheckPhase`, so a wrong asset, or a wrapper that does not move
+pig onto Pi's directories, fails the build rather than the activation. methyl-bazzite
+lists `hm-pi`, so that check runs on a real rebuild.
 
 Deliberately skipped: per-feature coverage of all 41 modules. Feature modules are exercised
 through the hosts that enable them — 39 of 41 are enabled by at least one host, so they evaluate

@@ -3,8 +3,9 @@
 # store layout. The build's own exit status is the assertion: the helper's installCheckPhase runs
 # inside it. Nothing is fetched -- the "asset" is text this file writes.
 #
-# Both shapes the shipped callers use are built: a directory asset holding the executable beside a
-# LICENSE (features/hm-ank), and a pin whose path IS the single-file binary (features/hm-xilo).
+# All three shapes the shipped callers use are built: a directory asset holding the executable
+# beside a LICENSE (features/hm-ank), a pin whose path IS the single-file binary (features/hm-xilo),
+# and a release whose stamp is a subcommand rather than a flag (features/hm-pi).
 let
   s = import ./support.nix;
   inherit (s) pkgs lib;
@@ -60,17 +61,39 @@ let
     homepage = "https://example.test/tool";
     license = lib.licenses.mit;
   };
+
+  # A release that stamps on a subcommand: pig prints its version on `pig version`, and `pig
+  # --version` prints the Pi version pig follows. This stub answers `version` ONLY, so a helper that
+  # hardcoded `--version` fails this build instead of passing it.
+  subStamp = pkgs.writeShellScript "tool-sub-linux-amd64" ''
+    if [ "$1" = "version" ]; then echo "tool 1.2.3"; exit 0; fi
+    echo "stub asset: stamps on the version subcommand only" >&2
+    exit 1
+  '';
+
+  subPkg = pkgs.callPackage helper {
+    inherit pin;
+    src = subStamp;
+    pname = "tool-sub";
+    binary = "$src";
+    mainProgram = "tool";
+    versionArgs = "version";
+    description = "fixture: a pinned release asset whose stamp is a subcommand";
+    homepage = "https://example.test/tool-sub";
+    license = lib.licenses.mit;
+  };
   # The check text the helper ships is routed through pkgs.writeShellScript: the phase text
   # contains double quotes, which interpolating inside a quoted string would break, and the
   # wrapper shellchecks it on the way - the eval gate cannot lint a module's shell.
   checkScript = pkgs.writeShellScript "pin-stamp-check" dirPkg.drvAttrs.installCheckPhase;
 in
-  pkgs.runCommand "pinned-release-layout" {dependsOn = [dirPkg filePkg];} ''
+  pkgs.runCommand "pinned-release-layout" {dependsOn = [dirPkg filePkg subPkg];} ''
     set -e
 
-    # One executable, named for the program the meta promises, in both shapes.
+    # One executable, named for the program the meta promises, in all three shapes.
     test -x "${dirPkg}/bin/tool"
     test -x "${filePkg}/bin/tool"
+    test -x "${subPkg}/bin/tool"
     test ! -e "${dirPkg}/tool"
     test -e "${dirPkg}/share/licenses/tool-cli/LICENSE"
 
