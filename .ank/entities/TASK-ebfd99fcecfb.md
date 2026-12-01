@@ -9,8 +9,6 @@ status: done
 scope:
   - flake.nix
   - lib/default.nix
-  - features/nixos-disko/nixos.nix
-  - tests/disko.nix
   - tests/suite.nix
   - lib/host-options.nix
   - tests/support.nix
@@ -28,7 +26,7 @@ proof:
     verifier: gate@dc484de6fdb9
     via: verifier
 schema: 4
-version: 3
+version: 4
 ---
 
 The guard is the part worth building first: it costs nothing at eval and makes the destructive shape impossible before any host declares a layout. It is a module assertion in the feature module, read back as a nix-unit attribute through tests/support.nix's bareEval and failingAssertions, the way tests/caches.nix reads modules/caches.nix.
