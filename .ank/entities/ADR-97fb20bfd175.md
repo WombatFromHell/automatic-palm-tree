@@ -16,8 +16,8 @@ scope:
 constraint: |
   Every entry in a host fileSystems is mounted under the install root before nixos-install runs: terraform.sh mounts each subvolume of the tree it creates at the path that host mounts it at, with the root options, and install.sh deploy refuses before the prompt while any declared mount is not live under the root.
 enforced_by:
-  - terraform.sh#owned_run
   - install.sh#deploy
+  - lib/drive-owned.sh#owned_run
 amends: [ADR-eaca61b85782]
 ratified: 2547c1170146
 anchor: d9f02c6c51fed3697043b229f3b96cf94e5a1a67
@@ -25,7 +25,7 @@ verified:
   - by: josh@methyl-bazzite
     at: 2026-11-08T20:42:46Z
 schema: 4
-version: 2
+version: 3
 ---
 
 ADR-eaca61b85782 fixed the *names* of the btrfs tree (layout parity) but never said the tree is mounted, and its "@swap created but unmounted" line already contradicts the host configs, which mount /var/lib/swap from @swap. The gap is not cosmetic.

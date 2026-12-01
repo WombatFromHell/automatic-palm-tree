@@ -15,15 +15,15 @@ scope:
 constraint: |
   A recipe declares the filesystem identities it formats; where it declares none terraform.sh derives them from the recipe and hands them to mkfs, --record writes them into the recipe file it was given rather than onto the drive, and deploy refuses a recipe that mounts a partition declaring none.
 enforced_by:
-  - terraform.sh#format_blank
-  - terraform.sh#record_recipe
   - install.sh#deploy
   - lib/filesystems.nix#mountsFromRecipe
+  - lib/drive-mount.sh#format_blank
+  - lib/drive-verify.sh#record_recipe
 amends: [ADR-8cd71b226ffb]
 ratified: 6c44870467b9
 anchor: 6d17873cde84bdc3c20f4b70eafecae021bbcb94
 schema: 4
-version: 1
+version: 2
 ---
 
 A uuid read off the drive after the fact is impure: the config the flake derives from the recipe mounts a filesystem whose identity the recipe did not know until the run finished, so the install needs a fold step that copies `blkid` output back into the repo before the closure can be built. That fold is what made `--record` write `<mount>/terraform.json`, and it is why a first install could never boot its own generation.

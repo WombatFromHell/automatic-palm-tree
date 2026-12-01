@@ -16,8 +16,8 @@ constraint: |
   A recipe entry may declare `uuid`; when it does the derived mount device is `/dev/disk/by-uuid/<uuid>`, a terraform run records the UUIDs the drive actually carries into `<mount>/terraform.json`, and `deploy` refuses a recipe that mounts a partition declaring none.
 enforced_by:
   - lib/filesystems.nix#mountsFromRecipe
-  - terraform.sh#record_recipe
   - install.sh#deploy
+  - lib/drive-verify.sh#record_recipe
 amends: [ADR-62773e12d275]
 ratified: 82249cb97b06
 anchor: 9cad847f2320b98dded70659c3c113d8bb7e49f8
@@ -25,7 +25,7 @@ verified:
   - by: josh@methyl-bazzite
     at: 2026-11-09T01:52:16Z
 schema: 4
-version: 2
+version: 3
 ---
 
 A label is unique only inside one drive. Every host here declares the same two labels (`boot`,
