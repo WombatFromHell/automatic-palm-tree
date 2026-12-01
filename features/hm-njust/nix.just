@@ -11,13 +11,13 @@
 # lists them and the build says so. Anything else is forwarded verbatim to the client, so
 # `--option name value` works everywhere. A token that starts with `-` is a flag, short or
 # long, so `-L` and `-v` reach the client instead of becoming the target; only the flags
-# listed in `_deploy` consume a value token (`nix build`'s `-o`/`-I`/`-f` and
-# `nixos-rebuild`'s `-p`), so a boolean flag never eats the target. This
+# listed in `_deploy` and `_nh` consume a value token (`nix build`'s `-o`/`-I`/`-f` and
+# `nixos-rebuild`'s `-p`), so a boolean flag never eats the target; a value-consuming flag with
+# nothing after it is refused, never sent empty. This
 # nix rejects `--flag=value`, so a value cannot be attached. ponytail: option
 # values must be one token (a multi-word value gets split and the client rejects
 # it loudly — see the interpolation note above); `--with-xilo` is helper-level like
 # nix.fish's `_nfb` strips it: it is
-# acted on here (push the built closure to the xilo cache) and never forwarded.
 # acted on here (push the built closure to the xilo cache) and never forwarded. The nh recipes
 # (`nhm`, `nos`) drop `--sudo` (nh elevates through its own `-e/--elevation-strategy`) and refuse
 # `--with-xilo` (nh keeps its result in a temp dir, so there is no out-link to push).
