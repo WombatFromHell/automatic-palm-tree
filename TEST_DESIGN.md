@@ -39,7 +39,7 @@ root.
 ```mermaid
 flowchart TD
   R["tests/run.sh"] --> N["tests/nix-eval.sh<br/>transient systemd scope per capped step<br/>(MemoryMax / MemoryHigh / MemorySwapMax)<br/>peak= reported on stderr"]
-  R --> LN["shipped shell lint<br/>shellcheck over the scripts writeShellApplication never sees:<br/>bootstrap.sh, lib/cache-check.sh, lib/style.sh, lib/mdrender.sh, install.sh,<br/>terraform.sh, lib/confirm.sh, features/hm-brave/verify.sh,<br/>features/hm-creds/credsctl.sh, features/hm-xilo/xilo.sh, the pinentry + nasmount scripts"]
+  R --> LN["shipped shell lint<br/>shellcheck over the scripts writeShellApplication never sees:<br/>bootstrap.sh, lib/cache-check.sh, lib/style.sh, lib/mdrender.sh, install.sh,<br/>terraform.sh + lib/drive-*.sh (the drive modules it reads), lib/confirm.sh,<br/>features/hm-brave/verify.sh, features/hm-creds/credsctl.sh,<br/>features/hm-xilo/xilo.sh, the pinentry + nasmount scripts"]
   R --> DV["nix develop resolves tack, disk and parallel tools<br/>curl jq nix bats parallel shellcheck shfmt nix-unit gnupg tack<br/>+ sfdisk blkid mkfs.vfat mkfs.ext4 mcopy"]
   N --> U["tests/suite.nix<br/>nix-unit test* attributes in one process<br/>filesystems, package-flags, ank, dsh, piweb, pins, caches, warnings,<br/>ptrace, niri-watcher, swap, oomd, loader + two tripwires;<br/>a failing attribute prints its own diff<br/>skip when nix-unit is absent from the devShell"]
   N --> G["eval suites, one process each<br/>tests/home.nix, mounts.nix, outputs.nix, wrap.nix<br/>via nix eval --impure --file"]
@@ -265,7 +265,7 @@ wave: the six fixture builds go first, inside their own subshell, and the heavy 
 most three in flight (four heavy evals stacked is ~2.5GB, and the caps are per scope, not global).
 The shell lint is a job in that same window, and the two bats tiers run
 at the same time. Measured today on this box: the whole gate ~54s warm, **22 verdict lines** — 20
-`ok`, 2 drive-tier skips — shell lint (13 files, globbed over every shipped helper), the devShell
+`ok`, 2 drive-tier skips — shell lint (21 files, globbed over every shipped helper), the devShell
 tool check (one `nix develop` resolves every tool the gate needs, ~462MB), one `nix-unit` run of
 217 attributes, 4 eval suites, 6 fixture builds, 3 host configs, the mocked rebuild, the stub bats
 tier (12 suites, 357 tests) as one parallel bats call, `terraform.bats` (95 tests) inside

@@ -56,6 +56,8 @@ tests/             # eval-only suite (see TEST_DESIGN.md); nix-eval.sh caps each
 bootstrap.sh       # day-zero switch: cache urls/keys via --option, then switch
 install.sh         # staged installer: prepare / terraform / deploy / postdeploy / reboot
 terraform.sh       # the only thing here that touches a drive (ADR-b77ec913151f)
+lib/drive-*.sh     #   the drive work terraform.sh reads, one concern per module: identity,
+                   #   recipe, table, resolve, mount, emit, verify, owned
 lib/confirm.sh     # one confirm per destructive step, shared by install.sh and terraform.sh
 ```
 
