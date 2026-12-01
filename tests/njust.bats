@@ -77,6 +77,11 @@ EOF
     stub "$tool" <<EOF
 #!/usr/bin/env bash
 echo "$tool \$*" >> "$calls"
+# Argument boundaries, recorded as tokens like the nix stub, so a value-flag pair can be asserted
+# and a refusal can be shown to reach no client at all.
+argv=${tool}-argv
+for a in "\$@"; do argv="\$argv[\$a]"; done
+echo "\$argv" >> "$calls"
 exit \${${env_name}_EXIT:-0}
 EOF
   done
@@ -579,6 +584,23 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   assert_out 'nix-env --delete-generations 14d -v'
   assert_out 'nix-collect-garbage --delete-old -v'
   assert_out 'nix-store --optimise -v'
+}
+
+@test "_nh refuses a one-value flag with nothing after it, and pairs it with a real value" {
+  run njust nos -p
+  assert_status 1
+  assert_out "Error: '-p' needs a value"
+  assert_no_call '^nh '
+  run njust nhm build -c
+  assert_status 1
+  assert_out "Error: '-c' needs a value"
+  assert_no_call '^nh '
+  run njust nos -p /nix/var/nix/profiles/system --dry-run
+  assert_status 0
+  assert_call 'nh-argv\[os\]\[switch\]\[-p\]\[/nix/var/nix/profiles/system\]'
+  run njust nhm build -c methyl-bazzite --dry-run
+  assert_status 0
+  assert_call 'nh-argv\[home\]\[build\]\[-c\]\[methyl-bazzite\]'
 }
 
 @test "nh's own clean subcommands are passed verbatim through _clean" {
