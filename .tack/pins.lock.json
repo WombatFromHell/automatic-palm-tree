@@ -3,9 +3,9 @@
     "ank": "https://github.com/haksolot/ank/releases/download/{tag}/ank-{version}-x86_64-unknown-linux-musl.tar.gz",
     "beryl-gamemode": "github:WombatFromHell/beryl-gamemode",
     "beryl-utils": "github:WombatFromHell/beryl-utils",
-    "brave": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb",
-    "brave-checksum": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256",
-    "brave-checksum-asc": "fixed:https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc",
+    "brave": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb",
+    "brave-checksum": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256",
+    "brave-checksum-asc": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc",
     "dsh": "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
     "home-manager": "github:nix-community/home-manager/release-26.05",
@@ -51,27 +51,27 @@
   },
   "brave": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb",
-    "sha256": "sha256-LZ0eZk79YDQ8dzJMg2vkAsvlfOElSZdVhN+n0HPxVqU=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-browser_1.100.59_amd64.deb",
+    "sha256": "sha256-7/KSV8VpdKeddKqMFo1QYlV9o2wMgsjCQS3nD9yxeGE=",
     "unpack": "file",
-    "tag": "v1.100.58",
-    "version": "1.100.58"
+    "tag": "v1.100.59",
+    "version": "1.100.59"
   },
   "brave-checksum": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb.sha256",
-    "sha256": "sha256-hF6NRblxehpcBD1Hek0Bs1nxYZEpF7QgzKSkj/sfp3M=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-browser_1.100.59_amd64.deb.sha256",
+    "sha256": "sha256-zeFEITnYlDQXUHbGyhC7+GHgvhGJN1NPOnmQInxDums=",
     "unpack": "file",
-    "tag": "v1.100.58",
-    "version": "1.100.58"
+    "tag": "v1.100.59",
+    "version": "1.100.59"
   },
   "brave-checksum-asc": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.58/brave-browser_1.100.58_amd64.deb.sha256.asc",
-    "sha256": "sha256-7rdhN/7YOMJGEbZlvAZkYfCPoX1KzsteV5Fbrh9A0AM=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-browser_1.100.59_amd64.deb.sha256.asc",
+    "sha256": "sha256-r97YAc7AdHxD5DkxDWffSv2n7Kom766cJ73EDfpf5Lk=",
     "unpack": "file",
-    "tag": "v1.100.58",
-    "version": "1.100.58"
+    "tag": "v1.100.59",
+    "version": "1.100.59"
   },
   "dsh": {
     "type": "github",
@@ -98,18 +98,18 @@
     "type": "github",
     "owner": "nix-community",
     "repo": "home-manager",
-    "rev": "6480d7d8533b88c78cc6dcda395ab89cd546e450",
-    "narHash": "sha256-XYoMPsqRFZ6jOaYI1KAAu8fzqif4tkCX8mhEKrViDXQ=",
-    "lastModified": 1795325060,
+    "rev": "8427ce843886296bcba163ed3c6ed4368a676362",
+    "narHash": "sha256-x/SIRUpSU0EhjeubHPUexVVUCHiPXn2sgLF+W106x8M=",
+    "lastModified": 1796054176,
     "public": true
   },
   "kait2en": {
     "type": "github",
     "owner": "LukeChannings",
     "repo": "KaiT2en-NixOS",
-    "rev": "c34a3d0a5c900b3d8a1764963546c44c8e25ebab",
-    "narHash": "sha256-jzCdhNtC9cD48W6CezYEoRsWoAt1tjeM0/CXLfGvZqk=",
-    "lastModified": 1794954957,
+    "rev": "e1611044674673361a86f1ea21f2e465b4505feb",
+    "narHash": "sha256-cNcPsQv8jUdxpWjbh9PFR6RLjHKb4258lLWlBJXTMas=",
+    "lastModified": 1795800562,
     "public": true
   },
   "mermaid": {
@@ -131,9 +131,9 @@
     "type": "github",
     "owner": "xddxdd",
     "repo": "nix-cachyos-kernel",
-    "rev": "1c58b5ecf39360364ecd66ae36a867e144e2caf7",
-    "narHash": "sha256-B2K5hSEQpVT+IUsl7mH0alfoa+5J2bV90LO/lV9aDR8=",
-    "lastModified": 1795906640,
+    "rev": "dedfae9f61481793ba3c9bdee5bedcf5ca40402f",
+    "narHash": "sha256-Ba7RuETHu0lGb29CDkVfl48AgOmc1T4XukyYZhsM63Q=",
+    "lastModified": 1795994508,
     "public": true
   },
   "nixgl": {
@@ -147,15 +147,15 @@
   },
   "nixpkgs": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1018852+rev-b349185bb79c7cf7ad8ea8c097931730bf473c71/01a20c0c-3b43-7040-b2c8-80f62c4a6b8b/source.tar.gz?rev=b349185bb79c7cf7ad8ea8c097931730bf473c71&revCount=1018852",
-    "narHash": "sha256-IfuPcOpwC+bYvBdtUhA9hHhY7xV7k9T5LeOTZFiJB4o=",
-    "lastModified": 1795498460
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1019370+rev-0dc498bfe49baeb18b0f9891e800b53bb2603193/01a2301e-e4b9-7e73-a1d3-edef507a3e1c/source.tar.gz?rev=0dc498bfe49baeb18b0f9891e800b53bb2603193&revCount=1019370",
+    "narHash": "sha256-s/0jq8usZtLVOolYBwmyUmd3JsfAu7w3FU+a0dgMqSY=",
+    "lastModified": 1796103662
   },
   "nixpkgs-unstable": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1131287+rev-78cc855faf4382e44b781c23bf9f456b924ef0e2/01a222ad-f804-7690-807a-e8b11dc5db85/source.tar.gz?rev=78cc855faf4382e44b781c23bf9f456b924ef0e2&revCount=1131287",
-    "narHash": "sha256-lyvlcjA/bJySrgwKiEoIYFNkDJM6aOck6/9gGRm9He4=",
-    "lastModified": 1795878158
+    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1132319+rev-e713fda5ec9fad59317d86214b1ee646a11896ea/01a228f9-861a-7cc3-8ceb-c69d6573ece6/source.tar.gz?rev=e713fda5ec9fad59317d86214b1ee646a11896ea&revCount=1132319",
+    "narHash": "sha256-OKvZpNQnLc24N/vuklyiHDYmFT4ZQRb5b3Rovh1/Hkg=",
+    "lastModified": 1795983772
   },
   "pibolt": {
     "type": "fixed",
