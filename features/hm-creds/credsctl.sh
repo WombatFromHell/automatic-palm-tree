@@ -54,7 +54,7 @@ tilde() {
 # overrides still outrank a root.
 age_root="$(tilde "${AGE_ROOT:-$HOME/.config/sops}")"
 creds_root="$(tilde "${CREDS_ROOT:-$HOME/.local/share/credentials}")"
-# The store, one chain so every caller -- xilo-wrapped, njust's _push -- reads the same directory:
+# The store, one chain so every caller -- xilo-wrapped, njust's xilo-push -- reads the same directory:
 # CREDS_DIR for a store you point somewhere else, CREDENTIALS_DIRECTORY (what systemd sets for
 # generated credentials), CREDS_ROOT for the whole store a flake deploys, and systemd's own as the
 # default. The rules and recipient files stay beside CREDS_ROOT, not the unit's directory.

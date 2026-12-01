@@ -82,7 +82,7 @@ nas_flake := env_var_or_default("NAS_ROOT", env_var("HOME") + "/Projects/nasty-c
 nas_cache := "--option extra-substituters https://nasty.cachix.org --option extra-trusted-public-keys nasty.cachix.org-1:s+X88yw6+asphCNphTId/RQZHfmDF4fQ0uyzEz5SxLc="
 
 # xilo cache a built closure is pushed to. A push always requires a token, so credentials come
-# from XILO_URL/XILO_TOKEN or a saved `xilo login` profile; `_push` resolves them in the order your
+# from XILO_URL/XILO_TOKEN or a saved `xilo login` profile; `xilo-push` resolves them in the order your
 # fish helper did. The cache name only: url/key stay in modules/cache-registry.nix.
 xilo_cache := env_var_or_default("XILO_CACHE", "default/xilopkgs")
 # One elevation prefix: sudo's env_reset drops your PATH, so Nix's bin dir goes first and your
@@ -359,7 +359,7 @@ eval attr *args: (build attr "{{ out_dir }}/nix-eval-result" "--dry-run" args)
 # `nix build --out-link` created, verbatim (the trailing `-` was nix-fast-build's
 # prefix convention, which left with the client in 3e8ba15); `result`/`toplevel` are
 # the shapes other clients leave behind. One place resolves a link — `_activate`,
-# `_remote_activate` and `_push` all call this.
+# `_remote_activate` and `xilo-push` all call this.
 _resolve out_link:
     #!/usr/bin/env bash
     set -uf pipefail
@@ -367,31 +367,67 @@ _resolve out_link:
     [[ -n "$closure" ]] || { echo "Error: no closure at {{ out_link }}" >&2; exit 1; }
     echo "$closure"
 
-# Push a closure (and its dependency closure) to the xilo cache. Reached through
-# `_deploy --with-xilo` (the built closure at the out-link) and mode `push` (the generation
-# already active in a profile), so "push without rebuilding" is `njust os-push-active`.
-#
-# Credentials are hm-xilo's job: `xilo-wrapped` fills XILO_URL/XILO_TOKEN from credsctl
-# records for whatever subcommand it runs, so this recipe never touches a secret — it only names
-# the cache (the XILO_CACHE record if there is one, else xilo_cache). A 401 means the token is not
-# live; `xilo-wrapped status` prints the profile, scope and expiry actually in use.
-_push out_link cache=xilo_cache:
+# Credentials are hm-xilo's job: `xilo-wrapped` fills XILO_URL/XILO_TOKEN from credsctl records
+# for whatever subcommand it runs, so this recipe never touches a secret — it only names the
+# cache (the XILO_CACHE record if there is one, else xilo_cache). A 401 means the token is not
+# live; `xilo-wrapped status` prints the profile, scope and expiry actually in use. Reached
+# through `_deploy --with-xilo` (the built closure at the out-link) and mode `push`, and both
+# `xilo-push hm` and `xilo-push hm 300` go through it, so the cache and the credential lookup
+# live in one place. Scope only says where the default profile lives: `_resolve` walks profile
+# -> generation link -> store path, so an id, a profile and a bare closure are the same call.
+# Push has no client, so `--dry-run` previews here and every other flag belongs to a build recipe.
+# Push a closure to the xilo cache: any closure path (store path, profile, generation link); hm or os pushes that scope's active generation, optionally by generation id.
+xilo-push *args:
     #!/usr/bin/env bash
     set -uf pipefail
+    arr=({{ args }})
+    scope=os
+    seen_scope=false
+    target=""
+    dry=false
+    for a in "${arr[@]}"; do
+        case "$a" in
+        --dry-run) dry=true ;;
+        -*) echo "Error: xilo-push uploads one closure and takes no flags; '$a' belongs to a build recipe" >&2; exit 1 ;;
+        hm|os)
+            [[ "$seen_scope" == false ]] || { echo "Error: xilo-push uploads one closure; '$a' is a second scope" >&2; exit 1; }
+            scope="$a"; seen_scope=true ;;
+        *)
+            [[ -z "$target" ]] || { echo "Error: xilo-push uploads one closure; '$a' is a second one" >&2; exit 1; }
+            # A closure is absolute, an id is the digits `list-hm`/`list-os` print; anything
+            # else is a scope nobody can push to.
+            [[ "$a" == /* || "$a" =~ ^[0-9]+$ ]] || { echo "Error: push scope '$a' is not hm or os; pass a closure path or a generation id" >&2; exit 1; }
+            target="$a" ;;
+        esac
+    done
     command -v xilo-wrapped > /dev/null 2>&1 || { echo "Error: no xilo-wrapped on PATH — enable the hm-xilo feature to push" >&2; exit 1; }
+    profile="{{ hm_profile }}"
+    [[ "$scope" == os ]] && profile="{{ sys_profile }}"
+    # An id is a generation this host has built, kept as its own `<name>-<id>-link` beside
+    # the profile — the path `list-hm`/`list-os` prints, without parsing that output.
+    id=""
+    [[ "$target" =~ ^[0-9]+$ ]] && { id="$target"; target="$profile-$target-link"; }
+    # Only the default names a profile, so a missing system profile is a fact about this host,
+    # not about a closure someone handed you.
+    [[ -n "$target" ]] || {
+        [[ "$scope" == os ]] && [[ ! -e "$profile" ]] && { echo "Error: no system profile at $profile on this host; push home with 'njust xilo-push hm'" >&2; exit 1; }
+        target="$profile"
+    }
+    [[ -e "$target" ]] || {
+        [[ -n "$id" ]] && { echo "Error: no generation $id in $profile" >&2; exit 1; }
+        echo "Error: no closure at $target" >&2; exit 1
+    }
     # `_resolve` prints its own error; a failed resolve must not continue with an empty path.
-    closure=$(just --justfile "{{ justfile() }}" _resolve "{{ out_link }}") || exit 1
-    target="{{ cache }}"
+    closure=$(just --justfile "{{ justfile() }}" _resolve "$target") || exit 1
+    cache="{{ xilo_cache }}"
     status=0
-    # credsctl owns the store location (CREDS_DIR, else CREDENTIALS_DIRECTORY, else systemd's
-    # store), so the cache name is looked up with no path spelled here.
     val=$(credsctl decrypt XILO_CACHE) || status=$?
     # 2 = no such record, and a missing credsctl is the same thing here: the default cache name.
     # Anything else is a real decrypt failure and must not push to the wrong cache.
     [[ "$status" == 3 ]] && { echo "Error: cannot decrypt XILO_CACHE" >&2; exit 1; }
-    [[ "$status" == 0 ]] && target="$val"
-    xilo-wrapped push "$target" "$closure"
-
+    [[ "$status" == 0 ]] && cache="$val"
+    [[ "$dry" == true ]] && { echo "would push: $closure → xilo cache $cache"; exit 0; }
+    xilo-wrapped push "$cache" "$closure"
 # Activate a built closure on THIS host. switch-to-configuration needs root; home-manager's
 # activate takes no argument (it parses only --driver-version) and runs as the user, which
 # updates the HM profile itself. --dry-run never gets here: _deploy stops first.
@@ -495,6 +531,10 @@ _deploy scope="hm" mode="switch" *args:
     rebuild)   attr="{{ flake }}#$host"; link=""; profile="{{ sys_profile }}" ;;
     *) echo "Error: unknown deploy scope '{{ scope }}'" >&2; exit 1 ;;
     esac
+    # What to upload: mode `push` names the scope, whose active profile is xilo-push's default;
+    # `--with-xilo` names the out-link it just built.
+    push_arg="$link"
+    [[ "{{ mode }}" == push ]] && push_arg="{{ scope }}"
     if [[ "{{ scope }}" == rebuild ]]; then
         # nixos-rebuild builds straight into the profile — there is no out-link to push.
         [[ "$push" == true ]] && { echo "Error: --with-xilo needs a build out-link; use 'njust os-build --with-xilo'" >&2; exit 1; }
@@ -537,7 +577,7 @@ _deploy scope="hm" mode="switch" *args:
         fi
     fi
     if [[ "$dry" == true ]]; then
-        # The cache name is resolved by _push (it can come from the XILO_CACHE credential), so the
+        # The cache name is resolved by xilo-push (it can come from the XILO_CACHE credential), so the
         # preview names the thing it will look up rather than a name it might not use.
         [[ "$push" == true ]] && echo "would push: $link → xilo cache (the name in the XILO_CACHE credential, else the default)"
         [[ -n "$action" ]] && echo "would activate: $link via $action${remote:+ on $remote}"
@@ -561,7 +601,7 @@ _deploy scope="hm" mode="switch" *args:
     # Push after activation: a cache push is a convenience, and a cache that rejects the
     # token must never stop your config from applying. Build-only modes push, no activation.
     if [[ "$push" == true ]]; then
-        just --justfile "{{ justfile() }}" _push "$link" || { echo "Error: xilo push failed for $link" >&2; exit 1; }
+        just --justfile "{{ justfile() }}" xilo-push "$push_arg" || { echo "Error: xilo push failed for $link" >&2; exit 1; }
     fi
 
 # --- home-manager ------------------------------------------------------------

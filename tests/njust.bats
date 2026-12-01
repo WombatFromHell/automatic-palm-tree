@@ -49,12 +49,12 @@ echo "xilo-env XILO_URL=\${XILO_URL:-none} XILO_TOKEN=\${XILO_TOKEN:+set} XILO_C
 exit \${XILO_EXIT:-0}
 EOF
   # credsctl decrypt KEY: the stub is the record contents, and exit 2 means "no record" — which
-  # _push only looks up XILO_CACHE; hm-xilo supplies URL/TOKEN (see tests/xilo.bats).
+  # xilo-push only looks up XILO_CACHE; hm-xilo supplies URL/TOKEN (see tests/xilo.bats).
   stub credsctl <<EOF
 #!/usr/bin/env bash
 if [ -n "\${CREDS_FAIL:-}" ]; then exit "\${CREDS_FAIL}"; fi
 if [ "\$1" = decrypt ]; then
-  # Mimics credsctl's store chain, so _push is tested through the same override CREDENTIALS_DIRECTORY uses.
+  # Mimics credsctl's store chain, so xilo-push is tested through the same override CREDENTIALS_DIRECTORY uses.
   rec="\${CREDS_DIR:-\${CREDENTIALS_DIRECTORY:-\$stubs/creds-none}}/\$2.cred"
   if [ ! -e "\$rec" ]; then exit 2; fi
   cat "\$rec"
@@ -546,51 +546,51 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   rm -rf "$d"
 }
 
-@test "_push hands xilo-wrapped the resolved store path" {
+@test "xilo-push hands xilo-wrapped the resolved store path" {
   d="$(mktemp -d)"
   mkdir -p "$d/closure"
   ln -sfn "$d/closure" "$d/link"
-  PATH="$stubs:$PATH" just --justfile "$justfile" _push "$d/link"
+  PATH="$stubs:$PATH" just --justfile "$justfile" xilo-push "$d/link"
   assert_call "^xilo-wrapped push default/xilopkgs $d/closure$"
   rm -rf "$d"
 }
 
-@test "_push names the cache and leaves credentials to hm-xilo's wrapper" {
+@test "xilo-push names the cache and leaves credentials to hm-xilo's wrapper" {
   d="$(mktemp -d)"
   mkdir -p "$d/closure" "$d/creds"
   ln -sfn "$d/closure" "$d/link"
   printf 'https://xilo.test\n' >"$d/creds/XILO_URL.cred"
   printf 'secret-token\n' >"$d/creds/XILO_TOKEN.cred"
-  PATH="$stubs:$PATH" CREDENTIALS_DIRECTORY="$d/creds" just --justfile "$justfile" _push "$d/link"
+  PATH="$stubs:$PATH" CREDENTIALS_DIRECTORY="$d/creds" just --justfile "$justfile" xilo-push "$d/link"
   assert_call "^xilo-wrapped push default/xilopkgs $d/closure$"
   # The recipe exports nothing: the wrapper decrypts URL/TOKEN for its own child.
   assert_call '^xilo-env XILO_URL=none XILO_TOKEN= XILO_CACHE=none$'
   rm -rf "$d"
 }
 
-@test "_push takes the cache from XILO_CACHE when it is stored" {
+@test "xilo-push takes the cache from XILO_CACHE when it is stored" {
   d="$(mktemp -d)"
   mkdir -p "$d/closure" "$d/creds"
   ln -sfn "$d/closure" "$d/link"
   printf 'https://xilo.test\n' >"$d/creds/XILO_URL.cred"
   printf 'secret-token\n' >"$d/creds/XILO_TOKEN.cred"
   printf 'acme/pkgs\n' >"$d/creds/XILO_CACHE.cred"
-  PATH="$stubs:$PATH" CREDENTIALS_DIRECTORY="$d/creds" just --justfile "$justfile" _push "$d/link"
+  PATH="$stubs:$PATH" CREDENTIALS_DIRECTORY="$d/creds" just --justfile "$justfile" xilo-push "$d/link"
   assert_call "^xilo-wrapped push acme/pkgs $d/closure$"
   rm -rf "$d"
 }
 
-@test "_push takes the default cache name when there is no XILO_CACHE record" {
+@test "xilo-push takes the default cache name when there is no XILO_CACHE record" {
   d="$(mktemp -d)"
   mkdir -p "$d/closure"
   ln -sfn "$d/closure" "$d/link"
-  run env PATH="$stubs:$PATH" CREDENTIALS_DIRECTORY="$d/none" env -u XDG_RUNTIME_DIR just --justfile "$justfile" _push "$d/link"
+  run env PATH="$stubs:$PATH" CREDENTIALS_DIRECTORY="$d/none" env -u XDG_RUNTIME_DIR just --justfile "$justfile" xilo-push "$d/link"
   [ "$status" -eq 0 ]
   assert_call "^xilo-wrapped push default/xilopkgs $d/closure$"
   rm -rf "$d"
 }
 
-@test "_push refuses when xilo-wrapped is not installed" {
+@test "xilo-push refuses when xilo-wrapped is not installed" {
   d="$(mktemp -d)"
   mkdir -p "$d/closure"
   ln -sfn "$d/closure" "$d/link"
@@ -598,18 +598,18 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   for t in just bash hostname whoami; do ln -s "$(command -v $t)" "$d/$t"; done
   for t in credsctl sudo nix; do ln -s "$stubs/$t" "$d/$t"; done
   # PATH without the stub xilo-wrapped and without the host profile, so only the guard can answer.
-  run env PATH="$d" CREDENTIALS_DIRECTORY="$d/none" just --justfile "$justfile" _push "$d/link"
+  run env PATH="$d" CREDENTIALS_DIRECTORY="$d/none" just --justfile "$justfile" xilo-push "$d/link"
   [ "$status" -eq 1 ]
   assert_out 'no xilo-wrapped on PATH'
   rm -rf "$d"
 }
 
-@test "_push fails loudly when a credential cannot be decrypted" {
+@test "xilo-push fails loudly when a credential cannot be decrypted" {
   d="$(mktemp -d)"
   mkdir -p "$d/closure" "$d/creds"
   ln -sfn "$d/closure" "$d/link"
   printf 'secret-token\n' >"$d/creds/XILO_CACHE.cred"
-  PATH="$stubs:$PATH" CREDENTIALS_DIRECTORY="$d/creds" CREDS_FAIL=3 run env -u XDG_RUNTIME_DIR just --justfile "$justfile" _push "$d/link"
+  PATH="$stubs:$PATH" CREDENTIALS_DIRECTORY="$d/creds" CREDS_FAIL=3 run env -u XDG_RUNTIME_DIR just --justfile "$justfile" xilo-push "$d/link"
   [ "$status" -eq 1 ]
   assert_out 'cannot decrypt XILO_CACHE'
   assert_no_call 'xilo-wrapped push'
@@ -675,10 +675,123 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
 @test "os-push-active refuses a host with no system profile" {
   SYSTEM_PROFILE="$(mktemp -d)/absent" run njust os-push-active
   [ "$status" -eq 1 ]
-  assert_out 'no closure at'
+  assert_out 'no system profile at'
   assert_no_call '^xilo-wrapped'
 }
 
+
+# --- xilo-push ---------------------------------------------------------------
+# One recipe uploads a closure: the scope's active generation by default, a generation id as
+# `list-hm`/`list-os` print it, or any closure path. Profiles live in the scratch tree.
+
+@test "xilo-push pushes the home generation the profile points at" {
+  d="$(mktemp -d)"
+  mkdir -p "$d/state/nix/profiles" "$d/gen"
+  ln -sfn "$d/gen" "$d/state/nix/profiles/home-manager"
+  XDG_STATE_HOME="$d/state" run njust xilo-push hm
+  [ "$status" -eq 0 ]
+  assert_call "^xilo-wrapped push default/xilopkgs $d/gen$"
+  assert_no_call '^nix build'
+  rm -rf "$d"
+}
+
+# An id is the profile's own generation link, so the id pushes that generation, not the
+# active one: the two fixtures below are different closures on purpose.
+@test "xilo-push takes a generation id from list-hm" {
+  d="$(mktemp -d)"
+  mkdir -p "$d/state/nix/profiles" "$d/gen" "$d/old"
+  ln -sfn "$d/gen" "$d/state/nix/profiles/home-manager"
+  ln -sfn "$d/old" "$d/state/nix/profiles/home-manager-300-link"
+  XDG_STATE_HOME="$d/state" run njust xilo-push hm 300
+  [ "$status" -eq 0 ]
+  assert_call "^xilo-wrapped push default/xilopkgs $d/old$"
+  assert_no_call "^xilo-wrapped push default/xilopkgs $d/gen$"
+  rm -rf "$d"
+}
+
+# The same shape on the other side: `nix-env --profile "$profile" --list-generations` prints a
+# system id, and Nix leaves that generation as `<profile>-<id>-link`.
+@test "xilo-push takes a generation id from list-os" {
+  d="$(mktemp -d)"
+  mkdir -p "$d/profiles" "$d/toplevel" "$d/booted"
+  ln -sfn "$d/booted" "$d/profiles/system"
+  ln -sfn "$d/toplevel" "$d/profiles/system-42-link"
+  SYSTEM_PROFILE="$d/profiles/system" run njust xilo-push os 42
+  [ "$status" -eq 0 ]
+  assert_call "^xilo-wrapped push default/xilopkgs $d/toplevel$"
+  assert_no_call "^xilo-wrapped push default/xilopkgs $d/booted$"
+  rm -rf "$d"
+}
+
+@test "a generation id that is not in the profile is refused" {
+  d="$(mktemp -d)"
+  mkdir -p "$d/state/nix/profiles" "$d/gen"
+  ln -sfn "$d/gen" "$d/state/nix/profiles/home-manager"
+  XDG_STATE_HOME="$d/state" run njust xilo-push hm 7
+  [ "$status" -eq 1 ]
+  assert_out 'no generation 7'
+  assert_no_call '^xilo-wrapped'
+  rm -rf "$d"
+}
+
+@test "xilo-push os defaults to the system profile" {
+  d="$(mktemp -d)"
+  mkdir -p "$d/profiles" "$d/toplevel"
+  ln -sfn "$d/toplevel" "$d/profiles/system"
+  SYSTEM_PROFILE="$d/profiles/system" run njust xilo-push
+  [ "$status" -eq 0 ]
+  assert_call "^xilo-wrapped push default/xilopkgs $d/toplevel$"
+  assert_no_call '^nix build'
+  rm -rf "$d"
+}
+
+@test "xilo-push with no system profile points at home" {
+  SYSTEM_PROFILE="$(mktemp -d)/absent" run njust xilo-push
+  [ "$status" -eq 1 ]
+  assert_out 'xilo-push hm'
+  assert_no_call '^xilo-wrapped'
+}
+
+@test "xilo-push pushes a bare closure path with no scope" {
+  d="$(mktemp -d)"
+  mkdir -p "$d/closure"
+  run njust xilo-push "$d/closure"
+  [ "$status" -eq 0 ]
+  assert_call "^xilo-wrapped push default/xilopkgs $d/closure$"
+  rm -rf "$d"
+}
+
+@test "xilo-push previews the resolved closure and pushes nothing" {
+  d="$(mktemp -d)"
+  mkdir -p "$d/state/nix/profiles" "$d/gen"
+  ln -sfn "$d/gen" "$d/state/nix/profiles/home-manager"
+  XDG_STATE_HOME="$d/state" run njust xilo-push hm --dry-run
+  [ "$status" -eq 0 ]
+  assert_out "would push: $d/gen"
+  assert_no_call '^xilo-wrapped'
+  rm -rf "$d"
+}
+
+@test "xilo-push refuses a flag and a second closure" {
+  run njust xilo-push hm -k
+  [ "$status" -eq 1 ]
+  assert_out 'takes no flags'
+  assert_no_call '^xilo-wrapped'
+  d="$(mktemp -d)"
+  mkdir -p "$d/a" "$d/b"
+  run njust xilo-push "$d/a" "$d/b"
+  [ "$status" -eq 1 ]
+  assert_out 'one closure'
+  assert_no_call '^xilo-wrapped'
+  rm -rf "$d"
+}
+
+@test "xilo-push names an unknown scope instead of guessing one" {
+  run njust xilo-push propyl
+  [ "$status" -eq 1 ]
+  assert_out 'not hm or os'
+  assert_no_call '^xilo-wrapped'
+}
 # A target names a generation this host does not have active; a flag belongs to a build.
 @test "push refuses a target, a flag, and a remote scope" {
   SYSTEM_PROFILE=/nix/var/nix/profiles/system run njust os-push-active methyl

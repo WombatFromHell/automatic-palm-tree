@@ -5,7 +5,7 @@
 # XILO_URL/XILO_CACHE/XILO_TOKEN filled from credsctl records — unless you already exported that
 # variable, which wins. Which records exist is asked of credsctl (`credsctl list`), because credsctl
 # owns the store location (CREDS_DIR, CREDENTIALS_DIRECTORY, CREDS_ROOT) — no path is spelled here,
-# the same delegation hm-njust's `_push` uses. Per-key records win over a bundle, and a record that
+# the same delegation hm-njust's `xilo-push` uses. Per-key records win over a bundle, and a record that
 # exists in more than one
 # backend is asked for as sops (a name+suffix), because sops decrypts far cheaper than the
 # systemd-creds polkit hop; with no per-key record the wrapper reads the bundle `XILO.sops.json` in
@@ -316,7 +316,7 @@ EOF
 }
 
 # credsctl owns the store, so CREDS_DIR points it somewhere the default directory does not hold. The
-# wrapper must ask that store — hm-njust's `_push` already relies on this chain.
+# wrapper must ask that store — hm-njust's `xilo-push` already relies on this chain.
 @test "a CREDS_DIR store is asked for, not the directory the default path would suggest" {
   store="$stubs/other-store"
   mkdir -p "$store"
@@ -348,7 +348,7 @@ EOF
 }
 
 # A record that exists but cannot be decrypted must not run xilo with a credential that is not live:
-# credsctl's 3 is passed through, as hm-njust's _push refuses to push to the wrong cache.
+# credsctl's 3 is passed through, as hm-njust's xilo-push refuses to push to the wrong cache.
 @test "a record credsctl cannot decrypt stops the run" {
   printf 'secret-token\n' >"$creds/XILO_TOKEN.cred"
   run env PATH="$stubs:$PATH" CREDENTIALS_DIRECTORY="$creds" XILO_STUB_FAIL=1 XILO_PROGRAM="$stubs/xilo-real" XILO_STUB_LOG="$calls" bash "$script" status

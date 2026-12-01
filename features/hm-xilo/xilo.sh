@@ -7,7 +7,7 @@
 # XILO_URL, XILO_CACHE and XILO_TOKEN are filled from credsctl records before the CLI runs. Which
 # records exist is asked of credsctl (`credsctl list`), because credsctl owns the store location
 # (CREDS_DIR, CREDENTIALS_DIRECTORY, CREDS_ROOT) — spelling a path here would guess a store credsctl
-# never reads; hm-njust's _push delegates the same way. Per-key records win, and a key stored in both
+# never reads; hm-njust's xilo-push delegates the same way. Per-key records win, and a key stored in both
 # backends is asked for as <key>.sops.json: naming the backend is explicit, and sops decrypts far
 # cheaper than the Varlink/polkit hop systemd-creds pays (the measured cost of each is in credsctl's
 # header). A sops record may be either shape — .sops.json is asked for ahead of .sops.yaml, and both
