@@ -69,4 +69,24 @@ in {
       systems = ["x86_64-linux"];
     };
   };
+
+  # The units pi-web installs must not name a store path: the install phase drops the block cli.js
+  # copies PI_WEB_PI_PACKAGE_DIR into the unit environment with, so a service start after `tack
+  # update` deletes the old path still selects Pi (unset means "select it on every start"). The
+  # phase drops it only when the block is there, so re-running it is a no-op, and asserts the outcome
+  # afterwards: units must not set PI_WEB_PI_PACKAGE_DIR and PI_WEB_RUNTIME must still be set beside it.
+  testPiWebUnitsCarryNoStorePath = {
+    expr = {
+      dropsPackageDirEnv = !lib.hasInfix "PI_WEB_PI_PACKAGE_DIR_ENV] = stablePiPackageSelection(piPackageDir);" package.drvAttrs.installPhase;
+      idempotentAndAssertsOutcome =
+        lib.hasInfix "if grep -qF 'const piPackageDir" package.drvAttrs.installPhase
+        && lib.hasInfix "still puts PI_WEB_PI_PACKAGE_DIR in the unit environment" package.drvAttrs.installPhase;
+      assertsTheDrop = lib.hasInfix "grep -qF 'environment[PI_WEB_PI_PACKAGE_DIR_ENV]'" package.drvAttrs.installPhase;
+    };
+    expected = {
+      dropsPackageDirEnv = true;
+      assertsTheDrop = true;
+      idempotentAndAssertsOutcome = true;
+    };
+  };
 }

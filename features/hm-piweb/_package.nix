@@ -77,6 +77,27 @@ in
         $out/libexec/pi-web/dist/bin/*.sh
       grep -q "${nodejs-slim_24}/bin/node" $out/libexec/pi-web/dist/bin/pi-web.sh
 
+      # The systemd units pi-web installs bake PI_WEB_PI_PACKAGE_DIR from the launcher's own
+      # environment, so the unit fragment names this exact store path. `tack update` moves the pin and
+      # deletes that path, and a start after it fails with `Invalid PI_WEB_PI_PACKAGE_DIR=...`;
+      # pi-web supports the unset state (install prints "not set; each service start selects Pi") and
+      # unset resolves to the SDK beside dist/, the same directory read again on every start. Drop the
+      # block cli.js copies the value into the unit environment with.
+      # Idempotent, and the assertion is on the outcome rather than the sed's anchor: a pristine pin
+      # carries the block, an already-patched tree does not, and either way what matters is that units
+      # never set PI_WEB_PI_PACKAGE_DIR. Re-running skips the sed instead of failing on it.
+      if grep -qF 'const piPackageDir = ownEnvironmentValue(env, PI_WEB_PI_PACKAGE_DIR_ENV);' $out/libexec/pi-web/dist/cli.js; then
+        sed -i '/const piPackageDir = ownEnvironmentValue(env, PI_WEB_PI_PACKAGE_DIR_ENV);/,/^    }$/d' $out/libexec/pi-web/dist/cli.js
+      fi
+      # Assert the outcome: the unit environment must not name PI_WEB_PI_PACKAGE_DIR at all, whatever
+      # shape upstream gave it, and PI_WEB_RUNTIME must still be set beside the block we deleted.
+      ! grep -qF 'environment[PI_WEB_PI_PACKAGE_DIR_ENV]' \
+        $out/libexec/pi-web/dist/cli.js \
+        || { echo "pi-web: dist/cli.js still puts PI_WEB_PI_PACKAGE_DIR in the unit environment, so the sed above matched nothing against this pin. Re-read upstream nativeServiceEnvironment: the units pi-web installs must not name a store path." >&2; exit 1; }
+      grep -qF 'environment["PI_WEB_RUNTIME"] = runtime' \
+        $out/libexec/pi-web/dist/cli.js \
+        || { echo "pi-web: the sed ran past the PI_WEB_PI_PACKAGE_DIR block and deleted PI_WEB_RUNTIME with it." >&2; exit 1; }
+
       # $0 resolves through the symlink chain to the launcher itself, so bin/ links rather than wraps.
       ln -s ../libexec/pi-web/dist/bin/pi-web.sh $out/bin/pi-web
       ln -s ../libexec/pi-web/dist/bin/pi-web-server.sh $out/bin/pi-web-server

@@ -49,7 +49,9 @@ tests/vm-fixture.nix checks 8
 # then 24 -> 23: the spike @test went with tests/vm-spike-run.sh, retired because tests/vm-run-push.sh
 # already boots a guest sshd can reach.
 tests/vm-check.bats assert 23
-tests/piweb.nix attrs 6
+# then 6 -> 7: features/hm-piweb's install phase now drops PI_WEB_PI_PACKAGE_DIR from the units
+# pi-web installs, and tests/piweb.nix pins that drop instead of trusting the sed.
+tests/piweb.nix attrs 7
 tests/brave-verify.bats assert 14
 # mdrender.bats runs a live server and costs a build, so it stays outside tests/run.sh's
 # eval-and-stub gate; it is floored here so the contract it proves is still counted.
