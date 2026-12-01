@@ -435,34 +435,6 @@ EOF
   [ "$(grep -o 'peak_guest_mb=[0-9]*' "$log" | tail -1 | cut -d= -f2)" -le "${VM_BOOT_CEILING:-2000}" ]
 }
 
-@test "the spike boots fresh, stays inside its cap, leaves nothing behind, and logs on this host" {
-  local run_root=${VM_TMP:-/var/mnt/data0/temp/flakeroot-tmp}
-  local before
-  before=$(find "$run_root" -maxdepth 1 -name 'vm-spike-*' -type d | wc -l)
-
-  run bash "$repo/tests/vm-spike-run.sh"
-  assert_status 0
-
-  # Requirement 4: the run drops a log on the machine that called it, and names it in its output.
-  local log
-  log=$(grep -o '^log=.*' <<<"$output" | cut -d= -f2)
-  [ -f "$log" ]
-  grep -q 'SPIKE=ok login=ok' "$log"
-
-  # Requirement 3: the guest never exceeds the scope's cap, which is what protects this host.
-  local peak
-  peak=$(grep -o 'peak_guest_mb=[0-9]*' "$log" | cut -d= -f2)
-  [ "$peak" -le 1300 ]
-
-  # Requirement 1: nothing carries over. The run dir is deleted, so the next run starts empty.
-  [ "$(find "$run_root" -maxdepth 1 -name 'vm-spike-*' -type d | wc -l)" -eq "$before" ]
-
-  # The password is typed by the harness and never echoed by the guest, so it must not be in a log
-  # the host keeps.
-  run grep -q 'toortest' "$log"
-  [ "$status" -ne 0 ]
-}
-
 # `vm-run.sh stop` is how a person ends a tier that is running somewhere else. systemd owns the
 # guest's cgroup, so the standard mechanism is what ends it: KillMode defaults to control-group
 # (systemd.kill(5)), so stopping a scope SIGTERMs every process in it. The leftovers a scope cannot

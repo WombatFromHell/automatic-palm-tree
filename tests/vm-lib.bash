@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared VM harness for the tiers that boot a guest on this machine. Three properties, all measured
-# on this host (spike checkpoint: tests/vm-spike-run.sh):
+# on this host, measured by the tier that boots them (tests/vm-run.sh):
 #
 #   MemoryMax lives in a transient systemd scope. systemd-kill's MemoryMax= is silently a no-op, and
 #   the kernel's EOL 'MemoryMax=' on the command line aborts systemd (exit 78), so the property goes
@@ -221,7 +221,7 @@ vm_stop_all() {
     # The unit name is the first column only: list-units prints each unit's command line too, so a
     # whole-line grep reads a scope that merely mentions vm- in its argv as a guest (measured: a
     # runner scope whose command line named vm-shell-<pid> matched, and systemctl was then told a
-    # unit that does not exist). Names are what this can stop, and vm-spike has no suffix to match.
+    # unit that does not exist). Names are what this can stop, never a scope's command line.
     units=$(systemctl --user list-units --type=scope --no-pager --all 2>/dev/null |
       awk '{print $1}' | grep -oE '^vm-[a-z0-9-]+\.scope' | sort -u || true)
     if [ -z "$units" ]; then

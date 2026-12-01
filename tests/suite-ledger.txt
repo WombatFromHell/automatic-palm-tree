@@ -44,7 +44,9 @@ tests/vm-fixture.nix checks 8
 # Nothing the old pair proved was dropped — markers, status, elapsed, ssh address, peak, cleanup.
 # then 22 -> 24: tests/vm-check.bats grew at 1a6f598 while its floor was left behind. Floors ratchet
 # up only, so the ledger moves with the suite rather than the suite being trimmed to the floor.
-tests/vm-check.bats assert 24
+# then 24 -> 23: the spike @test went with tests/vm-spike-run.sh, retired because tests/vm-run-push.sh
+# already boots a guest sshd can reach.
+tests/vm-check.bats assert 23
 tests/piweb.nix attrs 6
 tests/brave-verify.bats assert 14
 # mdrender.bats runs a live server and costs a build, so it stays outside tests/run.sh's

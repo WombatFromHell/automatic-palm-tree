@@ -27,7 +27,7 @@ source "$repo/tests/vm-lib.bash"
 # name outright.
 suites=(tests/vm-check.bats)
 # Cap per guest, and the ceiling the gate asserts the sampled peak stayed under.
-# Suites may lower it per boot (tests/vm-spike-run.sh boots at the same cap).
+# Suites may lower it per boot (tests/vm-check.bats boots at VM_GATE_MEM=1300).
 cap="${VM_GATE_MEM:-$vm_guest_cap_mb}"
 # The slack the suite itself allows (tests/vm-check.bats: a memcg overshoots memory.max by a few MB
 # before reclaim fires). Both sides must tolerate the same overshoot, or a run whose every test passed
