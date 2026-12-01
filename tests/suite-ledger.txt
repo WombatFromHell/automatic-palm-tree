@@ -13,7 +13,9 @@ tests/install.bats assert 171
 # 173 -> 183: the nix stub now records argument boundaries as tokens, and gc/history-user/wipe-user
 # assert the client's argv token by token -- the option set must reach Nix as --option <name>
 # <value>, which the printed-prefix assertion could not see.
-tests/njust.bats assert 183
+# 183 -> 201: a value-consuming flag with no value after it is refused by the loop that parsed it,
+# asserted per recipe (_clean, _deploy, _nh) on exit status, the flag named, and no client call.
+tests/njust.bats assert 201
 tests/nix-eval.bats assert 8
 # then 264 -> 276 and 61 -> 67: a recipe may declare a btrfs subvolume tree, so terraform.sh stages
 # exactly what it declares and lib/filesystems.nix derives the mounts from it; both suites assert the

@@ -255,6 +255,37 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   assert_out "builds nothing"
 }
 
+
+@test "a value-consuming flag with no value after it is refused" {
+  run njust nhm build --option
+  assert_status 1
+  assert_out "Error: '--option' needs two values"
+  assert_no_call '^nh '
+  run njust clean -k
+  assert_status 1
+  assert_out "Error: '-k' needs a value"
+  assert_no_call '^nh '
+  run njust os-build methyl --override-input
+  assert_status 1
+  assert_out "Error: '--override-input' needs two values"
+  assert_no_call '^nix '
+}
+
+@test "a one-token flag at the end of another recipe's flags is refused" {
+  run njust clean --max
+  assert_status 1
+  assert_out "Error: '--max' needs a value"
+  assert_no_call '^nh '
+  run njust nos --override-input home
+  assert_status 1
+  assert_out "Error: '--override-input' needs two values"
+  assert_no_call '^nh '
+  run njust os-build methyl -o
+  assert_status 1
+  assert_out "Error: '-o' needs a value"
+  assert_no_call '^nix '
+}
+
 # --- xilo-wrapped push ----------------------------------------------------------------
 
 @test "--with-xilo pushes the built closure once and never reaches the client" {

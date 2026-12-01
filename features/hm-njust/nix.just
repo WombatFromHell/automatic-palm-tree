@@ -291,9 +291,11 @@ _clean scope="all" policy="gc" *args:
         --no-gc|--no-gcroots|--no-direnv|--optimise|--keep-one|--cross-filesystems|-q|-v|-x)
             flags+=("$a") ;;
         -k|--keep|-K|--keep-since)
-            flags+=("$a" "${arr[i + 1]:-}"); keep=true; i=$((i + 1)) ;;
+            (( i + 1 < ${#arr[@]} )) || { echo "Error: '$a' needs a value" >&2; exit 1; }
+            flags+=("$a" "${arr[i + 1]}"); keep=true; i=$((i + 1)) ;;
         --max|-e|--elevation-strategy)
-            flags+=("$a" "${arr[i + 1]:-}"); i=$((i + 1)) ;;
+            (( i + 1 < ${#arr[@]} )) || { echo "Error: '$a' needs a value" >&2; exit 1; }
+            flags+=("$a" "${arr[i + 1]}"); i=$((i + 1)) ;;
         --*) flags+=("$a") ;;
         *) scope="$a" ;;
         esac
@@ -494,14 +496,18 @@ _deploy scope="hm" mode="switch" *args:
         # `clean`. `--remote-ssh-option` is gone: `nix build` rejects it and the deploy
         # path hands flags to `build`, never to `nix copy`.
         --option|--override-input|--override-flake|--arg|--arg-from-file|--argstr)
-            flags+=("$a" "${arr[i + 1]:-}" "${arr[i + 2]:-}"); i=$((i + 2)) ;;
+            (( i + 2 < ${#arr[@]} )) || { echo "Error: '$a' needs two values" >&2; exit 1; }
+            flags+=("$a" "${arr[i + 1]}" "${arr[i + 2]}"); i=$((i + 2)) ;;
         --out-link|--profile|--inputs-from|--eval-store|--include|--arg-from-stdin|--output-lock-file|--reference-lock-file|--update-input|--log-format)
-            flags+=("$a" "${arr[i + 1]:-}"); i=$((i + 1)) ;;
+            (( i + 1 < ${#arr[@]} )) || { echo "Error: '$a' needs a value" >&2; exit 1; }
+            flags+=("$a" "${arr[i + 1]}"); i=$((i + 1)) ;;
         --*) flags+=("$a") ;;
         # Short flags follow the same rule: `nix build`'s -o/-I/-f and `nixos-rebuild`'s -p
         # take a value, -L (print-build-logs) and -v (verbose) do not. Without this branch a
         # bare `-L` was read as the target.
-        -o|-I|-f|-p) flags+=("$a" "${arr[i + 1]:-}"); i=$((i + 1)) ;;
+        -o|-I|-f|-p)
+            (( i + 1 < ${#arr[@]} )) || { echo "Error: '$a' needs a value" >&2; exit 1; }
+            flags+=("$a" "${arr[i + 1]}"); i=$((i + 1)) ;;
         -*) flags+=("$a") ;;
         *) tgt="$a" ;;
         esac
@@ -704,9 +710,11 @@ _nh kind sub *args:
         # njust's flag, nh's own spelling: build for real, activate nothing.
         --dry-run) flags+=("--dry") ;;
         --option|--override-input)
-            flags+=("$a" "${arr[i + 1]:-}" "${arr[i + 2]:-}"); i=$((i + 2)) ;;
+            (( i + 2 < ${#arr[@]} )) || { echo "Error: '$a' needs two values" >&2; exit 1; }
+            flags+=("$a" "${arr[i + 1]}" "${arr[i + 2]}"); i=$((i + 2)) ;;
         -c|-H|-f|-e|-o|-d|-j|-I|-U|-s|-b|-p|--configuration|--hostname|--file|--expr|--out-link|--diff|--max-jobs|--include|--update-input|--specialisation|--backup-extension|--elevation-strategy|--build-host|--target-host|--cores|--log-format|--builders|--profile)
-            flags+=("$a" "${arr[i + 1]:-}"); i=$((i + 1)) ;;
+            (( i + 1 < ${#arr[@]} )) || { echo "Error: '$a' needs a value" >&2; exit 1; }
+            flags+=("$a" "${arr[i + 1]}"); i=$((i + 1)) ;;
         -*) flags+=("$a") ;;
         *)
             case " $acts " in
