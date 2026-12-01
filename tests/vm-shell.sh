@@ -379,6 +379,30 @@ if [ -n "$boot_drive" ]; then
     fi
   done
   printf 'disk_boot=%s append=%s\n' "$run/tmp/empty0.qcow2" "$(cat "$out/append.txt")" >>"$log"
+  # The drive answers for its own mounts. systemd reaches multi-user even when a plain fstab mount
+  # fails, so the login prompt below only proves the boot members mounted; the pairs here are every
+  # path the recipe declares, boot members and subvolume members alike, and the drive reads them with
+  # findmnt from inside itself. They are typed rather than read from a share, because this boot has
+  # none. A subvolume member is only live if it is mounted from the subvolume the recipe names, and that
+  # shows up in findmnt's SOURCE, which reports a subvolume mount as <device>[/@name] -- the field
+  # terraform.sh --emit reads (lib/drive-emit.sh), and --raw for the same reason it uses it. The options
+  # are not it: the kernel normalises the name fstab was given to the absolute path (subvol=/@name).
+  # The marker is built at runtime by printf "DRIVE %s", so the console's echo of this typed line
+  # cannot pass for an answer the drive never gave.
+  pairs=$(jq -r '[.partitions[] | select(.mount != null and (.subvolumes // []) == []) | "\(.mount):"] + [.partitions[] | (.subvolumes // [])[] | "\(.mount):\(.name)"] | .[]' "$repo/$recipe") || {
+    printf 'vm-shell.sh: the recipe %s is not readable, so the drive has no mounts to check\n' "$recipe" >&2
+    exit 1
+  }
+  pairs=${pairs//$'\n'/ }
+  [ -n "$pairs" ] || {
+    printf 'vm-shell.sh: the recipe %s declares no mounts, so --boot would prove nothing\n' "$recipe" >&2
+    exit 1
+  }
+  # shellcheck disable=SC2016  # the $ below is text the drive's shell expands, not an expansion here
+
+  drive_probe=$(printf 'miss=""; for e in %s; do p=${e%%:*}; s=${e#*:}; src=$(findmnt -r -n -o SOURCE "$p"); [ -n "$src" ] || { miss="$miss $p"; continue; }; [ "$s" = "" ] || case "$src" in */"$s]") ;; *) miss="$miss $p"; esac; done; printf "DRIVE %%s: every declared mount live%%s\n" "$([ -z "$miss" ] && echo OK || echo FAIL)" "$miss"' "$pairs")
+  fifo_disk="$run/console-disk.fifo"
+  mkfifo "$fifo_disk"
 
   # Multi-user is proven by the installed system's own login prompt, not by a systemd line: plymouth
   # swallows "Reached target Multi-User System" on this console, and serial-getty — the prompt — only
@@ -388,8 +412,12 @@ if [ -n "$boot_drive" ]; then
   boot_start=$(wc -c <"$log")
   boot_secs=$SECONDS
   vm_boot_disk "$out/kernel" "$out/initrd" "$(cat "$out/append.txt")" "$run/tmp/empty0.qcow2" "$log" \
-    "${VM_BOOT_TIMEOUT:-300}" "$qemu" &
+    "${VM_BOOT_TIMEOUT:-300}" "$qemu" "$fifo_disk" &
   disk=$!
+  # The write end opens right after the launch: with no writer qemu reads EOF on its stdin and exits
+  # at once. Login is answered on a second writer, opened at the prompt by vm_serial_login.
+  vm_console_open "$fifo_disk"
+
   # Sampled in its own background job, so the pid lands in this shell: assigning $(...) inside a
   # backgrounded pipeline leaves peak_disk empty here, and the wait below waits for nothing.
   vm_free_peak "${VM_BOOT_TIMEOUT:-300}" qemu-system "$disk" | tee -a "$log" &
@@ -404,9 +432,23 @@ if [ -n "$boot_drive" ]; then
     printf 'log=%s\n' "$log"
     exit 1
   fi
-  # Nothing is typed into this boot: the drive's root stays locked until postdeploy runs on the real
-  # host, and a serial login stalls at Password: on the installed config. The scope is ended here
-  # rather than letting VM_BOOT_TIMEOUT run out on a prompt that is already proof enough.
+  # The login is answered here, not left idle: postdeploy wrote root's password into the installed
+  # tree in the deploy guest, so the drive's own getty can open a shell and the probe above can answer
+  # from inside it. The password is typed, never echoed by login, so it stays out of the log.
+  drive_pass=$(grep '^root:' "$repo/tests/vm-spike-secrets.env" | cut -d: -f2)
+  [ -n "$drive_pass" ] || {
+    printf 'vm-shell.sh: the password fixture names no root, so --boot cannot open a shell in the drive\n' >&2
+    exit 1
+  }
+  if ! VM_SERIAL_PROBE="$drive_probe" vm_serial_login "$log" root "$drive_pass" \
+    "${VM_BOOT_TIMEOUT:-300}" 'DRIVE PROBE DONE' '' "$boot_start" "$fifo_disk"; then
+    printf 'installed drive did not answer its login or report its mounts (step=%s)\n' "$VM_LOGIN_STEP" >>"$log"
+    vm_kill_scope "vm-disk-boot-$$"
+    printf 'log=%s\n' "$log"
+    exit 1
+  fi
+  exec 9>&-
+
   vm_end_boot "vm-disk-boot-$$" "$peak_disk" "$disk"
 fi
 

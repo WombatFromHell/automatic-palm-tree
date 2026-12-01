@@ -1,7 +1,7 @@
 # Config suite: what one host actually ends up configured with. Every check forces an
 # option value, never a derivation, so nothing is built.
 #
-# run.sh runs this file once per host with TEST_HOST set: three host configs in one eval
+# run.sh runs this file once per host with TEST_HOST set: the host configs in one eval
 # need ~2.1GB, over the cap tests/nix-eval.sh puts on every eval, so one host per process.
 let
   s = import ./support.nix;
@@ -126,8 +126,44 @@ let
     };
   };
 
+  # The password vm-shell.sh types at the drive's login prompt, read from the fixture it reads.
+  fixtureRootLine = builtins.head
+    (lib.filter (l: lib.hasPrefix "root:" l) (lib.splitString "\n" (builtins.readFile ./vm-spike-secrets.env)));
+
+  fixtureRootPass = builtins.head (builtins.match "root:(.*)" fixtureRootLine);
+
   checks =
-    if host == "" || !expect ? ${host}
+    # The VM tier's host is checked separately: it ships no Home Manager generation, so the
+    # shared checks below have no home config to read, and its payload is the cost the tier
+    # pushes over its unix socket (ADR-d318dc46b944).
+    if host == "methyl-test"
+    then [
+      # Dropping both nixpkgs pins is what leaves the pinned sources out of the closure, and
+      # setNixPath cannot survive without setFlakeRegistry, so the new path is the channels one.
+      (ck "methyl-test: no nixpkgs pin, so nix.nixPath names the channels"
+        (cfg.nix.nixPath
+          == [
+            "nixpkgs=/nix/var/nix/profiles/per-user/root/channels/nixos"
+            "nixos-config=/etc/nixos/configuration.nix"
+            "/nix/var/nix/profiles/per-user/root/channels"
+          ]
+          && cfg.nix.registry == {}))
+      (ck "methyl-test: documentation is off" (!cfg.documentation.enable))
+      (ck "methyl-test: NetworkManager is off and networkd owns networking"
+        (!cfg.networking.networkmanager.enable && cfg.networking.useNetworkd))
+      # install.sh runs `nixos-install --no-root-passwd`, so the installed generation has to hold
+      # the login password itself; the value is the one the harness types (ADR-free host-local trim).
+      (ck "methyl-test: root holds the password the drive login types"
+        (cfg.users.users.root.password == fixtureRootPass))
+
+      # The trims must not quietly drop the profile ADR-d318dc46b944 binds.
+      (ck "methyl-test: still carries nixos-defaults and nixos-btrfs"
+        (hasParam cfg "kvm.ignore_msrs=1"
+          && sysPkg cfg "btrfs-progs"
+          && sysPkg cfg "snapper"
+          && cfg.services.btrfs.autoScrub.enable))
+    ]
+    else if host == "" || !expect ? ${host}
     then throw "configs.nix: TEST_HOST must be one of ${lib.concatStringsSep ", " (lib.attrNames expect)}"
     else let
       e = expect.${host};

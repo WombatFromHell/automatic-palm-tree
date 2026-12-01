@@ -249,9 +249,10 @@ rm -rf "$serial"
 # shellwrap is the shipped writeShellApplication text, which writeShellApplication shellchecks;
 # yazi-install unpacks the real pinned sources and re-runs hm-yazi's real postInstall;
 # pinned-release builds modules/packages/pinned-release.nix over a stub asset it writes itself.
-# configs.nix evaluates one host per process (see its header): forcing three hosts into one eval
-# needs ~4GB, which is over the cap, so they are three jobs here. support.nix is a fixture library
-# and asserts nothing, so it is not run.
+# configs.nix evaluates one host per process (see its header): forcing the hosts into one eval
+# needs ~4GB, which is over the cap, so they are separate jobs here. support.nix is a fixture library
+# and asserts nothing, so it is not run. methyl-test joins as its own job: it ships no Home Manager
+# generation, so its checks read a config none of the other hosts' checks can share.
 #
 # The lane is split by what the command does. The six fixture builds are the smallest jobs
 # (0.3-1.65s, <=423MB) and were holding slots behind 736-1004MB evals, so they go first, inside
@@ -276,6 +277,7 @@ wave_jobs=(
   "configs-methyl|tests/configs.nix [methyl]|env TEST_HOST=methyl nix eval --impure --file tests/configs.nix"
   "configs-methyl-nixos|tests/configs.nix [methyl-nixos]|env TEST_HOST=methyl-nixos nix eval --impure --file tests/configs.nix"
   "configs-propyl|tests/configs.nix [propyl]|env TEST_HOST=propyl nix eval --impure --file tests/configs.nix"
+  "configs-methyl-test|tests/configs.nix [methyl-test]|env TEST_HOST=methyl-test nix eval --impure --file tests/configs.nix"
 )
 
 if [ "$drive" = 1 ]; then

@@ -67,10 +67,11 @@ if systemctl --user list-units --type=scope --no-pager --all 2>/dev/null |
   printf 'FAIL a vm-*.scope is already on this host — the gate samples every guest scope, so the verdict would judge a guest this run did not boot. End it with: bash tests/vm-run.sh stop\n'
   exit 1
 fi
-# --push runs a host pack scope plus a 1GB guest, so it needs vm-shell.sh's own threshold, and the
+# --push runs its guest scope plus the host-side pack and closure copy, so the RAM it needs is the cap
+# it scopes at plus that pack scope.
 # gate checks it here so a refusal inside the push cannot hide behind a test skip.
 headroom=$((cap + 1024))
-if [ "${VM_PUSH:-0}" = 1 ] && [ "$headroom" -lt "$vm_headroom_push" ]; then headroom="$vm_headroom_push"; fi
+if [ "${VM_PUSH:-0}" = 1 ]; then headroom=$((cap + vm_push_pack_mb)); fi
 vm_headroom_check "$headroom" || exit 1
 
 log=$(vm_log_path vm-gate)

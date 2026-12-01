@@ -296,8 +296,12 @@ EOF
   ssh_line=$(grep -o 'ssh: .*' <<<"$output" | head -1)
   case "$ssh_line" in *"vm@0.0.0.0"* | *"vm@127.0.0.1"*) false ;; esac # a real address, not the bind
 
+  cap=$(grep -o 'MemoryMax=[0-9]*M' "$log" | head -1 | cut -d= -f2 | tr -d M)
   peak=$(grep -o 'peak_guest_mb=[0-9]*' "$log" | cut -d= -f2)
-  [ "$peak" -le 1300 ]
+  # Bound against the cap this run printed, not a number copied here: run-nixos-vm packs the store
+  # image inside this same scope, so the peak moves with vm_guest_cap_mb. The 64 is the memcg
+  # overshoot the suite tolerates, the same slack tests/vm-run.sh judges the gate against.
+  [ "$peak" -le "$((cap + 64))" ]
 
   # Nothing carries over: the run dir is gone, so the next invocation starts empty.
   [ "$(find "$run_root" -maxdepth 1 -name 'vm-shell-*' -type d | wc -l)" -eq "$before" ]
@@ -411,26 +415,27 @@ EOF
   # that is the defect this test exists to catch, so emergency must not appear in the drive's region.
   run grep -q 'Reached target Emergency Mode' "$log"
   [ "$status" -ne 0 ]
-
   # systemd still reaches multi-user when a plain fstab mount fails, so the emergency-mode check above
-  # only covers the mounts marked boot. A failed mount is an error-level PID1 message and journald's TTY
-  # mode forwards those to the serial console, so no declared mount may fail anywhere in this log.
-  # shortcut: relies on journald's console forwarding; if a green push run shows this line never
-  # appears, drop it and prove the non-boot mounts from inside the drive instead.
-  run grep -q 'Failed to mount' "$log"
+  # only covers the mounts marked boot. The answer comes from inside the drive instead: postdeploy
+  # wrote the passwords in the deploy guest, so the harness logs in over the serial console and the
+  # drive reports every path its recipe declares with findmnt, boot members and non-boot members
+  # alike. The marker is built at runtime (printf 'DRIVE %s'), so the echo of the typed probe cannot
+  # stand in for it. journald's forwarding of error-level PID1 messages stays a convenience, not an
+  # assertion.
+  grep -q 'DRIVE OK: every declared mount live' "$log"
+  run grep -q 'DRIVE FAIL:' "$log"
   [ "$status" -ne 0 ]
-
-  # The prompt is the installed system's own, and it only starts after multi-user is reached. Answering
-  # it is not this tier's proof: the drive's root stays locked until postdeploy runs on the real host,
-  # and the installed config stalls at Password: over the serial console, which costs a full
-  # VM_BOOT_TIMEOUT for no evidence. Passwords themselves are proven in the --push test.
+  # The prompt is the installed system's own, and it only starts after multi-user is reached. The
+  # harness answers it: postdeploy ran in the deploy guest, so root holds a password in the installed
+  # shadow (proven in the --push test), and the login is what gets the drive to answer for itself.
   grep -q 'methyl-test login:' "$log"
 
-  # Nothing is typed into this boot, so the fixture's secret must never reach the transcript.
+  # The password is typed into the console, but login never echoes it, so the fixture's secret must
   run grep -q 'toortest' "$log"
   [ "$status" -ne 0 ]
 
-  # Both boots stayed inside their caps: 1300M for the deploy guest, VM_BOOT_CEILING for the drive.
+  # Both boots stayed inside their caps: vm_guest_cap_mb for the deploy guest, VM_BOOT_CEILING for the
+  # drive.
   [ "$(grep -c 'peak_guest_mb=' "$log")" -eq 2 ]
   [ "$(grep -o 'peak_guest_mb=[0-9]*' "$log" | tail -1 | cut -d= -f2)" -le "${VM_BOOT_CEILING:-2000}" ]
 }

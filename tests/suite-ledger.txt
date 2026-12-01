@@ -18,7 +18,9 @@ tests/nix-eval.bats assert 8
 # drive, and refuses to invent one when nothing is mounted.
 tests/terraform.bats assert 284
 tests/xilo.bats assert 42
-tests/configs.nix checks 28
+# 28 -> 33: methyl-test is the payload the push tier installs, so configs.nix guards the minimal
+# deployable environment it ships (channels, no docs, networkd, root's drive-login password, defaults).
+tests/configs.nix checks 33
 tests/home.nix checks 21
 tests/mounts.nix checks 8
 tests/outputs.nix checks 15

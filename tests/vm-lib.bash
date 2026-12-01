@@ -32,10 +32,14 @@ fi
 # One cap per guest: every runner scopes a guest at this MemoryMax, so the RAM a run needs is
 # derived from it instead of typed a second time. If a threshold and the scope ever disagree, the
 # runner refuses mid-run and the tier reports an obscure 'no log' instead of a headroom refusal.
-vm_guest_cap_mb=1300
+# The scope also holds the erofs store image nixpkgs packs inside it before qemu starts: run-nixos-vm's
+# "Creating Nix store image" step is `tar | mkfs.erofs` over the guest closure, measured peak 1919 MB on
+# this host. 1300M killed the push tier there, so the cap is that peak plus slack.
+vm_guest_cap_mb=2200
 vm_ceiling_slack=64                          # the memcg overshoot above memory.max the suites tolerate
 vm_headroom_guest=$((vm_guest_cap_mb + 100)) # the guest scope, plus slack for the scope itself
-vm_headroom_push=$((vm_guest_cap_mb + 1200)) # that guest plus a host-side pack scope
+vm_push_pack_mb=1200                       # the store-image pack and closure copy a --push run does beside its guest scope
+vm_headroom_push=$((vm_guest_cap_mb + vm_push_pack_mb)) # that guest plus that pack scope
 
 vm_log_path() { printf '%s/logs/%s-%s.log\n' "$vm_tmp" "$1" "$(date +%s)"; }
 
@@ -130,8 +134,8 @@ vm_build() {
 vm_boot() {
   local guest=$1 run_dir=$2 serial=$3 timeout=${4:-300} fifo=${5:-} mode=${6:-redirect}
   local cmd="TMPDIR=$run_dir USE_TMPDIR=1 timeout $timeout $guest/bin/run-*-vm${fifo:+ < $fifo}"
-  # The scope has to hold qemu plus the guest's whole RAM (memorySize) plus its page cache: a
-  # a scope of vm_guest_cap_mb around a 1024 MB guest leaves ~276 MB. VM_BOOT_CEILING is the
+  # The scope has to hold qemu plus the guest's whole RAM (memorySize) plus its page cache, and the
+  # store image packed in this same scope before qemu boots (see vm_guest_cap_mb's comment). VM_BOOT_CEILING
   # separate cap for the installed drive (vm_boot_disk).
   local ceiling="${vm_guest_cap_mb}M"
   if [ "$mode" = tee ]; then
@@ -333,13 +337,18 @@ vm_free_peak() {
 # on the ESP are not what boots here (see .pi/PLAN-vm-push.md D7). No extra drive either: the
 # installed fstab names partitions by UUID, so the device name the drive lands on says nothing.
 vm_boot_disk() {
-  local kernel=$1 initrd=$2 append=$3 drive=$4 log=$5 timeout=${6:-300} qemu=${7:-}
+  local kernel=$1 initrd=$2 append=$3 drive=$4 log=$5 timeout=${6:-300} qemu=${7:-} input=${8:-}
   local ceiling=${VM_BOOT_CEILING:-2000M}
   # Strip the suffix with parameter expansion: $((2000M)) is an arithmetic error, and a function
   # that dies here leaves the caller waiting on a boot that never started.
-  vm_scope "vm-disk-boot-$$" "$ceiling" bash -c \
-    "timeout $timeout $qemu -machine accel=kvm -cpu max -m $((${ceiling%M} - 400)) -drive file=$drive,format=qcow2,id=drive1,if=none,index=1 -device virtio-blk-pci,bootindex=1,drive=drive1 -kernel $kernel -initrd $initrd -append '$append console=tty0 console=ttyS0,115200n8' -nographic" \
-    2>&1 | tee -a "$log"
+  local cmd="timeout $timeout $qemu -machine accel=kvm -cpu max -m $((${ceiling%M} - 400)) -drive file=$drive,format=qcow2,id=drive1,if=none,index=1 -device virtio-blk-pci,bootindex=1,drive=drive1 -kernel $kernel -initrd $initrd -append '$append console=tty0 console=ttyS0,115200n8' -nographic"
+  # An input file makes the guest's console a channel the harness can type into, the way the scripted
+  # boot types into a fifo. Without one stdin stays the caller's terminal, which nothing reads.
+  if [ -n "$input" ]; then
+    vm_scope "vm-disk-boot-$$" "$ceiling" bash -c "$cmd" <"$input" 2>&1 | tee -a "$log"
+  else
+    vm_scope "vm-disk-boot-$$" "$ceiling" bash -c "$cmd" 2>&1 | tee -a "$log"
+  fi
 }
 
 # Wait until a pattern shows up in the serial log the host is already capturing.
@@ -361,11 +370,20 @@ vm_wait_for() {
 
 # Type the login into the console and prove a shell came back by a marker the guest prints back.
 # The password is typed by us and never echoed by the guest, so the log carries the login and not
-# the secret. The guest's own marker is waited for first: serial-getty prints its prompt before a
-# oneshot ordered at multi-user.target has run, so typing at the first prompt always comes back
-# "Login incorrect".
+# The password is typed by us and never echoed by the guest, so the log carries the login and not
+# the secret. A caller may pass a marker to wait for before typing: serial-getty prints its prompt
+# before a oneshot ordered at multi-user.target has run, so typing at that first prompt comes back
+# "Login incorrect". The drive tier passes no marker - its passwords are already in the installed
+# tree by the time it reboots.
 vm_serial_login() {
-  local log=$1 user=$2 pass=$3 timeout=${4:-60} tag=${5:-VM_SERIAL_LOGIN_OK} wait_pattern=${6:-SPIKE DONE} since=${7:-0}
+  local log=$1 user=$2 pass=$3 timeout=${4:-60} tag=${5:-VM_SERIAL_LOGIN_OK} wait_pattern=${6:-} since=${7:-0} fifo=${8:-}
+  # Where the login stopped, so a failed tier names the step instead of guessing.
+  VM_LOGIN_STEP=prompt
+  # The login is only answered by a writer opened at this prompt: bytes typed into the console while
+  # the boot was still running are discarded with no echo and no Password: prompt. The writer the boot
+  # was launched with stays open (qemu exits if its stdin hits EOF), so typing goes on a second one.
+  [ -n "$fifo" ] || return 1
+  exec 8>"$fifo"
   [ -n "$wait_pattern" ] && { vm_wait_for "$log" "$wait_pattern" "$timeout" "$since" || return 1; }
   # The prompt has to be one that is live now, not text an earlier timed-out getty left in the
   # log, so only the tail counts — and only the tail past `since`, because a second boot in the
@@ -374,18 +392,36 @@ vm_serial_login() {
   local deadline=$((SECONDS + timeout))
   while [ "$SECONDS" -lt "$deadline" ] && ! tail -c +"$from" "$log" | tail -n 30 | grep -aq 'login:'; do sleep 1; done
   tail -c +"$from" "$log" | tail -n 30 | grep -aq 'login:' || return 1
-  printf '%s\n' "$user" >&9
-  vm_wait_for "$log" "Password:" "$timeout" || return 1
-  printf '%s\n' "$pass" >&9
+  # login flushes whatever the console typed before it starts reading, so a username typed the instant
+  # the prompt appears is eaten with no echo and no Password: prompt. It is re-typed until the guest
+  # echoes it back: the echo is the proof login is reading. The password is never typed in this loop.
+  local tries=0
+  VM_LOGIN_STEP=username
+  while [ "$tries" -lt 4 ]; do
+    printf '%s\n' "$user" >&8
+    vm_wait_for "$log" "^$user\|Password:" 5 "$since" && break
+    tries=$((tries + 1))
+    sleep 1
+  done
+  [ "$tries" -lt 4 ] || return 1
+  VM_LOGIN_STEP=password
+  vm_wait_for "$log" 'Password:' "$timeout" "$since" || return 1
+  printf '%s\n' "$pass" >&8
   # The prompt is what proves a shell came back. Not "# ": a colourised PS1 emits escape
   # sequences and ends in "#" with no trailing space, so that pattern never matches.
+  VM_LOGIN_STEP=shell
   vm_wait_for "$log" "$user@" "$timeout" "$since" || return 1
   # uptime proves the shell is a live session, and poweroff ends the run instead of waiting for the
   # boot timeout — both must run in this shell, because `exit` first would put poweroff on the
   # respawned login prompt, where it is read as a username. qemu exits when the guest shuts down;
   # `timeout 300` stays as the backstop for a guest that never gets here.
-  printf 'uptime; echo %s; poweroff\n' "$tag" >&9
+  # VM_SERIAL_PROBE replaces uptime: a caller that needs the guest to answer something else types
+  # that instead, and still ends the run with poweroff.
+  VM_LOGIN_STEP=marker
+  printf '%s; echo %s; poweroff\n' "${VM_SERIAL_PROBE:-uptime}" "$tag" >&8
   vm_wait_for "$log" "$tag" "$timeout" "$since" || return 1
-  # uptime prints before the marker, so the marker already proves it ran; this checks the output.
-  grep -aq 'load average' "$log" || return 1
+  # uptime prints before the marker, so the marker already proves it ran; this checks the output, and
+  # only for the default probe — a caller's VM_SERIAL_PROBE prints its own answer, not uptime's.
+  [ -n "${VM_SERIAL_PROBE:-}" ] || grep -aq 'load average' "$log" || return 1
+  exec 8>&-
 }
