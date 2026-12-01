@@ -32,7 +32,12 @@ tests/filesystems.nix attrs 67
 tests/loader.nix attrs 52
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
-tests/pins.nix attrs 15
+# 15 -> 14: testBraveDerivationReadsTheResolver was a value snapshot of the pinned version, already
+# covered generically by testMigratedDerivationsReadTheirVersionFromTheLock, which reads every
+# migrated derivation's version off the lock. The other Brave attributes now assert invariants -- the
+# three pins agree, each carries distinct well-formed bytes, each url is the declared asset for the
+# version it resolved -- so a `tack update` no longer needs a fixture edit.
+tests/pins.nix attrs 14
 tests/ptrace.nix attrs 5
 tests/niri-watcher.nix attrs 4
 tests/suite.nix attrs 4

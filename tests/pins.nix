@@ -32,6 +32,21 @@ let
 
   # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
   assetPins = ["brave" "zed" "ghostty" "pibolt" "yazi" "ank" "xilo"];
+
+  # Brave ships one release as three pins, so every Brave attribute reads the same three names.
+  bravePins = ["brave" "brave-checksum" "brave-checksum-asc"];
+
+  # A fixed pin's bytes are one sha256 the fetch verifies, so the assertion is the shape: a value
+  # here would be a receipt of the last bump, not a check of the next one.
+  sriHash = h: builtins.match "sha256-[A-Za-z0-9+/]{43}=" h != null;
+
+  # The url the lock resolved has to be the asset pins.toml declares for the version it resolved.
+  assetUrlNamesVersion = n:
+    lib.replaceStrings
+      ["{version}"]
+      [pins._meta.${n}.version]
+      pinsToml.inputs.${n}.url
+      == lock.${n}.url;
 in {
   # Every pin moved to .tack, so the route it replaced is gone everywhere: no metadata.json for a
   # metadata reader to find, no update.sh symlink for an updater to move. A feature that gains a
@@ -159,19 +174,26 @@ in {
   # Brave's release assets are three pins, so they have to move together: a deb from one release
   # checked against another release's checksum is exactly the failure the pin records replace.
   testBravePinsAgreeOnOneVersion = {
-    expr = map (n: pins._meta.${n}.version) ["brave" "brave-checksum" "brave-checksum-asc"];
-    expected = ["1.100.58" "1.100.58" "1.100.58"];
+    expr = lib.unique (map (n: pins._meta.${n}.version) bravePins);
+    expected = [pins._meta.brave.version];
   };
 
   # The bytes the lock pins are the bytes Brave publishes: the deb hash, and the published checksum
-  # and its signature as their own fixed inputs.
-  testBravePinsCarryTheBytesTheyReplaced = {
-    expr = map (n: pins._meta.${n}.sha256) ["brave" "brave-checksum" "brave-checksum-asc"];
-    expected = [
-      "sha256-LZ0eZk79YDQ8dzJMg2vkAsvlfOElSZdVhN+n0HPxVqU="
-      "sha256-hF6NRblxehpcBD1Hek0Bs1nxYZEpF7QgzKSkj/sfp3M="
-      "sha256-7rdhN/7YOMJGEbZlvAZkYfCPoX1KzsteV5Fbrh9A0AM="
-    ];
+  # What the three pins must always hold, whatever release they resolved to: each carries its own
+  # bytes, the deb's hash is never reused as the checksum's or the signature's, and the url the lock
+  # resolved is the asset pins.toml declares for that version. The bytes themselves are proven by the
+  # fetch and by verify.sh on every build, not by a literal here.
+  testBravePinsResolveTheDeclaredAssetWithTheirOwnBytes = {
+    expr = {
+      bytes = lib.all sriHash (map (n: pins._meta.${n}.sha256) bravePins);
+      distinct = lib.length (lib.unique (map (n: pins._meta.${n}.sha256) bravePins)) == 3;
+      declaredUrl = lib.all assetUrlNamesVersion bravePins;
+    };
+    expected = {
+      bytes = true;
+      distinct = true;
+      declaredUrl = true;
+    };
   };
 
   # Brave is a `latest` pin, so pins.toml names the asset template and the tag shape and must not
@@ -212,16 +234,20 @@ in {
   # stop at v11.0.0), so this pin has no tag channel: pins.toml names the jsdelivr url literally and
   # the lock carries the bytes. unpack = "file" makes the pin the bundle itself, not a tree.
   testMermaidPinIsTheLiteralBundleThePreviewLoads = {
-    expr = [pinsToml.inputs.mermaid.url pins._meta.mermaid.sha256];
-    expected = [
-      "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js"
-      "sha256-qN/JMIok1WFVMIAJNqSDc5F0bJwNknGk9un8bkX3628="
-    ];
-  };
-  # The derivation's version comes off the lock, read through the resolver.
-  testBraveDerivationReadsTheResolver = {
-    expr = (featurePackage "brave").version;
-    expected = "1.100.58";
+    expr = {
+      literalUrl = !lib.hasInfix "{version}" pinsToml.inputs.mermaid.url;
+      tinyBundle =
+        lib.hasInfix "/npm/" pinsToml.inputs.mermaid.url
+        && lib.hasInfix "/dist/mermaid.tiny.js" pinsToml.inputs.mermaid.url;
+      carriesBytes = sriHash pins._meta.mermaid.sha256;
+      unpackIsFile = pins._meta.mermaid.unpack == "file";
+    };
+    expected = {
+      literalUrl = true;
+      tinyBundle = true;
+      carriesBytes = true;
+      unpackIsFile = true;
+    };
   };
 
   # The signature proof takes store paths now: the pinned checksum and its signature come from
