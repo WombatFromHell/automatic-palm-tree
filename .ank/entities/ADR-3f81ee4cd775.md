@@ -5,13 +5,18 @@ slug: the-loop-that-parses-a-flag-owns-its-value
 title: The loop that parses a flag owns its value
 created: 2026-12-01T21:07:46Z
 author: josh@methyl-bazzite
-status: proposed
+status: accepted
 scope:
   - features/hm-njust/nix.just
 constraint: |
   A recipe that builds one command pairs a value-consuming flag with its value at the loop that parses it; a recipe that fans flags out to several clients refuses such a flag instead of forwarding it bare.
+ratified: 2a2af21c8370
+anchor: 8f86557f18a673e10fc34850c36d09819d191723
+verified:
+  - by: josh@methyl-bazzite
+    at: 2026-12-01T21:27:29Z
 schema: 4
-version: 1
+version: 2
 ---
 
 Measured on main (b7a747d): njust os-build --system x86_64-linux --dry-run evaluates
