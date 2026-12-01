@@ -52,8 +52,11 @@ set shell := ["bash", "-uc"]
 # rather than `~` because some recipes interpolate them inside quotes.
 flake := env_var_or_default("FLAKE_ROOT", env_var("HOME") + "/.config/flakeroot")
 # Options every recipe passes. All of these are accepted by upstream Nix; the
-# Determinate-only knobs (eval-cache, eval-cores, or-as-identifier) are not here.
-nix_opts := "--option show-trace true --option connect-timeout 5 --option extra-experimental-features 'nix-command flakes'"
+# Determinate-only knobs (eval-cache, eval-cores, or-as-identifier) are not here, and every value
+# below is one token: _exec re-joins its arguments and bash word-splits them, so a quoted value
+# like 'nix-command flakes' reaches the client as two arguments (ADR-34e0). Nix already enables
+# nix-command and flakes on these hosts, so nothing needs that opt-in.
+nix_opts := "--option show-trace true --option connect-timeout 5"
 
 # Closure attribute roots, out-links, and the system profile, spelled once.
 hm_root := flake + "#homeConfigurations."
@@ -338,8 +341,8 @@ build attr out_link="{{ out_dir }}/nix-result" *args:
         esac
     done
     # `--dry-run` here is a real evaluation, not a printed plan, so this cannot go through _exec
-    # (--dry-run there means "print it, run nothing"). The command is built as an array so the
-    # quoted token in nix_opts stays one argument.
+    # (--dry-run there means "print it, run nothing"). The command is built as an array so each
+    # argument reaches the client whole.
     if [[ "$dry" == true ]]; then
         export GC_INITIAL_HEAP_SIZE=2G
         echo "Evaluating {{ attr }} with nix build --dry-run..."

@@ -18,6 +18,11 @@ setup() {
   stub nix <<EOF
 #!/usr/bin/env bash
 echo "nix \$*" >> "$calls"
+# Argument boundaries, recorded as tokens: the plain line above flattens them, which is what let
+# an option value arrive split into two arguments while every assertion still passed.
+argv=nix-argv
+for a in "\$@"; do argv="\$argv[\$a]"; done
+echo "\$argv" >> "$calls"
 link=""
 prev=""
 for a in "\$@"; do
@@ -400,9 +405,29 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   assert_call '^nix-collect-garbage --delete-old$'
 }
 
-@test "gc is nix store gc with the shared option set" {
-  run njust gc --dry-run
-  assert_out 'would run: nix store gc --option show-trace true'
+@test "gc sends every option value as one argument" {
+  run njust gc
+  assert_call '^nix-argv\[store\]\[gc\]\[--option\]\[show-trace\]\[true\]\[--option\]\[connect-timeout\]\[5\]$'
+  assert_no_call 'extra-experimental-features'
+  assert_no_call '\[nix-command\]\|\[flakes\]'
+}
+
+@test "history-user and wipe-user carry the same option set, unsplit" {
+  run njust history-user
+  assert_call '^nix-argv\[profile\]\[history\]\[--option\]\[show-trace\]\[true\]\[--option\]\[connect-timeout\]\[5\]$'
+  run njust wipe-user
+  assert_call '^nix-argv\[profile\]\[wipe-history\]\[--option\]\[show-trace\]\[true\]\[--option\]\[connect-timeout\]\[5\]$'
+  assert_no_call '\[nix-command\]\|\[flakes\]'
+}
+
+@test "gc --sudo puts Nix's bin dir first, and --dry-run runs nothing" {
+  run njust gc --sudo --dry-run
+  assert_out 'would run: sudo env PATH='
+  assert_out '--option connect-timeout 5'
+  assert_no_call '^nix '
+  run njust gc --sudo
+  assert_call '^sudo env PATH=[^ ]*\.nix-profile/bin:'
+  assert_call '^nix-argv\[store\]\[gc\]\[--option\]\[show-trace\]\[true\]\[--option\]\[connect-timeout\]\[5\]$'
 }
 
 @test "gc-old takes its duration positionally" {
@@ -515,9 +540,9 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   printf '#!/usr/bin/env bash\nprintf "argc=%%d %%s\n" "$#" "$*"\n' >"$q/nix"
   chmod +x "$q/nix"
   out="$(PATH="$q:$stubs:$PATH" env -u XDG_RUNTIME_DIR just --justfile "$justfile" os-build methyl)"
-  # build + the 9 shared-option tokens (one of them quoted) + attr + --out-link + link; a joined
-  # or split argument would change this count.
-  grep -q '^argc=13 build .*--option extra-experimental-features nix-command flakes .* --out-link /tmp/nixos-result' <<<"$out"
+  # build + the 4 shared-option tokens (every value is one token, ADR-34e0) + attr + --out-link +
+  # link; a joined or split argument would change this count.
+  grep -q '^argc=10 build .*--option show-trace true --option connect-timeout 5 .* --out-link /tmp/nixos-result' <<<"$out"
   rm -rf "$q"
 }
 
