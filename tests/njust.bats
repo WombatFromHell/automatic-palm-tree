@@ -286,6 +286,25 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   assert_no_call '^nix '
 }
 
+
+@test "--system, --remote and --remote-store keep their value instead of becoming the target" {
+  run njust os-build --system x86_64-linux methyl --dry-run
+  assert_status 0
+  assert_call 'nixosConfigurations.methyl.config'
+  assert_call '\[--system\]\[x86_64-linux\]$'
+  assert_no_call 'nixosConfigurations.x86_64-linux'
+  run njust os-build --remote-store ssh://host methyl --dry-run
+  assert_status 0
+  assert_call '\[--remote-store\]\[ssh://host\]$'
+  assert_no_call 'nixosConfigurations.ssh://'
+  : >"$calls"
+  for flag in --system --remote --remote-store; do
+    run njust os-build "$flag"
+    assert_status 1
+    assert_out "Error: '$flag' needs a value"
+    assert_no_call '^nix '
+  done
+}
 # --- xilo-wrapped push ----------------------------------------------------------------
 
 @test "--with-xilo pushes the built closure once and never reaches the client" {

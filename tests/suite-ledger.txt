@@ -15,7 +15,9 @@ tests/install.bats assert 171
 # <value>, which the printed-prefix assertion could not see.
 # 183 -> 201: a value-consuming flag with no value after it is refused by the loop that parsed it,
 # asserted per recipe (_clean, _deploy, _nh) on exit status, the flag named, and no client call.
-tests/njust.bats assert 201
+# 201 -> 211: _deploy pairs nix build's --system/--remote/--remote-store with their value, asserted
+# as a token pair on the stub's argv and as no attribute built from the value itself.
+tests/njust.bats assert 211
 tests/nix-eval.bats assert 8
 # then 264 -> 276 and 61 -> 67: a recipe may declare a btrfs subvolume tree, so terraform.sh stages
 # exactly what it declares and lib/filesystems.nix derives the mounts from it; both suites assert the

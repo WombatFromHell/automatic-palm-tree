@@ -498,7 +498,9 @@ _deploy scope="hm" mode="switch" *args:
         --option|--override-input|--override-flake|--arg|--arg-from-file|--argstr)
             (( i + 2 < ${#arr[@]} )) || { echo "Error: '$a' needs two values" >&2; exit 1; }
             flags+=("$a" "${arr[i + 1]}" "${arr[i + 2]}"); i=$((i + 2)) ;;
-        --out-link|--profile|--inputs-from|--eval-store|--include|--arg-from-stdin|--output-lock-file|--reference-lock-file|--update-input|--log-format)
+        # --system/--remote/--remote-store take a host or system: unlisted, their value would be
+        # read as the target and the flag would reach nix bare.
+        --out-link|--profile|--inputs-from|--eval-store|--include|--arg-from-stdin|--output-lock-file|--reference-lock-file|--update-input|--log-format|--system|--remote|--remote-store)
             (( i + 1 < ${#arr[@]} )) || { echo "Error: '$a' needs a value" >&2; exit 1; }
             flags+=("$a" "${arr[i + 1]}"); i=$((i + 1)) ;;
         --*) flags+=("$a") ;;
