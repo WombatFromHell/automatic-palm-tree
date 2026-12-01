@@ -526,10 +526,19 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
 
 @test "expire-hm translates nix-env's duration to home-manager's" {
   run njust expire-hm 30d --dry-run
-  assert_out 'would run: home-manager expire-generations -30 days'
+  assert_out 'would run: home-manager expire-generations '
   run njust expire-hm last-week
   [ "$status" -eq 1 ]
   assert_out 'duration'
+}
+
+@test "expire-hm sends home-manager exactly one timestamp" {
+  run njust expire-hm 14d
+  assert_status 0
+  # The stub records argv token by token, so a value that arrives split shows as a third token
+  # (ADR-34e0): home-manager takes one TIMESTAMP and hands it to `find -not -newermt`.
+  assert_call '^home-manager-argv\[expire-generations\]\[[0-9]\{4\}-[0-9]\{2\}-'
+  assert_no_call 'home-manager-argv\[expire-generations\]\[-'
 }
 
 @test "os scopes need root and skip a profile that is not there" {
@@ -554,7 +563,7 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
 
 @test "sweep is the primitives in order" {
   run njust sweep --dry-run
-  assert_out 'would run: home-manager expire-generations -14 days'
+  assert_out 'would run: home-manager expire-generations '
   assert_out 'would run: nix-env --delete-generations 14d'
   grep -q 'no system profile on this host' <<<"$output" # this host is not NixOS, so the os step skips
   assert_out 'would run: nix-collect-garbage --delete-old'
@@ -580,7 +589,7 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   run njust sweep -v 14d --sudo --dry-run
   assert_status 0
   assert_out_count 'would run: sudo env' 4
-  assert_out 'expire-generations -14 days -v'
+  grep -q 'expire-generations [0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}T[0-9]\{2\}:[0-9]\{2\}:[0-9]\{2\} -v$' <<<"$output"
   assert_out 'nix-env --delete-generations 14d -v'
   assert_out 'nix-collect-garbage --delete-old -v'
   assert_out 'nix-store --optimise -v'

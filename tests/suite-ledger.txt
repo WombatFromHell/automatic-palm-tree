@@ -21,7 +21,9 @@ tests/install.bats assert 171
 # fans --sudo and -v out to every step, asserted on the four preview lines the steps print.
 # 223 -> 233: _nh's one-value flag list asserted from both sides -- a bare '-p'/'-c' refuses with
 # no client call, and a real value stays attached, read off the argv token lines every stub records.
-tests/njust.bats assert 233
+# 233 -> 235: home-manager's expire-generations takes one TIMESTAMP; the duration is asserted to
+# arrive as one argv token, which is what let a '-14 days' value reach it split while every check passed.
+tests/njust.bats assert 235
 tests/nix-eval.bats assert 8
 # then 264 -> 276 and 61 -> 67: a recipe may declare a btrfs subvolume tree, so terraform.sh stages
 # exactly what it declares and lib/filesystems.nix derives the mounts from it; both suites assert the

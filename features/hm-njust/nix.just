@@ -213,7 +213,11 @@ expire-hm duration="30d" *args:
     case "${BASH_REMATCH[2]}" in
     d) unit=days ;; w) unit=weeks ;; m) unit=months ;; y) unit=years ;;
     esac
-    just --justfile "{{ justfile() }}" _exec home-manager expire-generations "-${BASH_REMATCH[1]} ${unit}" {{ args }}
+    # home-manager takes exactly one TIMESTAMP, which it hands to `find -not -newermt`. just joins
+    # a recipe's arguments at interpolation, so a value containing a space arrives split
+    # (ADR-34e0): resolve the duration here and pass the absolute form, which carries no space.
+    expiry="$(date -d "-${BASH_REMATCH[1]} ${unit}" +%Y-%m-%dT%H:%M:%S)" || { echo "Error: duration '{{ duration }}' does not resolve" >&2; exit 1; }
+    just --justfile "{{ justfile() }}" _exec home-manager expire-generations "$expiry" {{ args }}
 
 # NixOS generations (nix.fish: nhdls / nhdrm); the system profile is root-owned, so `os` always
 # elevates. Pass a profile to list or clean another one.
