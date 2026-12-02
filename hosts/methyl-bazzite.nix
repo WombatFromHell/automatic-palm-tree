@@ -5,6 +5,8 @@
       pkgs.unstable.yt-dlp
       trash-cli
     ];
+
+    features.iets.enable = true;
   };
 in
   hostLib.mergeHome (
@@ -13,7 +15,7 @@ in
       {
         system = "x86_64-linux";
         # Manual testing: the pinned rylos/yazi build, on this host only.
-        features = ["hm-yazi" "hm-dsh" "hm-pi"];
+        features = ["hm-yazi" "hm-dsh" "hm-pi" "hm-iets"];
         homeModules.josh = [myHome];
       }
     ]
