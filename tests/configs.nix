@@ -127,7 +127,8 @@ let
   };
 
   # The password vm-shell.sh types at the drive's login prompt, read from the fixture it reads.
-  fixtureRootLine = builtins.head
+  fixtureRootLine =
+    builtins.head
     (lib.filter (l: lib.hasPrefix "root:" l) (lib.splitString "\n" (builtins.readFile ./vm-spike-secrets.env)));
 
   fixtureRootPass = builtins.head (builtins.match "root:(.*)" fixtureRootLine);

@@ -378,7 +378,10 @@ EOF
   for path in $(jq -r '([.partitions[] | .mount // empty] + [.partitions[] | (.subvolumes // [])[] | .mount])[]' "$repo/hosts/methyl-test/terraform.json" | sort -u); do
     grep -qF " $path " "$fstab" || missing="$missing $path"
   done
-  [ -z "$missing" ] || { printf 'the installed fstab does not name%s\n' "$missing" >&2; false; }
+  [ -z "$missing" ] || {
+    printf 'the installed fstab does not name%s\n' "$missing" >&2
+    false
+  }
 
   # The point of the store disk: gigabytes of registration must cost disk, not the guest's RAM. The
   # bound is the cap this run printed, not a hand-copied number — a memcg can overshoot its

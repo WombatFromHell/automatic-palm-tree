@@ -43,6 +43,7 @@ tests/wrap.nix checks 15
 tests/ank.nix attrs 3
 tests/caches.nix attrs 14
 tests/dsh.nix attrs 6
+tests/iets.nix attrs 8
 tests/filesystems.nix attrs 67
 tests/loader.nix attrs 52
 tests/oomd.nix attrs 14

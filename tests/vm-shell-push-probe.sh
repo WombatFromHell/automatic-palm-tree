@@ -117,7 +117,6 @@ done < <(jq -r '.partitions[].subvolumes[]? | select(.name != "@") | "\(.mount) 
 [ "$vols" -gt 0 ] || fail "the recipe declares no subvolume besides @, so nothing here proves the tree"
 ok "recipe subvolume tree live on the drive: @ at /mnt and $vols mounted siblings"
 
-
 # 8. The way in. deploy leaves root locked, so the drive's login prompt is unanswerable until
 #    postdeploy writes passwords into the installed tree. The fixture file is on this share; the
 #    values reach chpasswd on stdin, never in argv and never in the transcript.

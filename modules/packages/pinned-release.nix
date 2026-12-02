@@ -64,6 +64,9 @@ stdenv.mkDerivation {
   '';
 
   meta = {
+    # This helper only ever wraps a release asset tack fetched: nothing here is compiled, so the
+    # provenance is the binary itself rather than source built by a toolchain.
+    sourceProvenance = [lib.sourceTypes.binaryNativeCode];
     inherit description homepage license mainProgram;
     # The release page the pin's tag names, beside the homepage the caller states.
     changelog = "${homepage}/releases/tag/${pin.tag}";

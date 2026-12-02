@@ -28,10 +28,10 @@ let
   lockVersion = n: pins._meta.${n}.version or pins._meta.${n}.rev;
 
   # Pins whose derivation this suite forces, plus the ones tests/dsh.nix and tests/piweb.nix own.
-  migrated = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo"];
+  migrated = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets"];
 
   # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
-  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo"];
+  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets"];
 
   # Brave ships one release as three pins, so every Brave attribute reads the same three names.
   bravePins = ["brave" "brave-checksum" "brave-checksum-asc"];
@@ -43,10 +43,10 @@ let
   # The url the lock resolved has to be the asset pins.toml declares for the version it resolved.
   assetUrlNamesVersion = n:
     lib.replaceStrings
-      ["{version}"]
-      [pins._meta.${n}.version]
-      pinsToml.inputs.${n}.url
-      == lock.${n}.url;
+    ["{version}"]
+    [pins._meta.${n}.version]
+    pinsToml.inputs.${n}.url
+    == lock.${n}.url;
 in {
   # Every pin moved to .tack, so the route it replaced is gone everywhere: no metadata.json for a
   # metadata reader to find, no update.sh symlink for an updater to move. A feature that gains a

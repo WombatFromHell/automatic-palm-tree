@@ -260,7 +260,6 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   assert_out "builds nothing"
 }
 
-
 @test "a value-consuming flag with no value after it is refused" {
   run njust nhm build --option
   assert_status 1
@@ -290,7 +289,6 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   assert_out "Error: '-o' needs a value"
   assert_no_call '^nix '
 }
-
 
 @test "--system, --remote and --remote-store keep their value instead of becoming the target" {
   run njust os-build --system x86_64-linux methyl --dry-run
@@ -802,7 +800,6 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
   assert_out 'no system profile at'
   assert_no_call '^xilo-wrapped'
 }
-
 
 # --- xilo-push ---------------------------------------------------------------
 # One recipe uploads a closure: the scope's active generation by default, a generation id as

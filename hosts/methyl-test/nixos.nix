@@ -1,4 +1,8 @@
-{fsLib, lib, ...}: let
+{
+  fsLib,
+  lib,
+  ...
+}: let
   # The layout terraform.sh reproduces from ./terraform.json (ADR-b77ec913151f): it writes the gpt
   # table, formats the labelled partitions and creates the subvolume tree, so the labels it mkfs
   # writes are the device names these mounts name and the options it mounts with are ours

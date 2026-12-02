@@ -9,6 +9,7 @@
     "dsh": "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
     "home-manager": "github:nix-community/home-manager/release-26.05",
+    "iets": "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux",
     "kait2en": "github:LukeChannings/KaiT2en-NixOS",
     "mermaid": "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js",
     "niri-spicy": "github:WombatFromHell/niri-spicy-builder",
@@ -102,6 +103,14 @@
     "narHash": "sha256-x/SIRUpSU0EhjeubHPUexVVUCHiPXn2sgLF+W106x8M=",
     "lastModified": 1796054176,
     "public": true
+  },
+  "iets": {
+    "type": "fixed",
+    "url": "https://github.com/numtide/iets/releases/download/v0.2.0/iets-0.2.0-x86_64-linux",
+    "sha256": "sha256-0P+x2ZftE/DSa607jULSgY5Y+SAeBonQE4hF4AEhmM4=",
+    "unpack": "file",
+    "tag": "v0.2.0",
+    "version": "0.2.0"
   },
   "kait2en": {
     "type": "github",

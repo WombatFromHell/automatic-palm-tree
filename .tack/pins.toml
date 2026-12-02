@@ -198,3 +198,13 @@ url = "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}
 type = "fixed"
 unpack = "tarball"
 tag = "v{version}"
+
+# iets's linux asset is one static-pie musl binary, not a tarball, and its tags are plain semver
+# (`v0.2.0`) with no channel to filter. The asset name carries the version and the arch, so
+# `tack update iets` moves only the linux x86_64 bytes. The pin is named for the client the
+# feature exposes.
+[inputs.iets]
+url = "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux"
+type = "fixed"
+unpack = "file"
+tag = "v{version}"

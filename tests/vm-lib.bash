@@ -36,9 +36,9 @@ fi
 # "Creating Nix store image" step is `tar | mkfs.erofs` over the guest closure, measured peak 1919 MB on
 # this host. 1300M killed the push tier there, so the cap is that peak plus slack.
 vm_guest_cap_mb=2200
-vm_ceiling_slack=64                          # the memcg overshoot above memory.max the suites tolerate
-vm_headroom_guest=$((vm_guest_cap_mb + 100)) # the guest scope, plus slack for the scope itself
-vm_push_pack_mb=1200                       # the store-image pack and closure copy a --push run does beside its guest scope
+vm_ceiling_slack=64                                     # the memcg overshoot above memory.max the suites tolerate
+vm_headroom_guest=$((vm_guest_cap_mb + 100))            # the guest scope, plus slack for the scope itself
+vm_push_pack_mb=1200                                    # the store-image pack and closure copy a --push run does beside its guest scope
 vm_headroom_push=$((vm_guest_cap_mb + vm_push_pack_mb)) # that guest plus that pack scope
 
 vm_log_path() { printf '%s/logs/%s-%s.log\n' "$vm_tmp" "$1" "$(date +%s)"; }
