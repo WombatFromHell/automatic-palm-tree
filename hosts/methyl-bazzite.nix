@@ -15,7 +15,13 @@ in
       {
         system = "x86_64-linux";
         # Manual testing: the pinned rylos/yazi build, on this host only.
-        features = ["hm-yazi" "hm-dsh" "hm-pi" "hm-iets"];
+        features = [
+          "hm-dsh"
+          "hm-iets"
+          "hm-pi"
+          "hm-strata"
+          "hm-yazi"
+        ];
         homeModules.josh = [myHome];
       }
     ]
