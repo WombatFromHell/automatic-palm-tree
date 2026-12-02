@@ -208,3 +208,16 @@ url = "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x8
 type = "fixed"
 unpack = "file"
 tag = "v{version}"
+
+# PolyStrata's source tree, frozen by rev, so `tack update` never moves the bytes this derivation builds against.
+# It replaced Niko1221/Strata: the looped-adapter patches in features/hm-strata/patches/ are stacked on this rev,
+# and the one drift the port met upstream (engine/cmake/strata_gpu_engine.cmake) is inside the patch's context.
+# The pin is the whole repo: the engine derivation needs `engine/`, `terminal/tools/vision` and the
+# `terminal/tools/hip` tuning tables. Every third-party lib (ggml, gguf-py, zstd-dec, stb, strata-llama) is vendored
+# in the tree and there are no submodules, so the build fetches nothing. Frozen rather than tag-tracked: upstream
+# releases weekly and a moved rev changes the HIP sources the tuning tables are keyed to.
+[inputs.strata]
+url = "github:simplexai-labs/PolyStrata?rev=4106d1a7c1dc37db8c0dd4d51261699d2cb65f4e"
+type = "fetch"
+fetch_mode = "build"
+frozen = "4106d1a7c1dc37db8c0dd4d51261699d2cb65f4e"

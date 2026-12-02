@@ -1,0 +1,26 @@
+diff --git a/terminal/strata_control/doctor.py b/terminal/strata_control/doctor.py
+index f91d08cdd..3ae278af3 100644
+--- a/terminal/strata_control/doctor.py
++++ b/terminal/strata_control/doctor.py
+@@ -25,6 +25,7 @@ PATH_FLAGS = {
+     "--expert-profile": "file",
+     "--mtp": "directory",
+     "--control-vector-scaled": "file_with_scale",
++    "--loop-adapter": "file",
+ }
+ MONITOR_TEXTUAL_VERSION = "8.2.8"
+ 
+diff --git a/terminal/strata_control/user_args.py b/terminal/strata_control/user_args.py
+index f2f6c108f..5f2006a5e 100644
+--- a/terminal/strata_control/user_args.py
++++ b/terminal/strata_control/user_args.py
+@@ -27,7 +27,8 @@ WRITTEN_KEY = "args_written"
+ #: option groups the engine takes more than one of, or that make sense only together: kept whole
+ #: (the control vector options of the experimental speed projection and the person's own vectors, #3216)
+ USER_KEPT_FLAGS = frozenset({"--control-vector", "--control-vector-scaled", "--control-vector-layer-range", "--cvec-mode",
+-                             "--cvec-dir"})
++                             "--cvec-dir",
++                             "--loop-adapter", "--loop-passes", "--loop-cd-omega"})
+ 
+ 
+ #: options that take more than one value, and how many (``--control-vector-layer-range 4 44``): written as separate argv
