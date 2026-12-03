@@ -1,5 +1,6 @@
 # nix-unit attributes for hm-strata's server/router wiring: what the options become. Nothing is
-# built -- the router YAML is a toFile, so it is read back from the store path the unit names.
+# built -- the router config is built at run time from the run configs, so the suite reads the
+# generator's own text and the units that run it.
 # The wrapper's own behaviour (config resolution, exe rewrite, refusal paths) is ./strata-server.bats.
 let
   s = import ./support.nix;
@@ -7,7 +8,6 @@ let
 
   cfg = s.hmCfg (s.fixtureHost false ["hm-strata"] {
     strata.router.enable = true;
-    strata.router.models = ["gyro-s"];
   });
 
   units = cfg.systemd.user.services;
@@ -16,18 +16,24 @@ let
   # home-manager's systemd options give ExecStart as a one-element list of the argument string.
   execOf = unit: builtins.head unit.Service.ExecStart;
 
-  # The YAML path is read out of the unit's own ExecStart rather than rebuilt: the suite checks the
-  # file llama-swap is actually given.
-  yamlPath = lib.strings.removePrefix "--config=" (lib.findFirst (a: lib.hasPrefix "--config=" a) "" (lib.strings.splitString " " (execOf router)));
-  # Read back as data, not text: the file is JSON (nixpkgs' toYAML is toJSON), and the schema puts
-  # every entry under `models`.
-  routerConf = builtins.fromJSON (builtins.readFile yamlPath);
-  model = routerConf.models.gyro-s;
+  # The model list is not eval data any more: the generator globs configDir at run time. So the
+  # suite asserts on the generator's text -- what it globs and which option values it bakes -- and
+  # on the units that run it.
+  genOf = c:
+    lib.findFirst
+    (p: s.pkgName p == "strata-router-config")
+    (throw "no strata-router-config program")
+    c.home.packages;
+  # Read the built script, not drvAttrs.text: that string is escaped, so a quoted shell token in it
+  # would have to be asserted as \"...\".
+  genText = builtins.readFile (lib.getExe (genOf cfg));
+  paths = cfg.systemd.user.paths;
+  refresh = units.strata-router-refresh;
   # A model PolyStrata never wrote a run config for gets the one this feature ships in the store.
   nixOnlyCfg = s.hmCfg (s.fixtureHost false ["hm-strata"] {
     strata = {
       router.enable = true;
-      router.models = ["inkling"];
+      router.ttl = 60;
       runConfigs.inkling = {
         args = ["--pack" "models/Strata-data/packs/inkling"];
         tokenizer = "/abs/tokenizer";
@@ -57,11 +63,13 @@ let
   enginePkg = lib.findFirst (p: s.pkgName p == "strata") (throw "no strata engine package") cfg.home.packages;
   offCfg = s.hmCfg (s.fixtureHost false ["hm-strata"] {});
 in {
-  # The name is the whole entry: llama-swap id, unit instance and run config file name.
+  # The name is the whole entry: llama-swap id, unit instance and run config file name. The
+  # generator builds that entry from whatever name it found, so cmd and cmdStop are spelled from it.
   testRoutesTheNameToItsUnitInstance = {
     expr =
-      lib.hasInfix "strata-router-keep gyro-s" model.cmd
-      && lib.hasInfix "systemctl --user stop strata-server@gyro-s.service" model.cmdStop;
+      lib.hasInfix "strata-router-keep " genText
+      && lib.hasInfix "systemctl --user stop strata-server@" genText
+      && lib.hasInfix ".service" genText;
     expected = true;
   };
 
@@ -70,8 +78,8 @@ in {
   # syntax; the script is what polls the unit.
   testCmdIsAnExecutableThatWaitsOnTheUnit = {
     expr =
-      ! lib.hasInfix "&&" model.cmd
-      && lib.hasInfix "strata-router-keep gyro-s" model.cmd
+      ! lib.hasInfix "&&" genText
+      && lib.hasInfix "strata-router-keep " genText
       && lib.hasInfix "systemctl --user is-active -q" keep.drvAttrs.text;
 
     expected = true;
@@ -79,20 +87,53 @@ in {
 
   # The proxy is the engine's port, not the router's: clients hit the router, the router hits this.
   testProxyIsTheEnginePort = {
-    expr = model.proxy == "http://127.0.0.1:9932";
+    expr = lib.hasInfix "--arg proxy \"http://127.0.0.1:9932\"" genText;
     expected = true;
   };
 
-  # Idle TTL is the option's value, so VRAM is released by a config change, not by editing YAML.
+  # Idle TTL is the option's value, baked into the generator, so VRAM is released by a config
+  # change rather than by editing a YAML nobody wrote.
   testIdleTtlIsTheOptionValue = {
-    expr = model.ttl == 300;
+    expr =
+      lib.hasInfix "--argjson ttl 300" genText
+      && lib.hasInfix "--argjson ttl 60" (genOf nixOnlyCfg).drvAttrs.text;
     expected = true;
   };
 
   testRouterListensOnItsOwnPortWithItsOwnConfig = {
     expr =
       lib.hasInfix "--listen=127.0.0.1:9931" (execOf router)
-      && lib.strings.hasSuffix "-strata-router.yaml" yamlPath;
+      && lib.hasInfix "--config=%t/strata-router.json" (execOf router)
+      && lib.hasInfix "--watch-config" (execOf router)
+      && lib.hasInfix "strata-router-config" (toString router.Service.ExecStartPre);
+    expected = true;
+  };
+
+  # A model is a file, not a Nix entry: the generator globs configDir, skips PolyStrata's
+  # shared-settings files, and adds only the names this feature ships in runConfigs.
+  testModelsComeFromTheRunConfigDirs = {
+    expr =
+      lib.hasInfix "/.config/polystrata/*.json" genText
+      && lib.hasInfix "*.shared-settings.json" genText
+      && lib.hasInfix "names+=()" genText
+      && lib.hasInfix "names+=(inkling)" (builtins.readFile (lib.getExe (genOf nixOnlyCfg)))
+      && ! lib.hasInfix "gyro-s" genText;
+    expected = true;
+  };
+
+  # A new run config is picked up without a rebuild and without restarting llama-swap: the path
+  # The path unit watches the directory (PathModified), not a glob: a glob re-checks after every
+  # trigger and fails the unit once the start limit is hit. --watch-config reloads the file it watches.
+  testANewRunConfigRegeneratesWithoutARestart = {
+    expr =
+      paths.strata-router-config.Path.PathModified
+      == cfg.features.strata.configDir
+      && lib.hasInfix "strata-router-refresh.service" (toString paths.strata-router-config.Path.Unit)
+      && refresh.Service.Type == "oneshot"
+      && lib.hasInfix "strata-router-config" (execOf refresh)
+      # A rewrite only happens when the model list changed: llama-swap unloads the serving model on
+      # a reload, so an unchanged list must not touch the file.
+      && lib.hasInfix "cmp -s" genText;
     expected = true;
   };
 
@@ -149,12 +190,15 @@ in {
     expected = true;
   };
 
-  # A router nobody enabled ships no units and no llama-swap, and the engine still ships.
+  # A router nobody enabled ships no units, no path watcher and no llama-swap, and the engine still
+  # ships.
   testRouterDisabledShipsNoUnitsAndNoRouter = {
     expr =
       (offCfg.systemd.user.services.strata-router or null)
       == null
       && (offCfg.systemd.user.services."strata-server@" or null) == null
+      && (offCfg.systemd.user.paths.strata-router-config or null)
+      == null
       && !s.hasPkg offCfg.home.packages "llama-swap"
       && s.hasPkg offCfg.home.packages "strata";
     expected = true;

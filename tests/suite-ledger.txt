@@ -85,10 +85,13 @@ tests/brave-verify.bats assert 14
 # then 8 -> 11: the root now lists the served docs, so the root test asserts the listing instead of
 # the 404. Nothing it proved was dropped — the unlisted-doc 404 still asserts on its own.
 tests/mdrender.bats assert 11
-# hm-strata's server/router wiring: options -> units and the router YAML llama-swap is given.
-# The wrapper's own argv is the bats suite next to it, on a stubbed python3 (no engine, no GPU).
-# attrs 9 -> 10 -> 11, assert 23 -> 27 -> 32: the unit names the Terminal and the configs Nix
-# ships, and the wrapper resolves terminal/ paths itself, so the data root's bridge link is no
-# longer asserted -- nothing else it proved was dropped.
-tests/strata.nix attrs 11
-tests/strata-server.bats assert 32
+# hm-strata's server/router wiring: options -> units, and the generator that builds llama-swap's
+# config from the run configs. The wrapper's own argv is the bats suite next to it, on a stubbed
+# python3 (no engine, no GPU).
+# attrs 9 -> 10 -> 11 -> 13, assert 23 -> 27 -> 32: the unit names the Terminal and the configs Nix
+# ships, the wrapper resolves terminal/ paths itself, and the router now discovers models from the
+# run configs instead of a hardcoded list -- nothing else it proved was dropped.
+tests/strata.nix attrs 13
+# then 32 -> 34: the suite already counted 34 assert_* calls at HEAD with the floor left behind.
+# Floors ratchet up, so the ledger moves with the suite rather than the suite being trimmed.
+tests/strata-server.bats assert 34

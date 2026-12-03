@@ -61,7 +61,8 @@
       type = lib.types.str;
       default = "${config.home.homeDirectory}/.config/polystrata";
       description = ''
-        Where the userspace run configs live: <name>.json for every name in router.models.
+        Where the userspace run configs live. Every <name>.json here is a routable model: the
+        router discovers them at run time, so adding a model is a file, not a rebuild.
       '';
     };
 
@@ -120,8 +121,9 @@
       });
       default = {};
       description = ''
-        Run configs this feature writes into the store, for names in router.models that have no
-        <configDir>/<name>.json. PolyStrata's own config keys; `exe` is always the store engine.
+        Run configs this feature writes into the store, for models PolyStrata has not written one
+        for. Their names are routed too, alongside the ones found in configDir. PolyStrata's own
+        config keys; `exe` is always the store engine.
       '';
     };
 
@@ -142,15 +144,6 @@
         description = ''
           Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
           releases the VRAM. 0 disables unloading.
-        '';
-      };
-
-      models = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [];
-        description = ''
-          Model names to route. One name is the llama-swap model id, the strata-server@ instance
-          and the run config file name under configDir.
         '';
       };
     };
