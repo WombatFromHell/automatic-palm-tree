@@ -1,0 +1,70 @@
+diff --git a/engine/src/prefill/prefill.cpp b/engine/src/prefill/prefill.cpp
+index 76158b856..b068399e3 100644
+--- a/engine/src/prefill/prefill.cpp
++++ b/engine/src/prefill/prefill.cpp
+@@ -116,6 +116,14 @@ bool ple_batch_enabled() {
+                              "compute capability 12.0 card (issues #220, #224). Use an engine built with CUDA 13.0 or newer; STRATA_PLE_BATCH=1 turns it on anyway.\n");
+     return on;
+ }
++
++// STRATA_LOOP_PREFILL=0 runs the prompt through the stock single-pass path while decode still loops.
++// Experimental: prefill then does not save the recurrent anchors the looped decode reads, so validate
++// output quality before shipping. Unset or non-"0" keeps the current behaviour (loop on prefill).
++bool loop_prefill_enabled() {
++    static const char* env = std::getenv("STRATA_LOOP_PREFILL");
++    return strata::kernels::loop_adapter().loaded() && (env == nullptr || std::strcmp(env, "0") != 0);
++}
+ }  // namespace
+ #include "strata/core/defaults_026.hpp"
+ #include "strata/prefill/kernels.hpp"
+@@ -2797,7 +2805,7 @@ bool Prefill::carve(size_t T, void* alloc) {
+     core::SessionState& ss = *m.ss;
+     bool ok = true;
+     m.emb = o.take<float>(T * N, ok); m.R = o.take<float>(T * D, ok);
+-    if (strata::kernels::loop_adapter().loaded()) {
++    if (loop_prefill_enabled()) {
+         m.R_anchor = o.take<float>(T * D, ok);
+         m.R_mprev = o.take<float>(T * D, ok);
+         m.R_m0 = o.take<float>(T * D, ok);
+@@ -3774,12 +3782,12 @@ uint64_t Prefill::bytes_needed_impl(const core::ModelGeometry& g, const core::Se
+     // still bounds-checks - but it under-sizes every loan, so every chunk the scan picks is one step smaller.
+     if (ring_bytes_on()) {
+         f(T * N); f(T * D);
+-        if (strata::kernels::loop_adapter().loaded()) { f(T * D); f(T * D); f(T * D); }
++        if (loop_prefill_enabled()) { f(T * D); f(T * D); f(T * D); }
+         if (gr_unfused()) f(T * D);
+         f(T * HC);
+     } else {   // STRATA_RING_BYTES=0: 0.1.39's count
+         f(T * N); f(T * D);
+-        if (strata::kernels::loop_adapter().loaded()) { f(T * D); f(T * D); f(T * D); }
++        if (loop_prefill_enabled()) { f(T * D); f(T * D); f(T * D); }
+         f(T * D);
+     }
+     const bool hcr = pf_hc_region();
+@@ -4644,7 +4652,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+         }
+ 
+         const auto loop_plan = cyc_vis_ != nullptr ? cyc_vis_->steps : strata::kernels::build_loop_schedule(g.n_layers, g.qsa_interval, LB, LE);
+-        const bool loop_on = strata::kernels::loop_adapter().loaded();
++        const bool loop_on = loop_prefill_enabled();
+         int64_t qsa_index = 0, gdn_index = 0;
+         for (int64_t l = 0; l < LB; ++l) (core::is_qsa_layer(g, l) ? qsa_index : gdn_index) += 1;
+         int64_t kv_pending = -1;
+@@ -7920,7 +7928,7 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
+ #if defined(STRATA_HAVE_DFLASH2)
+             // this stage's DFlash2 prompt taps: the landing waits for every tapping stage's rows (a looped adapter only:
+             // the stock split keeps its 0.2.23 behaviour)
+-            if (tap_rows > 0 && on_taps && strata::kernels::loop_adapter().loaded()) {
++            if (tap_rows > 0 && on_taps && loop_prefill_enabled()) {
+                 if (cudaStreamSynchronize(m.cs) != cudaSuccess) { err = std::string("prefill: ") + cudaGetErrorString(cudaGetLastError()); return false; }
+                 if (!on_taps(tap_dev_, tap_rows, p0 + tap_t0, err)) return false;
+             }
+@@ -9936,7 +9944,7 @@ bool Prefill::run(const int64_t* tokens, int64_t n, int64_t pos0, std::string& e
+ #endif
+     // layer-major prefill: STRATA_PREFILL_LAYER_MAJOR=1 / 0 win; unset, it is off everywhere (sm120_series.hpp prefill_layer_major_default: a layer split
+     // reads 32K prompts 37-55% sooner chunk-major, owner's yes 2026-11-02; the single-card small-cache rule sets the variable itself)
+-    if (hand_in_ == nullptr && impl_ && !strata::kernels::loop_adapter().loaded() &&
++    if (hand_in_ == nullptr && impl_ && !loop_prefill_enabled() &&
+         strata::prefill_layer_major_resolve(lm_env_text(), lm_hip, stage_count(), strata::qwen_defaults_026())) {
+         const bool by_default = !lm_env_explicit();
+         for (Prefill* p = this; p != nullptr; p = p->next_) p->lm_by_default_ = by_default;

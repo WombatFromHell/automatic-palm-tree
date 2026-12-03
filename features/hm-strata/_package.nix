@@ -54,7 +54,12 @@ in
       # CLI flags, and the HIP parity test. shortcut: patches/0002-loop-flags-terminal.patch is not
       # applied -- it teaches the shipped Terminal those three flags, and no run config here names one;
       # apply it the day a config does, or `--loop-adapter` reaches the engine silently dropped.
-      patches = [./patches/0001-loop-adapter-engine.patch];
+      # patches/0003-loop-adapter-bf16.patch stores the LoRA A/B weights and the LoRA A-projection scratch
+      # as BF16 (FP32 accumulate, FP32 output), halving the repeated weight traffic on the decode path.
+      # shortcut: patches/0004-loop-adapter-prefill-off.patch is NOT applied -- it is experimental
+      # (STRATA_LOOP_PREFILL=0 skips the loop on prefill, which stops prefill saving the recurrent
+      # anchors looped decode reads); validate output quality before adding it to this list.
+      patches = [./patches/0001-loop-adapter-engine.patch ./patches/0003-loop-adapter-bf16.patch];
 
       nativeBuildInputs = [cmake ninja clang deviceLibs];
       buildInputs = [clr hipblas rocblas hipblaslt];
