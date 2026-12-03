@@ -6,7 +6,14 @@
       trash-cli
     ];
 
-    features.iets.enable = true;
+    features = {
+      iets.enable = true;
+
+      # gyro-s is the default model, the way the repo's run.sh loads it: the name is the llama-swap
+      # id, the strata-server@ instance and ~/.config/polystrata/gyro-s.json.
+      strata.router.enable = true;
+      strata.router.models = ["gyro-s"];
+    };
   };
 in
   hostLib.mergeHome (
