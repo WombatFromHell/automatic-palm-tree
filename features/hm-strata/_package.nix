@@ -51,9 +51,9 @@ in
       # The looped LoRA adapter overlay for Qwen3.8-Flash-Next, ported from CUDA to HIP. This patch is
       # the whole engine-side port and applies cleanly to the pinned PolyStrata rev: the kernel, its
       # header, the cmake source/test registration, the shared-expert/prefill/verify wiring, the three
-      # CLI flags, and the HIP parity test. `patches/0002-loop-flags-terminal.patch` is deliberately not
-      # applied here -- it edits the terminal's Python arg preservation and path validation, which this
-      # derivation does not ship.
+      # CLI flags, and the HIP parity test. shortcut: patches/0002-loop-flags-terminal.patch is not
+      # applied -- it teaches the shipped Terminal those three flags, and no run config here names one;
+      # apply it the day a config does, or `--loop-adapter` reaches the engine silently dropped.
       patches = [./patches/0001-loop-adapter-engine.patch];
 
       nativeBuildInputs = [cmake ninja clang deviceLibs];
@@ -102,6 +102,9 @@ in
                 cp build-engine/strata "$out/bin/strata"
                 cp build-vision/bin/strata-vision "$out/bin/strata-vision"
                 cp build-vision-hip/bin/strata-vision-hip "$out/bin/strata-vision-hip"
+                # The Terminal ships with the engine: serve/server.py takes its parent folder as ROOT
+                # and puts ROOT/tools and ROOT on sys.path, so the pinned rev is what actually runs.
+                cp -R terminal "$out/terminal"
 
                 # The engine reads <dir of the executable>/tuning/<arch>-hipblaslt-<hipBLASLt>.txt, and the version in that name
                 # is hipBLASLt's own (1.2.2 is 100202), knowable only from the header the built hipBLASLt ships -- not the ROCm

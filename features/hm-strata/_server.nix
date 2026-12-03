@@ -1,7 +1,7 @@
 # The inference-server half of hm-strata: the engine derivation, the Python the Terminal needs,
 # the wrapper that starts one model, and the unit llama-swap starts and stops. Options are declared
-# in ./home.nix; the run config a model uses is userspace (<name>.json under configDir), and only
-# its `exe` is rewritten here because the engine is a store path.
+# in ./home.nix; a model's run config is userspace (<name>.json under configDir) or runConfigs,
+# and the wrapper rewrites only what is a store path: exe and any terminal/ path.
 {
   lib,
   config,
@@ -14,18 +14,19 @@
   # hands it over. callPackage supplies the rest (tackPins, rocmPackages, cmake, ninja).
   engine = pkgs.callPackage ./_package.nix {inherit (cfg) gpuTargets;};
 
-  # The Terminal is not shipped here (see ./home.nix), so the Python it needs is what this feature
+  # The Terminal ships inside ./_package.nix's output, so the Python it needs is what this feature
   # builds. requirements.txt names these; the versions come from nixpkgs.
-  pythonEnv = pkgs.python3.withPackages (ps: with ps; [
-    numpy
-    jinja2
-    regex
-    pyyaml
-    tqdm
-    requests
-    pillow
-    psutil
-  ]);
+  pythonEnv = pkgs.python3.withPackages (ps:
+    with ps; [
+      numpy
+      jinja2
+      regex
+      pyyaml
+      tqdm
+      requests
+      pillow
+      psutil
+    ]);
 
   # The unit's settings reach the script through Environment, so nothing is baked into its text.
   strataServer = pkgs.writeShellApplication {
@@ -33,21 +34,33 @@
     runtimeInputs = [pythonEnv pkgs.jq];
     text = builtins.readFile ./strata-server.sh;
   };
+  # PolyStrata writes run configs; runConfigs is the model it has not written one for, shipped as
+  # a directory of configs the wrapper falls back to. Nulls are dropped, so an unset field is
+  # absent from the JSON rather than null in it.
+  fallbackConfigs =
+    pkgs.linkFarm "strata-run-configs"
+    (lib.mapAttrs' (name: c:
+      lib.nameValuePair "${name}.json"
+      (builtins.toFile "${name}.json" (builtins.toJSON (lib.filterAttrs (_: v: v != null) c))))
+    cfg.runConfigs);
 in {
   # Declaring an option means the module system wants the config explicit, not bare on the top
-  # level. The engine ships no Terminal, so GGUF pulls for --loop-model happen from the shell.
-  config.home.packages = [engine pkgs.unstable.huggingface-cli]
+  # level; GGUF pulls for --loop-model happen from the shell, outside the Terminal.
+  config.home.packages =
+    [engine pkgs.unstable.huggingface-cli]
     ++ lib.optionals cfg.router.enable [strataServer];
 
   config.systemd.user.services = lib.mkIf cfg.router.enable {
     # One instance per model, started and stopped by llama-swap. No Install: enabling a template
     # on default.target would run it with an empty %i.
-    "strata-server@.service" = {
+    "strata-server@" = {
       Unit.Description = "PolyStrata inference server (%i)";
       Service = {
         Environment = [
           "STRATA_ENGINE=${engine}/bin/strata"
+          "STRATA_TERMINAL=${engine}/terminal"
           "STRATA_CONFIG_DIR=${cfg.configDir}"
+          "STRATA_FALLBACK_DIR=${fallbackConfigs}"
           "STRATA_DATA_DIR=${cfg.dataDir}"
           "STRATA_HOST=${cfg.bindAddress}"
           "STRATA_PORT=${toString cfg.serverPort}"

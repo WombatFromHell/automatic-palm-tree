@@ -85,5 +85,8 @@ tests/brave-verify.bats assert 14
 tests/mdrender.bats assert 11
 # hm-strata's server/router wiring: options -> units and the router YAML llama-swap is given.
 # The wrapper's own argv is the bats suite next to it, on a stubbed python3 (no engine, no GPU).
-tests/strata.nix attrs 9
-tests/strata-server.bats assert 23
+# attrs 9 -> 10 -> 11, assert 23 -> 27 -> 32: the unit names the Terminal and the configs Nix
+# ships, and the wrapper resolves terminal/ paths itself, so the data root's bridge link is no
+# longer asserted -- nothing else it proved was dropped.
+tests/strata.nix attrs 11
+tests/strata-server.bats assert 32
