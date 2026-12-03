@@ -17,6 +17,10 @@ harness_stub_dir() {
   stubs="$(mktemp -d)"
   calls="$stubs/calls"
   : >"$calls"
+  # The elevation prefix njust builds puts $HOME/.nix-profile/bin ahead of PATH, so the stub dir has
+  # to be reachable there too; otherwise a --sudo test runs the host's real nix (a real store gc).
+  mkdir -p "$stubs/.nix-profile"
+  ln -s "$stubs" "$stubs/.nix-profile/bin"
 }
 
 harness_teardown() { rm -rf "$stubs"; }

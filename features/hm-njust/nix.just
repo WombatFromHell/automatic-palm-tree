@@ -277,13 +277,15 @@ sweep *args:
 # token is the scope (`user`, `all` or `profile`, default `all`); --sudo elevates; --ask confirms
 # unless you dry-run; `-k 3 -K 6h` is applied unless you pass your own `-k`/`-K`.
 
-# scope x policy: gc = generations + gcroots + store GC; gen = generations only; opt/optf = gc
-# plus `--optimise`, with or without `--keep-one` (nix.fish: nh_clean / nhcu / nhca / nhcuo / nhcao).
-_clean scope="all" policy="gc" *args:
+# scope x flags: nh's own defaults are generations + gcroots + direnv roots + a store GC, so a recipe
+# that wants generations only must pass `--no-gc` too; `--optimise` dedups after the GC either way.
+# A bare token overrides the scope; --sudo elevates; --ask confirms unless you dry-run; `-k 3 -K 6h`
+# is applied unless you pass your own `-k`/`-K` (nix.fish: nh_clean / nhcu / nhca / nhcuo / nhcao).
+_clean scope="all" *args:
     #!/usr/bin/env bash
     set -uf pipefail
     arr=({{ args }})
-    scope=all
+    scope={{ scope }}
     flags=()
     dry=false
     keep=false
@@ -307,26 +309,21 @@ _clean scope="all" policy="gc" *args:
         *) scope="$a" ;;
         esac
     done
-    case "{{ policy }}" in
-    gen)  flags+=(--no-gcroots --no-direnv) ;;
-    gc)   ;;
-    opt)  flags+=(--optimise --keep-one) ;;
-    optf) flags+=(--optimise) ;;
-    *) echo "Error: unknown clean policy '{{ policy }}'" >&2; exit 1 ;;
-    esac
     [[ "$keep" == false ]] && flags+=(-k 3 -K 6h)
     [[ "$dry" == false ]] && flags+=(--ask)
     just --justfile "{{ justfile() }}" _exec nh clean "$scope" "${flags[@]}" "${root[@]}"
 
-# Clean generations and gcroots (nix.fish: nh_clean); c?u = this user, c?a = every profile,
-# cc = also `--optimise` the store, cc?f leaves `--keep-one` off.
-clean *args: (_clean "all" "gc" args)
-cu *args: (_clean "user" "gen" args)
-ca *args: (_clean "all" "gen" args)
-ccu *args: (_clean "user" "opt" args)
-ccuf *args: (_clean "user" "optf" args)
-cca *args: (_clean "all" "opt" args)
-ccaf *args: (_clean "all" "optf" args)
+# The ladder, least to most aggressive: cu/ca expire generations and leave the store and gcroots
+# alone (cache-safe); ccu/cca add the store GC plus `--optimise`, keeping one direnv gcroot per
+# project; ccuf/ccaf drop `--keep-one`, so every direnv gcroot is fair game. `clean` is nh's own
+# bundle (generations + gcroots + direnv roots + store GC, no dedup).
+clean *args: (_clean "all" args)
+cu *args: (_clean "user" "--no-gc" "--no-gcroots" "--no-direnv" args)
+ca *args: (_clean "all" "--no-gc" "--no-gcroots" "--no-direnv" args)
+ccu *args: (_clean "user" "--optimise" "--keep-one" args)
+ccuf *args: (_clean "user" "--optimise" args)
+cca *args: (_clean "all" "--optimise" "--keep-one" args)
+ccaf *args: (_clean "all" "--optimise" args)
 
 # --- build -------------------------------------------------------------------
 # nix.fish: _nfb + nix_build + nix_eval + _nix_dry_run, merged so the option set

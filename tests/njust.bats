@@ -93,7 +93,7 @@ teardown() { harness_teardown; }
 # Out-links live in XDG_RUNTIME_DIR, with /tmp as the fallback. The suite pins the variable to
 # the scratch dir so every assertion names one place and nothing lands in shared /tmp; tests that
 # pass `env -u XDG_RUNTIME_DIR` cover the fallback branch.
-njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfile" "$@"; }
+njust() { PATH="$stubs:$PATH" HOME="$stubs" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfile" "$@"; }
 
 # --- scope x mode ------------------------------------------------------------
 
@@ -434,6 +434,30 @@ njust() { PATH="$stubs:$PATH" XDG_RUNTIME_DIR="$stubs" just --justfile "$justfil
 @test "-k keeps its value out of the scope" {
   run njust clean -k 5 --dry-run
   assert_out 'nh clean all -k 5 --dry'
+}
+
+# The ladder: ca/cu expire generations and never touch the store or gcroots, cc* add the store GC
+# plus `--optimise`, cc*f drop `--keep-one`. Each line is the whole argv: the alias's own flags first,
+# then whatever the caller passed, then the retention defaults. A flag landing in the wrong recipe
+# fails here; nh parses flags after the command, so their order is not semantic.
+@test "clean aliases are a ladder, not one command with a label" {
+  run njust cu --dry-run
+  assert_call '^nh-argv\[clean\]\[user\]\[--no-gc\]\[--no-gcroots\]\[--no-direnv\]\[--dry\]\[-k\]\[3\]\[-K\]\[6h\]$'
+  run njust ca --dry-run
+  assert_call '^nh-argv\[clean\]\[all\]\[--no-gc\]\[--no-gcroots\]\[--no-direnv\]\[--dry\]\[-k\]\[3\]\[-K\]\[6h\]$'
+  run njust ccu --dry-run
+  assert_call '^nh-argv\[clean\]\[user\]\[--optimise\]\[--keep-one\]\[--dry\]\[-k\]\[3\]\[-K\]\[6h\]$'
+  run njust cca --dry-run
+  assert_call '^nh-argv\[clean\]\[all\]\[--optimise\]\[--keep-one\]\[--dry\]\[-k\]\[3\]\[-K\]\[6h\]$'
+  run njust ccuf --dry-run
+  assert_call '^nh-argv\[clean\]\[user\]\[--optimise\]\[--dry\]\[-k\]\[3\]\[-K\]\[6h\]$'
+  run njust ccaf --dry-run
+  assert_call '^nh-argv\[clean\]\[all\]\[--optimise\]\[--dry\]\[-k\]\[3\]\[-K\]\[6h\]$'
+}
+
+@test "a scope on the command still beats the alias's own scope" {
+  run njust ccu all --dry-run
+  assert_call '^nh-argv\[clean\]\[all\]\[--optimise\]\[--keep-one\]\[--dry\]\[-k\]\[3\]\[-K\]\[6h\]$'
 }
 
 # --- traditional cleanup (nix-env / nix profile / store / gcroots) -----------
