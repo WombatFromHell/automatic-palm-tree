@@ -65,7 +65,9 @@ let
     hmUsernames = ["josh"];
     pkgs = pkgsSet;
     nixosModules = [];
-    homeModules.josh = [{features = featureValues;}];
+    # A feature that declares no options (hm-piweb) has no `features` namespace to set, so an
+    # empty featureValues contributes no homeModules entry rather than an undefined-option error.
+    homeModules.josh = lib.optionals (featureValues != {}) [{features = featureValues;}];
   };
 
   # lib/filesystems.nix, exported so the suites and the builders' specialArgs read one module

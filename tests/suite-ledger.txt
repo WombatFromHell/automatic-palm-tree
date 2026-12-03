@@ -76,7 +76,9 @@ tests/vm-fixture.nix checks 8
 tests/vm-check.bats assert 23
 # then 6 -> 7: features/hm-piweb's install phase now drops PI_WEB_PI_PACKAGE_DIR from the units
 # pi-web installs, and tests/piweb.nix pins that drop instead of trusting the sed.
-tests/piweb.nix attrs 7
+# then 7 -> 10: features/hm-piweb/home.nix declares the two systemd units upstream's
+# `pi-web install` writes, and tests/piweb.nix asserts their shape.
+tests/piweb.nix attrs 10
 tests/brave-verify.bats assert 14
 # mdrender.bats runs a live server and costs a build, so it stays outside tests/run.sh's
 # eval-and-stub gate; it is floored here so the contract it proves is still counted.

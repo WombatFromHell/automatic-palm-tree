@@ -4,7 +4,11 @@
 let
   s = import ./support.nix;
   # The pin record support.nix resolves, not the copy the package-set overlay hands out.
-  inherit (s) lib pkgs pins featurePackage;
+  inherit (s) lib pkgs pins featurePackage hmCfg fixtureHost;
+
+  # The units the module declares, read as data. Only fields carrying no store path are forced:
+  # ExecStart interpolates the package's outPath, which would build the npm tree.
+  units = (hmCfg (fixtureHost false ["hm-piweb"] {})).systemd.user.services;
 
   # Invoked the way production does: the pin arrives through the loader's package set.
   package = featurePackage "piweb";
@@ -87,6 +91,53 @@ in {
       dropsPackageDirEnv = true;
       assertsTheDrop = true;
       idempotentAndAssertsOutcome = true;
+    };
+  };
+  # The two units upstream's `pi-web install` writes (serviceRendering.ts:19-28,
+  # servicePlan.ts:489-504), declared by Nix so the store tree is the whole installation.
+  testPiWebUnitsAreDeclared = {
+    expr = {
+      sessiond = units ? "pi-web-sessiond";
+      web = units ? "pi-web";
+    };
+    expected = {
+      sessiond = true;
+      web = true;
+    };
+  };
+
+  # sessiond: Type=simple, Restart=on-failure + RestartSec=2, WantedBy=default.target.
+  testSessiondUnitMatchesUpstream = {
+    expr = {
+      description = units.pi-web-sessiond.Unit.Description;
+      type = units.pi-web-sessiond.Service.Type;
+      restart = units.pi-web-sessiond.Service.Restart;
+      restartSec = units.pi-web-sessiond.Service.RestartSec;
+      wantedBy = units.pi-web-sessiond.Install.WantedBy;
+    };
+    expected = {
+      description = "PI WEB session daemon";
+      type = "simple";
+      restart = "on-failure";
+      restartSec = 2;
+      wantedBy = ["default.target"];
+    };
+  };
+
+  # web: the same shape, plus the weak dependency that pulls the daemon up first
+  # (servicePlan.ts:503-504 -- the gateway talks to it over <dataDir>/sessiond.sock).
+  testWebUnitWantsSessiond = {
+    expr = {
+      description = units.pi-web.Unit.Description;
+      after = units.pi-web.Unit.After;
+      wants = units.pi-web.Unit.Wants;
+      restart = units.pi-web.Service.Restart;
+    };
+    expected = {
+      description = "PI WEB server";
+      after = ["pi-web-sessiond.service"];
+      wants = ["pi-web-sessiond.service"];
+      restart = "on-failure";
     };
   };
 }
