@@ -269,13 +269,13 @@ wave_jobs=(
   "mounts|tests/mounts.nix|nix eval --impure --file tests/mounts.nix"
   "outputs|tests/outputs.nix|nix eval --impure --file tests/outputs.nix"
   "wrap|tests/wrap.nix|nix eval --impure --file tests/wrap.nix"
-  "appdir|tests/appdir.nix [fixture build]|nix build --no-link --quiet -f tests/appdir.nix"
-  "pinned-release|tests/pinned-release.nix [fixture build]|nix build --no-link --quiet -f tests/pinned-release.nix"
-  "iets-classic|tests/iets-classic.nix [fixture build]|nix build --no-link --quiet -f tests/iets-classic.nix"
-  "brave-layout|tests/brave-layout.nix [deb fixture build]|nix build --no-link --quiet -f tests/brave-layout.nix"
-  "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link --quiet -f tests/brave-pin.nix"
-  "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link --quiet -f tests/shellwrap.nix"
-  "yazi-install|tests/yazi-install.nix [postInstall fixture]|nix build --no-link --quiet -f tests/yazi-install.nix"
+  "appdir|tests/appdir.nix [fixture build]|nix build --no-link -f tests/appdir.nix"
+  "pinned-release|tests/pinned-release.nix [fixture build]|nix build --no-link -f tests/pinned-release.nix"
+  "iets-classic|tests/iets-classic.nix [fixture build]|nix build --no-link -f tests/iets-classic.nix"
+  "brave-layout|tests/brave-layout.nix [deb fixture build]|nix build --no-link -f tests/brave-layout.nix"
+  "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link -f tests/brave-pin.nix"
+  "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link -f tests/shellwrap.nix"
+  "yazi-install|tests/yazi-install.nix [postInstall fixture]|nix build --no-link -f tests/yazi-install.nix"
   "configs-methyl|tests/configs.nix [methyl]|env TEST_HOST=methyl nix eval --impure --file tests/configs.nix"
   "configs-methyl-nixos|tests/configs.nix [methyl-nixos]|env TEST_HOST=methyl-nixos nix eval --impure --file tests/configs.nix"
   "configs-propyl|tests/configs.nix [propyl]|env TEST_HOST=propyl nix eval --impure --file tests/configs.nix"
@@ -407,9 +407,12 @@ fi
 # list below would boot a guest inside a gate whose point is that it only evaluates.
 # tests/mdrender.bats is the other suite this gate never runs: it drives a live server, so it needs
 # the app's own node and cmark-gfm and costs a build. Run it with `bats tests/mdrender.bats`.
+# strata-server.sh is the same shape: which run config it reads, the one field it rewrites (`exe`),
+# what the Terminal is launched with, and what it refuses. Its stub is python3, so no engine and no
+# GPU is touched; the options -> units wiring beside it is tests/strata.nix.
 stub_suites=(tests/bootstrap.bats tests/build-harness.bats tests/njust.bats tests/creds.bats
   tests/creds-sops.bats tests/xilo.bats tests/install.bats tests/cache-check.bats
-  tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/brave-verify.bats)
+  tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/strata-server.bats tests/brave-verify.bats)
 for suite in "${stub_suites[@]}"; do
   case "$suite" in
   *vm-*.bats)

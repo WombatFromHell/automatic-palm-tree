@@ -24,6 +24,7 @@ let
     (import ./niri-watcher.nix)
     (import ./swap.nix)
     (import ./oomd.nix)
+    (import ./strata.nix)
     (import ./loader.nix)
   ];
 

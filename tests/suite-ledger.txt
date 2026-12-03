@@ -23,7 +23,11 @@ tests/install.bats assert 171
 # no client call, and a real value stays attached, read off the argv token lines every stub records.
 # 233 -> 235: home-manager's expire-generations takes one TIMESTAMP; the duration is asserted to
 # arrive as one argv token, which is what let a '-14 days' value reach it split while every check passed.
-tests/njust.bats assert 235
+# 235 -> 242: the clean aliases assert their own argv rather than sharing one command with a label.
+# cu/ca are generations only — `--no-gc` too, because nh's own defaults run a store GC, which is what
+# deleted caches out from under a `njust ca`; cc* add that GC plus `--optimise`, cc*f drop
+# `--keep-one`. One assertion per alias plus the scope a caller passes over the alias's own.
+tests/njust.bats assert 242
 tests/nix-eval.bats assert 8
 # then 264 -> 276 and 61 -> 67: a recipe may declare a btrfs subvolume tree, so terraform.sh stages
 # exactly what it declares and lib/filesystems.nix derives the mounts from it; both suites assert the
@@ -79,3 +83,7 @@ tests/brave-verify.bats assert 14
 # then 8 -> 11: the root now lists the served docs, so the root test asserts the listing instead of
 # the 404. Nothing it proved was dropped — the unlisted-doc 404 still asserts on its own.
 tests/mdrender.bats assert 11
+# hm-strata's server/router wiring: options -> units and the router YAML llama-swap is given.
+# The wrapper's own argv is the bats suite next to it, on a stubbed python3 (no engine, no GPU).
+tests/strata.nix attrs 9
+tests/strata-server.bats assert 23
