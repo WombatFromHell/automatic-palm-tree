@@ -85,13 +85,26 @@ tests/brave-verify.bats assert 14
 # then 8 -> 11: the root now lists the served docs, so the root test asserts the listing instead of
 # the 404. Nothing it proved was dropped — the unlisted-doc 404 still asserts on its own.
 tests/mdrender.bats assert 11
-# hm-strata's server/router wiring: options -> units, and the generator that builds llama-swap's
-# config from the run configs. The wrapper's own argv is the bats suite next to it, on a stubbed
+# hm-strata's server half and its contribution to the shared router: options -> units, and the
+# generator that writes llama-swap's fragment from the run configs. The wrapper's own argv is the
+# bats suite next to it, on a stubbed
 # python3 (no engine, no GPU).
 # attrs 9 -> 10 -> 11 -> 13, assert 23 -> 27 -> 32: the unit names the Terminal and the configs Nix
 # ships, the wrapper resolves terminal/ paths itself, and the router now discovers models from the
 # run configs instead of a hardcoded list -- nothing else it proved was dropped.
+# then 13 -> 13: strata's own router unit became a contribution to hm-llamaswap's -- the fragment
+# path, absolute cmd/cmdStop, the refresh ordering and PartOf are asserted here instead of a
+# strata-owned listener, so the count is the same and what it proves moved.
 tests/strata.nix attrs 13
+tests/llamaswap.nix attrs 6
 # then 32 -> 34: the suite already counted 34 assert_* calls at HEAD with the floor left behind.
 # Floors ratchet up, so the ledger moves with the suite rather than the suite being trimmed.
 tests/strata-server.bats assert 34
+# hm-llama's llama.cpp wiring: gpuTargets -> the HIP cmake flags, the source -> the two llama pins
+# (upstream at the RDNA release's base commit + that tag's default blocks, fetched at build time),
+# the entry it contributes to hm-llamaswap's config (cmd with ${PORT}, per-model ttl, no cmdStop --
+# one text comparison, since eval cannot parse a string naming a store path), and the guard that
+# installs no router with no model. Nothing is built: the derivation is read through drvAttrs and
+# the router's config through features.llamaswap.evalConfigText.
+# 8 -> 7: the ttl assertion folded into the whole-config comparison above.
+tests/llama.nix attrs 7

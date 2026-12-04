@@ -25,6 +25,8 @@ let
     (import ./swap.nix)
     (import ./oomd.nix)
     (import ./strata.nix)
+    (import ./llamaswap.nix)
+    (import ./llama.nix)
     (import ./loader.nix)
   ];
 

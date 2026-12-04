@@ -66,14 +66,18 @@ in {
           "STRATA_PORT=${toString cfg.serverPort}"
         ];
         ExecStart = "${lib.getExe strataServer} %i";
-        # A model read from a slow disk legitimately needs ~15 min (server.py's READY_CEILING),
-        # so systemd's 90 s start timeout would kill a healthy load.
+        # Type=simple, so systemd times nothing between start and active: a model read that takes
+        # minutes is not killed by the 90 s start timeout. Kept explicit rather than inherited.
         TimeoutStartSec = 0;
         # A hung engine gets SIGTERM, then SIGKILL; control-group takes the engine child too. So
         # `systemctl --user restart strata-server@<model>.service` recovers a hang without
         # llama-swap knowing anything: the unit keeps serving, or the next request reloads it.
         TimeoutStopSec = 20;
         KillMode = "control-group";
+        # llama-swap does not run cmdStop on SIGTERM (verified against the pinned binary), so a
+        # router stop or a home-manager switch that restarts it would otherwise leave this engine
+        # holding VRAM. Only when the router is on this host: standalone strata has no such unit.
+        PartOf = lib.mkIf config.features.llamaswap.active ["llama-swap.service"];
       };
     };
   };

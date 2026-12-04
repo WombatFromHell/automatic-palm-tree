@@ -8,7 +8,8 @@
 # path. Nothing is written outside the store, so `tack update strata` is what moves it.
 #
 # This module is the options; ./_server.nix ships the engine and the per-model unit, ./_router.nix
-# fronts them with llama-swap. The Terminal -- the Python app that owns the models, settings and the
+# contributes the models to the shared llama-swap router (features/hm-llamaswap), which owns the
+# listener. The Terminal -- the Python app that owns the models, settings and the
 # data folder -- ships inside that engine's output, so the wrapper points PYTHONPATH and any
 # `terminal/` path in a run config at it.
 # A run config stays userspace (<name>.json under configDir, PolyStrata's own JSON shape): this
@@ -40,12 +41,13 @@
       '';
     };
 
-    # The server half is configuration, so it is an option: address, ports, idle TTL, and where the
-    # userspace run configs and the data root live. Nothing here generates a run config.
+    # The server half is configuration, so it is an option: address, port, idle TTL, and where the
+    # userspace run configs and the data root live. The router's own address and port are
+    # features.llamaswap's, not this feature's. Nothing here generates a run config.
     bindAddress = lib.mkOption {
       type = lib.types.str;
       default = "127.0.0.1";
-      description = "Address the inference API and the router bind on.";
+      description = "Address PolyStrata's inference API binds on.";
     };
 
     serverPort = lib.mkOption {
@@ -129,14 +131,10 @@
 
     router = {
       enable = lib.mkEnableOption ''
-        llama-swap in front of PolyStrata, which loads a model on request and unloads it when idle
+        llama-swap in front of PolyStrata, which loads a model on request and unloads it when idle.
+        Needs "hm-llamaswap" in the host's feature list: strata contributes models to that router,
+        it does not own a listener.
       '';
-
-      port = lib.mkOption {
-        type = lib.types.port;
-        default = 9931;
-        description = "Port llama-swap listens on; this is the port clients use.";
-      };
 
       ttl = lib.mkOption {
         type = lib.types.int;

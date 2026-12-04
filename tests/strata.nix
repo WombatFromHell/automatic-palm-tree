@@ -1,17 +1,20 @@
-# nix-unit attributes for hm-strata's server/router wiring: what the options become. Nothing is
-# built -- the router config is built at run time from the run configs, so the suite reads the
-# generator's own text and the units that run it.
+# nix-unit attributes for hm-strata's server half and its contribution to the router: what the
+# options become. Nothing is built -- the fragment is written at run time from the run configs, so
+# the suite reads the generator's own text and the units that run it.
 # The wrapper's own behaviour (config resolution, exe rewrite, refusal paths) is ./strata-server.bats.
 let
   s = import ./support.nix;
   inherit (s) lib pkgs;
 
-  cfg = s.hmCfg (s.fixtureHost false ["hm-strata"] {
+  # hm-llamaswap owns the router unit and the schema; strata only contributes a fragment, so the
+  # fixture lists both, exactly as a router host does.
+  cfg = s.hmCfg (s.fixtureHost false ["hm-strata" "hm-llamaswap"] {
     strata.router.enable = true;
   });
 
   units = cfg.systemd.user.services;
-  router = units.strata-router;
+  # The router is hm-llamaswap's unit, not strata's: strata contributes models, it does not own a listener.
+  router = units.llama-swap;
   engineUnit = units."strata-server@";
   # home-manager's systemd options give ExecStart as a one-element list of the argument string.
   execOf = unit: builtins.head unit.Service.ExecStart;
@@ -30,7 +33,7 @@ let
   paths = cfg.systemd.user.paths;
   refresh = units.strata-router-refresh;
   # A model PolyStrata never wrote a run config for gets the one this feature ships in the store.
-  nixOnlyCfg = s.hmCfg (s.fixtureHost false ["hm-strata"] {
+  nixOnlyCfg = s.hmCfg (s.fixtureHost false ["hm-strata" "hm-llamaswap"] {
     strata = {
       router.enable = true;
       router.ttl = 60;
@@ -67,8 +70,14 @@ in {
   # generator builds that entry from whatever name it found, so cmd and cmdStop are spelled from it.
   testRoutesTheNameToItsUnitInstance = {
     expr =
-      lib.hasInfix "strata-router-keep " genText
-      && lib.hasInfix "systemctl --user stop strata-server@" genText
+      # cmd and cmdStop are absolute store paths, not PATH names: llama-swap fork/execs cmd with
+      # the PATH it inherited from the unit, and a bare name there would depend on it.
+      # The baked jq args carry a store path, not a PATH name: llama-swap fork/execs cmd with the
+      # PATH it inherited from the unit, and a bare name there would depend on it. Asserting the
+      # literal prefix rather than the path itself keeps the suite store-path-free.
+      lib.hasInfix "--arg keep /nix/store/" genText
+      && lib.hasInfix "--arg stop /nix/store/" genText
+      && lib.hasInfix "strata-server@" genText
       && lib.hasInfix ".service" genText;
     expected = true;
   };
@@ -79,7 +88,7 @@ in {
   testCmdIsAnExecutableThatWaitsOnTheUnit = {
     expr =
       ! lib.hasInfix "&&" genText
-      && lib.hasInfix "strata-router-keep " genText
+      && lib.hasInfix "--arg keep" genText
       && lib.hasInfix "systemctl --user is-active -q" keep.drvAttrs.text;
 
     expected = true;
@@ -100,12 +109,14 @@ in {
     expected = true;
   };
 
+  # The router unit is hm-llamaswap's: it reads the eval config plus strata's fragment dir, and
+  # strata contributes no scalar of its own.
   testRouterListensOnItsOwnPortWithItsOwnConfig = {
     expr =
-      lib.hasInfix "--listen=127.0.0.1:9931" (execOf router)
-      && lib.hasInfix "--config=%t/strata-router.json" (execOf router)
-      && lib.hasInfix "--watch-config" (execOf router)
-      && lib.hasInfix "strata-router-config" (toString router.Service.ExecStartPre);
+      lib.hasInfix "-listen=127.0.0.1:9931" (execOf router)
+      && lib.hasInfix "-config-dir=%t/llamaswap" (execOf router)
+      && lib.hasInfix "-watch-config" (execOf router)
+      && lib.hasInfix "mkdir -p %t/llamaswap" (toString router.Service.ExecStartPre);
     expected = true;
   };
 
@@ -133,7 +144,17 @@ in {
       && lib.hasInfix "strata-router-config" (execOf refresh)
       # A rewrite only happens when the model list changed: llama-swap unloads the serving model on
       # a reload, so an unchanged list must not touch the file.
-      && lib.hasInfix "cmp -s" genText;
+      && lib.hasInfix "cmp -s" genText
+      # The fragment lands in the router's shared dir, named so both the watcher and the merge pick
+      # it up, and it is moved into place rather than written in place.
+      && lib.hasInfix "/llamaswap" genText
+      && lib.hasInfix "strata.yaml" genText
+      && lib.hasInfix ".strata.XXXXXX" genText
+      && lib.hasInfix "mv -f" genText
+      # %t is tmpfs, so nothing regenerates the fragment after a reboot: the refresh has to run
+      # before llama-swap reads the merge, and it must come back with the router.
+      && refresh.Install.WantedBy == ["llama-swap.service"]
+      && refresh.Unit.Before == ["llama-swap.service"];
     expected = true;
   };
 
@@ -144,7 +165,10 @@ in {
       engineUnit.Service.TimeoutStartSec
       == 0
       && engineUnit.Service.TimeoutStopSec == 20
-      && engineUnit.Service.KillMode == "control-group";
+      && engineUnit.Service.KillMode == "control-group"
+      # llama-swap does not run cmdStop on SIGTERM (verified against the pinned binary), so the
+      # engine is stopped by the router's own control group, not by a stop command it never calls.
+      && engineUnit.Service.PartOf == ["llama-swap.service"];
     expected = true;
   };
 
@@ -196,8 +220,12 @@ in {
     expr =
       (offCfg.systemd.user.services.strata-router or null)
       == null
+      && (offCfg.systemd.user.services.llama-swap or null) == null
       && (offCfg.systemd.user.services."strata-server@" or null) == null
       && (offCfg.systemd.user.paths.strata-router-config or null)
+      == null
+      && offCfg.systemd.user.services."strata-server@".Service.PartOf
+      or null
       == null
       && !s.hasPkg offCfg.home.packages "llama-swap"
       && s.hasPkg offCfg.home.packages "strata";
