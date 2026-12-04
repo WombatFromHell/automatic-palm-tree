@@ -20,6 +20,8 @@ in
         features = [
           "hm-dsh"
           "hm-iets"
+          "hm-llama"
+          "hm-llamaswap"
           "hm-pi"
           "hm-strata"
           "hm-yazi"
