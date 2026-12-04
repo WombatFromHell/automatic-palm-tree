@@ -1,29 +1,14 @@
 # nix-unit attributes for hm-llamaswap: the router's own schema and unit. Nothing is built -- the
-# rendered config is a store file eval writes, so the suite asserts on the rendered text the router
-# exports rather than reading the file -- reading it builds every store path its cmd names.
+# rendered config is a store file eval writes, so the suite asserts on the scalars the router exports
+# rather than reading the file. Models are not eval data: backends write fragments, and the gate
+# cannot fetch llama-swap, so what is gated here is the shape we hand it.
 # `-config` + `-config-dir` was checked against the pinned binary by hand (`-validate` on a main
-# config plus a fragment dir, and a duplicate-key error naming the file); the gate cannot fetch
-# llama-swap, so what is gated here is the shape we hand it.
+# config plus a fragment dir, and a duplicate-key error naming the file).
 let
   s = import ./support.nix;
   inherit (s) lib;
 
-  cfg = s.hmCfg (s.fixtureHost false ["hm-llamaswap"] {
-    llamaswap = {
-      models = {
-        alpha = {
-          cmd = "llama-server --port \${PORT}";
-          ttl = 60;
-        };
-        beta = {
-          cmd = "strata-router-keep beta";
-          cmdStop = "systemctl --user stop strata-server@beta.service";
-          # freeform: llama-swap's own settings, which the submodule declares nothing about.
-          checkEndpoint = "/health";
-        };
-      };
-    };
-  });
+  cfg = s.hmCfg (s.fixtureHost false ["hm-llamaswap"] {});
 
   unit = cfg.systemd.user.services.llama-swap;
   # home-manager's systemd options give ExecStart as a one-element list of the argument string.
@@ -32,11 +17,6 @@ let
   tokenWith = prefix: lib.findFirst (t: lib.hasPrefix prefix t) "" tokens;
 
   rendered = builtins.fromJSON cfg.features.llamaswap.evalConfigText;
-
-  # A host that contributes models but lists no router module: nothing renders them.
-  orphan = s.fixtureHost false [] {
-    llamaswap.models.alpha.cmd = "llama-server --port \${PORT}";
-  };
 in {
   # One unit, on the router's own port, reading the eval config plus every backend's fragment dir.
   testRouterUnitMergesTheEvalConfigWithTheFragmentDir = {
@@ -52,27 +32,14 @@ in {
     expected = true;
   };
 
-  # The entries a backend contributed and the scalars the router owns: both land in the one file.
-  testRenderedConfigCarriesContributedEntriesAndRouterScalars = {
+  # The main config carries the scalars and nothing else: a fragment that set one of them would be a
+  # merge error, and models arrive from the fragment dir, not from here.
+  testMainConfigCarriesOnlyTheRouterScalars = {
     expr =
-      builtins.attrNames rendered.models
-      == ["alpha" "beta"]
-      && rendered.models.alpha.cmd == "llama-server --port \${PORT}"
-      && rendered.models.alpha.ttl == 60
-      && rendered.models.beta.cmdStop
-      == "systemctl --user stop strata-server@beta.service"
+      builtins.attrNames rendered
+      == ["globalTTL" "healthCheckTimeout"]
       && rendered.healthCheckTimeout == 300
       && rendered.globalTTL == 0;
-    expected = true;
-  };
-
-  # A null serialises as `cmdStop: null` / `proxy: null` and would override llama-swap's own
-  # default instead of leaving it unset, so an entry only carries what it actually says.
-  testNullsAreDroppedAndUndeclaredKeysPassThrough = {
-    expr =
-      ! builtins.hasAttr "cmdStop" rendered.models.alpha
-      && ! builtins.hasAttr "proxy" rendered.models.alpha
-      && rendered.models.beta.checkEndpoint == "/health";
     expected = true;
   };
 
@@ -100,13 +67,5 @@ in {
       == null
       && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-strata"] {})).home.packages "llama-swap";
     expected = true;
-  };
-
-  # Contributing models without the renderer is a config error, not a silently empty router.
-  testContributedModelsWithoutTheRouterIsRefused = {
-    expr = s.hmCfg orphan;
-    expectedError = {
-      msg = "hm-llamaswap";
-    };
   };
 }

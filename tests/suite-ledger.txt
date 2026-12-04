@@ -96,15 +96,38 @@ tests/mdrender.bats assert 11
 # path, absolute cmd/cmdStop, the refresh ordering and PartOf are asserted here instead of a
 # strata-owned listener, so the count is the same and what it proves moved.
 tests/strata.nix attrs 13
-tests/llamaswap.nix attrs 6
+# 6 -> 4: contributed models stopped being eval data (backends write fragments from userspace files),
+# so the entry, null-drop and orphan-refusal attrs went; what remains is the unit, the scalars the
+# main config carries, the defaults, and the switch.
+tests/llamaswap.nix attrs 4
 # then 32 -> 34: the suite already counted 34 assert_* calls at HEAD with the floor left behind.
 # Floors ratchet up, so the ledger moves with the suite rather than the suite being trimmed.
 tests/strata-server.bats assert 34
-# hm-llama's llama.cpp wiring: gpuTargets -> the HIP cmake flags, the source -> the two llama pins
-# (upstream at the RDNA release's base commit + that tag's default blocks, fetched at build time),
-# the entry it contributes to hm-llamaswap's config (cmd with ${PORT}, per-model ttl, no cmdStop --
-# one text comparison, since eval cannot parse a string naming a store path), and the guard that
-# installs no router with no model. Nothing is built: the derivation is read through drvAttrs and
-# the router's config through features.llamaswap.evalConfigText.
-# 8 -> 7: the ttl assertion folded into the whole-config comparison above.
-tests/llama.nix attrs 7
+# hm-llama's llama.cpp wiring: the Vulkan cmake flags (Vulkan on, native off, CPU variants
+# dispatchable, backends dlopen()ed), the source -> the `llama` tack pin fetched at build time, the
+# build info naming that pin, the chat UI built from ui/apps/chat, the install check that replaces
+# ctest, the fragment writer's own script text (the keep program as cmd, the unit stop as cmdStop,
+# this feature's port unless an entry names one, a proxy aimed at whichever port the entry carries,
+# `models` only), the template unit the server runs as (ExecStart, no start timeout, control-group
+# stop, PartOf the router), the units that refresh the fragment before the router, and the guard that
+# refuses models with no router listed. Nothing is built: the derivation and the scripts are all read
+# through drvAttrs.
+# 7 -> 9: the HIP/gpuTargets attrs became Vulkan ones, and the UI/build-info checks are new.
+# 9 -> 9: models became userspace data, so the eval-config comparison became writer text and units.
+# 9 -> 10: the server became a template unit, so cmd became the keep program and the unit's own
+# settings are asserted.
+tests/llama.nix attrs 10
+# The router's runtime contract, against the real llama-swap binary, the real writer, the real keep
+# program and the real user systemd: a userspace models.json becomes entries whose cmd is the keep
+# program and whose cmdStop stops llama-server@<name>.service, with a proxy aimed at this feature's
+# port or the entry's own --port; cmd is fork/exec'd and its port proxied; an idle ttl kills the child
+# without taking the router down; the keep program stays alive for a unit's lifetime and ends when the
+# unit does; and the runner turns an entry into `llama serve` arguments with the port passed once.
+# No GGUF is ever loaded -- a python stand-in answers the completion the router proxies, and the
+# runner names a file that does not exist. It runs a live server and costs a build, so like
+# mdrender.bats it stays outside tests/run.sh's eval-and-stub gate.
+# 6 -> 19: the `${PORT}` test became the writer's rendering, which is what hm-llama actually ships.
+# 19 -> 33: cmd became the keep program, and the keep/runner/template-unit contract became tests.
+# 33 -> 31: the suite's own assert_* helpers moved to helpers.bash, and the fake upstream became a
+# real HTTP stand-in, which is what made the fork/exec and ttl assertions honest.
+tests/llama-swap.bats assert 31

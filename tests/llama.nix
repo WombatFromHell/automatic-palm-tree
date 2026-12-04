@@ -1,133 +1,207 @@
 # nix-unit attributes for hm-llama: what the options become, and what the feature contributes to the
-# shared llama-swap router (features/hm-llamaswap). Nothing is built -- the entry is eval data the
-# router renders into its config file, so the suite asserts on the rendered text the router exports
-# (reading the store file would compile the server it names), plus the derivation's own cmake flags
-# and source.
+# shared llama-swap router (features/hm-llamaswap). The models live in a userspace file eval cannot
+# see, so what Nix ships is the fragment writer -- asserted as the text it runs, which builds only
+# the shell wrapper, not the server -- plus the derivation's own cmake flags and source.
 let
   s = import ./support.nix;
   inherit (s) lib pkgs;
 
-  gguf = "/var/mnt/data1/vllm/models/Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf";
-
-  # The router is a separate feature: hm-llama only contributes the entry.
-  cfg = s.hmCfg (s.fixtureHost false ["hm-llama" "hm-llamaswap"] {
-    llama.models.qwen3-8-27b = {
-      inherit gguf;
-      args = ["--ctx-size" "131072" "--n-gpu-layers" "99" "--cache-type-k" "q4_0" "--kv-unified"];
-      ttl = 60;
-    };
-  });
+  # The router is a separate feature: hm-llama only contributes the fragment writer.
+  cfg = s.hmCfg (s.fixtureHost false ["hm-llama" "hm-llamaswap"] {});
 
   server =
     lib.findFirst (p: s.pkgName p == "llama-cpp") (throw "no llama-cpp package") cfg.home.packages;
-  cmakeFlags = server.drvAttrs.cmakeFlags;
-  # The source is the `llama` path pin -- the userspace checkout -- not nixpkgs' own fetched tree.
+  cmakeFlags = toString server.drvAttrs.cmakeFlags;
+  # The source is the `llama` tack pin, not nixpkgs' own fetched tree.
   srcIsPin = server.drvAttrs.src != pkgs.unstable.llama-cpp.drvAttrs.src;
-  # The whole config the router is handed. Eval cannot parse or print a string that names a store
-  # path, so it is compared as text: one comparison covers the cmd, the ttl, the absence of cmdStop,
-  # and the router's own scalars.
-  expectedConfig = builtins.toJSON {
-    models = {
-      qwen3-8-27b = {
-        cmd = "${lib.getExe server} --port \${PORT} --model ${gguf} --ctx-size 131072 --n-gpu-layers 99 --cache-type-k q4_0 --kv-unified";
-        ttl = 60;
-      };
-    };
-    healthCheckTimeout = 300;
-    globalTTL = 0;
-  };
 
-  # A host with no model contributes nothing: no entry, no llama-swap, but the server stays on PATH.
+  # The script the refresh unit runs, straight off the derivation: reading the built wrapper would
+  # realize the llama.cpp the script names, and eval cannot turn an unrealized store path into a
+  # string.
+  writer =
+    lib.findFirst
+    (p: s.pkgName p == "llama-router-config")
+    (throw "no fragment writer")
+    cfg.home.packages;
+  writerText = writer.drvAttrs.text;
+
+  # The keep program llama-swap runs as cmd, and the runner the unit execs -- both straight off the
+  # derivation, so nothing realizes the llama.cpp the runner names.
+  keep =
+    lib.findFirst
+    (p: s.pkgName p == "llama-router-keep")
+    (throw "no keep program")
+    cfg.home.packages;
+  keepText = keep.drvAttrs.text;
+  runner =
+    lib.findFirst
+    (p: s.pkgName p == "llama-server-run")
+    (throw "no server runner")
+    cfg.home.packages;
+  runnerText = runner.drvAttrs.text;
+
+  # The same feature with no router listed: hm-llama contributes models nothing renders.
   offCfg = s.hmCfg (s.fixtureHost false ["hm-llama"] {});
 
-  # The refusal is the derivation's own, so it is proved by forcing the package, not by reading an
-  # option. tryEval catches the throw; a build that evaluated would be the failure.
-  refused = lib.tryEval (lib.getExe'
-    (s.unstablePackage "llama" {
-      llama-cpp = pkgs.unstable.llama-cpp;
-      gpuTargets = [];
-    })
-    "llama-server");
+  flags = s.unstablePackage "llama" {llama-cpp = pkgs.unstable.llama-cpp;};
 in {
-  # The card is named once, and the default is the card this host has.
-  testGpuTargetsDefaultNamesBothRdna4Architectures = {
-    expr = cfg.features.llama.gpuTargets == ["gfx1200" "gfx1201"];
-    expected = true;
-  };
-
-  # gpuTargets is the whole GPU interface: it reaches both GPU_TARGETS (the fork's knob, which also
-  # records the arch list the backend library serves) and CMAKE_HIP_ARCHITECTURES, and HIP is the
-  # only backend -- a build without it would run the GGUFs on CPU. Each arch is a separate kernel
-  # compile, so the list is what keeps the build short; no CPU variants are built either.
-  testHipBackendCompilesForTheNamedArchitectures = {
+  # The card is reached through Vulkan, and nothing else: no HIP, no CUDA, no BLAS. The CPU backend
+  # stays (KV offload and the ops Vulkan lacks need it), but as one x86_64 build plus every ISA
+  # variant dispatchable at runtime, loaded as dlopen()ed libraries -- upstream's own
+  # .devops/vulkan.Dockerfile flags.
+  testVulkanIsTheOnlyGpuBackendAndCpuStaysDispatchable = {
     expr =
-      lib.hasInfix "-DGGML_HIP:BOOL=TRUE" (toString cmakeFlags)
-      && lib.hasInfix "-DGPU_TARGETS=gfx1200;gfx1201" (toString cmakeFlags)
-      && lib.hasInfix "-DCMAKE_HIP_ARCHITECTURES:STRING=gfx1200;gfx1201" (toString cmakeFlags)
-      && ! lib.hasInfix "-DGGML_CPU_ALL_VARIANTS:BOOL=TRUE" (toString cmakeFlags)
-      && lib.hasInfix "-DGGML_BACKEND_DL:BOOL=TRUE" (toString cmakeFlags)
-      && lib.hasInfix "clr" (toString server.drvAttrs.buildInputs);
+      lib.hasInfix "-DGGML_VULKAN:BOOL=TRUE" cmakeFlags
+      && lib.hasInfix "-DGGML_NATIVE:BOOL=FALSE" cmakeFlags
+      && lib.hasInfix "-DGGML_CPU_ALL_VARIANTS:BOOL=TRUE" cmakeFlags
+      && lib.hasInfix "-DGGML_BACKEND_DL:BOOL=TRUE" cmakeFlags
+      && lib.hasInfix "-DGGML_BACKEND_DIR:STRING=" cmakeFlags
+      && ! lib.hasInfix "-DGGML_HIP:BOOL=TRUE" cmakeFlags
+      && ! lib.hasInfix "-DGGML_CUDA:BOOL=TRUE" cmakeFlags
+      && lib.hasInfix "vulkan-loader" (toString server.drvAttrs.buildInputs)
+      && lib.hasInfix "spirv-headers" (toString server.drvAttrs.buildInputs)
+      && lib.hasInfix "shaderc" (toString server.drvAttrs.nativeBuildInputs);
     expected = true;
   };
 
-  # The tree is the RDNA release, cut from two pins: upstream at the release's base commit plus that
-  # tag's default blocks, applied by the release's own scripts/apply-all.sh after every block's
-  # sha256 is checked against release.json. Both pins fetch at build time, so eval downloads nothing,
-  # and the web UI's npm build is skipped, so nodejs is not a build input.
-  testBuildsTheRdnaReleaseFromItsTwoPins = {
+  # The tree is the `llama` pin's tarball at the rev that carries the qwen4 arch, fetched at build
+  # time (fetch_mode = "build"), so eval downloads nothing.
+  testBuildsThePinnedUpstreamTree = {
     expr =
       srcIsPin
+      && s.pinsToml.inputs.llama.frozen == "74e7f44650e264c311e777cd894e24f9847dc050"
       && s.pinsToml.inputs.llama.url
-      == "github:ggml-org/llama.cpp?rev=81a22ceb7bf3026860664cc08d8918849c7ad65d"
-      && s.pinsToml.inputs.llama-rdna.url
-      == "github:stew675/llama-cpp-rdna-boosts?ref=v18-81a22ceb7-r416"
+      == "github:ggml-org/llama.cpp?rev=74e7f44650e264c311e777cd894e24f9847dc050"
       && s.pinsToml.inputs.llama.fetch_mode == "build"
-      && s.pinsToml.inputs.llama-rdna.fetch_mode == "build"
-      && lib.hasInfix "release.json" (server.drvAttrs.patchPhase or "")
-      && lib.hasInfix "apply-all.sh" (server.drvAttrs.patchPhase or "")
-      && server.drvAttrs.preConfigure == ""
-      && lib.hasInfix "-DLLAMA_BUILD_COMMIT:STRING=81a22ceb7" (toString cmakeFlags)
-      && ! lib.hasInfix "-DLLAMA_BUILD_NUMBER:STRING=12359" (toString cmakeFlags)
-      && lib.filter
-      (d: lib.hasPrefix "nodejs" (d.name or "") || (d.name or "") == "npm-config-hook")
-      server.drvAttrs.nativeBuildInputs
-      == [];
+      && ! lib.hasInfix "apply-all.sh" (server.drvAttrs.patchPhase or "");
     expected = true;
   };
 
-  # An empty list is a build for the wrong card, so it must be refused rather than silently built.
-  testEmptyGpuTargetsIsRefused = {
-    expr = ! refused.success;
-    expected = true;
-  };
-
-  # The entry hm-llama hands the router: llama-swap's cmd is the whole command line, `${PORT}` is
-  # what makes its default proxy correct, and the server is named by store path -- unlike hm-strata's
-  # fragment, there is no PATH to resolve it through. No cmdStop: llama-swap kills the child it
-  # forked.
-  testContributesOneEntryToTheSharedRouter = {
-    expr = cfg.features.llamaswap.evalConfigText == expectedConfig;
-    expected = true;
-  };
-
-  # One router on the host: hm-llama ships no unit and no config file of its own, so the shared
-  # llama-swap.service is the only thing listening.
-  testShipsNoUnitAndNoConfigFileOfItsOwn = {
+  # The pin's tarball has no git, so the build info is stated from the pin: `llama-server --version`
+  # and `/props` must say 74e7f4465 / 12969, not nixpkgs' own commit and build number.
+  testBuildInfoNamesThePin = {
     expr =
-      ! builtins.hasAttr "llama-router" cfg.systemd.user.services
+      lib.hasInfix "-DLLAMA_BUILD_COMMIT:STRING=74e7f4465" cmakeFlags
+      && lib.hasInfix "-DLLAMA_BUILD_NUMBER:STRING=12969" cmakeFlags
+      && ! lib.hasInfix "-DLLAMA_BUILD_NUMBER:STRING=12359" cmakeFlags
+      && ! lib.hasInfix "b1b770d" cmakeFlags;
+    expected = true;
+  };
+
+  # The chat UI is built from ui/apps/chat in this tree, npm-deps hashed from that app's own
+  # package-lock.json. A fake hash would fail the build, so it is asserted against the derivation.
+  testWebUiIsBuiltFromTheChatApp = {
+    expr =
+      server.drvAttrs.npmRoot
+      == "ui/apps/chat"
+      && server.drvAttrs.npmDepsHash != lib.fakeHash
+      && lib.hasInfix "ui/apps/chat" (server.drvAttrs.preConfigure or "")
+      && lib.hasInfix "LLAMA_BUILD_NUMBER=12969" (server.drvAttrs.preConfigure or "")
+      && lib.hasInfix "npm run build" (server.drvAttrs.preConfigure or "")
+      && lib.any (d: lib.hasPrefix "nodejs" (d.name or "")) server.drvAttrs.nativeBuildInputs;
+    expected = true;
+  };
+
+  # ctest downloads models, so the suite is off; the offline proof is the install check instead:
+  # the binary names the pin's commit, the Vulkan backend is an ELF library the loader can dlopen(),
+  # and the driver wrapper is baked into the executables without touching the .so files next to them.
+  testOfflineInstallCheckReplacesCtest = {
+    expr =
+      server.drvAttrs.doCheck
+      == false
+      && lib.hasInfix "libggml-vulkan" (server.drvAttrs.installCheckPhase or "")
+      && lib.hasInfix "7f454c46" (server.drvAttrs.installCheckPhase or "")
+      && lib.hasInfix "LD_LIBRARY_PATH" (server.drvAttrs.installCheckPhase or "")
+      && lib.hasInfix "*.so)" server.drvAttrs.postFixup
+      && lib.hasInfix "74e7f4465" (server.drvAttrs.installCheckPhase or "");
+    expected = true;
+  };
+
+  # The derivation is the one the feature ships, called exactly as production calls it.
+  testFeaturePackageIsTheVulkanDerivation = {
+    expr = flags.drvAttrs.src == server.drvAttrs.src && flags.pname == "llama-cpp";
+    expected = true;
+  };
+
+  # What the writer hands llama-swap: the server by store path (a userspace cmd naming a bare
+  # `llama-server` would depend on the unit's PATH, which does not carry the home profile), llama.cpp's
+  # `serve` subcommand (`llama` is a dispatcher and rejects `llama --port ...`), this feature's own
+  # port rather than llama-swap's `${PORT}`, the proxy aimed at whichever port the cmd carries, and
+  # `models` alone -- a second source for a top-level scalar is a merge error. It drops the fragment
+  # What the writer hands llama-swap: cmd is the keep program (a program that starts a unit and exits
+  # reads as "upstream command exited prematurely"), cmdStop stops that unit, the proxy is aimed at
+  # this feature's port or the entry's own --port, and `models` alone -- a second source for a
+  # top-level scalar is a merge error. It drops the fragment when models.json is gone and rewrites
+  # only when the rendered list changed, because a reload unloads the model that is serving.
+  testFragmentWriterHandsTheKeepProgramAndTheUnitStop = {
+    expr =
+      lib.hasInfix "llama-router-keep" writerText
+      && lib.hasInfix "--user stop llama-server@" writerText
+      && lib.hasInfix "--argjson port 9933" writerText
+      && lib.hasInfix "--arg bind 127.0.0.1" writerText
+      && lib.hasInfix "index(\"--port\")" writerText
+      && lib.hasInfix "$dir/llama.yaml" writerText
+      && lib.hasInfix "{models:" writerText
+      && lib.hasInfix "cmp -s" writerText
+      && lib.hasInfix "rm -f \"$out\"" writerText
+      && ! lib.hasInfix "\${PORT}" writerText;
+    expected = true;
+  };
+
+  # The server is a template unit, not llama-swap's direct child: its own journal, a cgroup systemd
+  # can kill, no start timeout (a GGUF read takes minutes), control-group stop, and PartOf the router
+  # because llama-swap does not run cmdStop on SIGTERM. The keep program holds llama-swap's child open
+  # for the unit's lifetime, and the runner renders models.json into `llama serve` with the writer's
+  # --port rule, so the unit and the proxy always agree on the port. The driver path is the
+  # derivation's own wrapper, not the unit's, so a shell run of `llama-server` sees the card too.
+  testServerRunsAsATemplateUnit = {
+    expr =
+      cfg.systemd.user.services."llama-server@".Service.ExecStart
+      == ["${lib.getExe runner} %i"]
+      && cfg.systemd.user.services."llama-server@".Service.TimeoutStartSec
+      == 0
+      && cfg.systemd.user.services."llama-server@".Service.TimeoutStopSec
+      == 20
+      && cfg.systemd.user.services."llama-server@".Service.KillMode
+      == "control-group"
+      && cfg.systemd.user.services."llama-server@".Service.PartOf
+      == ["llama-swap.service"]
+      && lib.hasInfix "wrapProgram" server.drvAttrs.postFixup
+      && lib.hasInfix "LD_LIBRARY_PATH" server.drvAttrs.postFixup
+      && builtins.all
+      (e: ! lib.hasInfix "LD_LIBRARY_PATH" e)
+      (cfg.systemd.user.services."llama-server@".Service.Environment or [])
+      && lib.hasInfix "serve --port" runnerText
+      && lib.hasInfix "systemctl --user start" keepText
+      && lib.hasInfix "is-active -q" keepText;
+    expected = true;
+  };
+
+  # hm-llama owns no listener and no models file: the shared llama-swap.service is the only thing
+  # listening, models.json is userspace data this feature only reads, its server is a template unit
+  # nothing installs (an empty %i would start it), and its own units run before the router so the
+  # fragment is there when the merge is read.
+  testShipsNoListenerAndOwnsNoModelsFile = {
+    expr =
+      cfg.systemd.user.services.llama-router-refresh.Service.Type
+      == "oneshot"
+      && cfg.systemd.user.services.llama-router-refresh.Unit.Before
+      == ["llama-swap.service"]
+      && cfg.systemd.user.paths.llama-router-config.Path.PathModified
+      == "${cfg.home.homeDirectory}/.config/llama"
+      && ! builtins.hasAttr "llama-server" cfg.systemd.user.services
       && ! builtins.hasAttr ".config/llama/models.json" cfg.home.file
       && builtins.hasAttr "llama-swap" cfg.systemd.user.services;
     expected = true;
   };
 
-  # No model means nothing to route: no entry contributed, no llama-swap on PATH, but the server is,
-  # so a shell run still works.
-  testNoRouterWithoutModels = {
-    expr =
-      offCfg.features.llamaswap.models
-      == {}
-      && ! s.hasPkg offCfg.home.packages "llama-swap"
-      && s.hasPkg offCfg.home.packages "llama-cpp";
-    expected = true;
+  # A host that lists hm-llama without the router is refused: its writer would fill a fragment dir
+  # nothing reads.
+  testModelsWithoutTheRouterAreRefused = {
+    expr = offCfg.home.packages;
+    expectedError = {
+      type = "ThrownError";
+      msg = "\"hm-llama\" needs \"hm-llamaswap\" in the host's feature list";
+    };
   };
 }

@@ -81,56 +81,10 @@
         internal = true;
         description = "llama-swap's main config, rendered from every contribution.";
       };
-
-      models = lib.mkOption {
-        type = lib.types.attrsOf (lib.types.submodule {
-          options = {
-            cmd = lib.mkOption {
-              type = lib.types.str;
-              description = ''
-                Program plus args llama-swap fork/execs to load the model. It must stay alive for
-                the model's whole lifetime, or cmdStop never runs.
-              '';
-            };
-            cmdStop = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-              description = ''
-                Program plus args that frees the GPU when the model unloads. Unset means llama-swap
-                kills the child it started.
-              '';
-            };
-            ttl = lib.mkOption {
-              type = lib.types.int;
-              default = -1;
-              description = "Idle TTL for this model; -1 inherits the router's ttl.";
-            };
-          };
-          # llama-swap's own per-model settings (aliases, env, checkEndpoint, unlisted) pass through
-          # untouched: the submodule declares nothing about them. `freeformType` is a module
-          # declaration, not an mkOption argument.
-          freeformType = lib.types.attrsOf lib.types.anything;
-        });
-        default = {};
-        description = ''
-          Models the router serves, contributed by whichever backend feature is on this host.
-          Merged by key, so two features contribute without overriding each other.
-        '';
-      };
     };
   };
 
   config.warnings = lib.optionals (config.extraGroups != {} && !(lib.hasAttrByPath ["users" "users"] options)) [
     "Feature module declares extraGroups ${builtins.toJSON config.extraGroups} but 'users.users' is unavailable in standalone home-manager modules."
-  ];
-
-  config.assertions = [
-    {
-      assertion = config.features.llamaswap.models != {} -> config.features.llamaswap.active;
-      message = ''
-        features.llamaswap.models has entries but hm-llamaswap is not in the host's feature list,
-        so nothing renders them: add "hm-llamaswap" to the host's features.
-      '';
-    }
   ];
 }

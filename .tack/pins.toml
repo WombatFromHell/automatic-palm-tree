@@ -224,18 +224,20 @@ frozen = "4106d1a7c1dc37db8c0dd4d51261699d2cb65f4e"
 
 # llama.cpp comes from two pins, because stew675/llama-cpp-rdna-boosts publishes a patch series and
 # not a source tree: the buildable bytes are upstream at the release's `base` commit plus that tag's
-# default blocks. `llama` is the base, `llama-rdna` is the release tag, and features/hm-llama/_package.nix
-# applies patches/00*.patch + patches/0300*.patch from the tag onto the base tree -- the result is
-# release.json's `tree`, 4db9d3dd5ea87d75802526517d0c27235c9082db.
+# default blocks. `llama-rdna` is that release tag, and features/hm-llama/_rocm_package.nix applies
+# patches/00*.patch + patches/0300*.patch onto the base tree -- the result is release.json's `tree`,
+# 4db9d3dd5ea87d75802526517d0c27235c9082db. That HIP derivation is disabled for now, so `llama-rdna`
+# is unused and `llama` is the plain upstream tree features/hm-llama/_package.nix builds on Vulkan.
+# `llama` sits at 74e7f4465 so the qwen4 arch is in the tree; bumping it is `tack update llama`.
 # Neither one clones: both are public github pins locked to a rev, so tack fetches that rev's tarball
 # (no history, no .git), and a git pin it cannot tarball is shallow by default anyway. fetch_mode =
 # "build" so eval fetches nothing; the fetch happens when the derivation builds. Both frozen, so
 # `tack update` never moves the release under us.
 [inputs.llama]
-url = "github:ggml-org/llama.cpp?rev=81a22ceb7bf3026860664cc08d8918849c7ad65d"
+url = "github:ggml-org/llama.cpp?rev=74e7f44650e264c311e777cd894e24f9847dc050"
 type = "fetch"
 fetch_mode = "build"
-frozen = "81a22ceb7bf3026860664cc08d8918849c7ad65d"
+frozen = "74e7f44650e264c311e777cd894e24f9847dc050"
 
 [inputs.llama-rdna]
 url = "github:stew675/llama-cpp-rdna-boosts?ref=v18-81a22ceb7-r416"

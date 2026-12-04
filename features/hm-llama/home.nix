@@ -1,19 +1,32 @@
-# 'hm-llama': llama.cpp's server on AMD through HIP (./_package.nix), as a backend of the shared
-# llama-swap router (features/hm-llamaswap), which loads a model on request and unloads it when idle
-# so one 16 GB card can hold several GGUFs.
+# 'hm-llama': llama.cpp's server on the card through Vulkan (./_package.nix), as a backend of the
+# shared llama-swap router (features/hm-llamaswap), which loads a model on request and unloads it
+# when idle so one 16 GB card can hold several GGUFs.
 #
 # Opt-in through the host feature list (hosts/<host>/default.nix or a profile -> "hm-llama"), like
 # every other feature -- the feature list is the gate, no extra enable flag.
 #
-# A model is one entry in features.llama.models: the GGUF path plus the llama.cpp flags. Each entry
-# is contributed to features.llamaswap.models as llama-swap's own `cmd` + `ttl`. This feature ships
-# no unit, no port and no config file: the router owns the listener, the scalars and the file it
-# reads. Neither llama.cpp nor llama-swap is patched -- `cmd` is a plain command line of llama.cpp's
-# own flags, verbatim, so a flag this module has not heard of needs no option.
+# A model is a userspace file, not a Nix entry: ~/.config/llama/models.json names every GGUF this
+# host routes. The writer below reads it and drops `models` into the router's fragment dir, so
+# adding a model is a file and no rebuild -- the same shape hm-strata's router half uses for
+# PolyStrata's run configs. Only `models` is contributed: two sources setting the same top-level
+# scalar is a llama-swap merge error, so healthCheckTimeout and globalTTL stay the router's.
 #
-# The model list is eval data, so adding a model is a Nix edit and a rebuild; there is no run-time
-# generator watching a directory here. That is the whole difference from hm-strata, whose run configs
-# are userspace files PolyStrata writes.
+# An entry carries llama.cpp's serve arguments, not a command line: the writer prepends the server's
+# store path and llama.cpp's `serve` subcommand (`llama` is a dispatcher, so `llama --port ...` exits
+# with "unknown command '--port'"), and a bare `llama-server` in a userspace file would depend on the
+# unit's PATH, which does not carry the home profile.
+#
+# The server runs as llama-server@<name>.service, not as llama-swap's direct child: a unit gives each
+# model its own journal, a cgroup systemd can kill, and a restart that recovers a hang without the
+# router knowing. llama-swap fork/execs cmd and watches that child, so cmd is the keep program below
+# (start the unit, hold the child open for its lifetime) and cmdStop stops the unit -- llama-swap does
+# not run cmdStop on SIGTERM, so the unit is PartOf llama-swap.service. Same shape as hm-strata's
+# strata-server@.
+#
+# --port is this feature's unless the entry names one: llama-swap serves one model at a time, so a
+# fixed port is the simpler contract than llama-swap's per-model assignment. An entry's --port wins,
+# and the proxy is aimed at whichever port the entry ends up carrying -- the runner applies the same
+# rule, and the two have to agree.
 {
   lib,
   config,
@@ -21,72 +34,185 @@
   ...
 }: let
   cfg = config.features.llama;
+  router = config.features.llamaswap;
 
   # The unstable set carries the llama.cpp that reads these GGUFs (MTP drafting, unified KV); the
-  # stable one is years behind. The ROCm stack comes from that same set (ROCm 7.2.4), so clang, hip
-  # and rocblas are the ones this llama.cpp recipe is built against. hm-strata's engine still uses
-  # the host set (7.2.3), so the two servers carry different ROCm store paths.
+  # stable one is years behind. Vulkan needs no driver stack in the derivation: libvulkan comes from
+  # nixpkgs as a runtime dependency and the ICD is the host's own, so nothing here is nixGL-wrapped.
+  # hm-strata's engine still builds on ROCm from the host set, so the two servers use different backends.
   server = pkgs.callPackage ./_package.nix {
-    inherit (cfg) gpuTargets;
     llama-cpp = pkgs.unstable.llama-cpp;
-    rocmPackages = pkgs.unstable.rocmPackages;
+  };
+
+  # llama-swap fork/execs cmd and watches that child, so a program that starts a unit and exits reads
+  # as "upstream command exited prematurely". This holds the child open for the unit's lifetime, the
+  # way hm-strata's routerKeep does; runtimeInputs puts systemctl on the PATH it generates.
+  routerKeep = pkgs.writeShellApplication {
+    name = "llama-router-keep";
+    runtimeInputs = [pkgs.systemd];
+    text = ''
+      unit="llama-server@$1.service"
+      systemctl --user start "$unit"
+      while systemctl --user is-active -q "$unit"; do sleep 1; done
+    '';
+  };
+
+  # The unit's main process: models.json rendered into `llama serve` for this instance. The --port
+  # rule is the writer's, restated here because the fragment's cmd names the keep program, not the
+  # server -- the entry's own --port wins, and it is dropped from the args so llama.cpp does not see
+  # the flag twice.
+  serverRunner = pkgs.writeShellApplication {
+    name = "llama-server-run";
+    runtimeInputs = [pkgs.jq];
+    text = ''
+      file="''${LLAMA_MODELS_FILE:-${lib.escapeShellArg cfg.modelsFile}}"
+      name="''${1:?the model name is the unit instance}"
+      mapfile -t args < <(jq -r --arg n "$name" '.models[$n].args[]? // empty' "$file")
+      if [ "''${#args[@]}" -eq 0 ]; then
+        echo "llama: no entry for $name in $file" >&2
+        exit 1
+      fi
+
+      port=${toString cfg.serverPort}
+      kept=()
+      skip=0
+      for a in "''${args[@]}"; do
+        if [ "$skip" = 1 ]; then port="$a"; skip=0; continue; fi
+        if [ "$a" = "--port" ]; then skip=1; continue; fi
+        kept+=("$a")
+      done
+
+      exec ${lib.getExe server} serve --port "$port" "''${kept[@]}"
+    '';
+  };
+  # Reads the userspace file and writes the router's fragment for it. `models` only, and only
+  # rewritten when it changed: llama-swap reloads on every modify of a file it watches, and a
+  # reload unloads the model that is serving.
+  fragmentWriter = pkgs.writeShellApplication {
+    name = "llama-router-config";
+    runtimeInputs = [pkgs.jq];
+    text = ''
+      dir="''${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR must hold the router fragments}/${router.fragmentDir}"
+      out="$dir/llama.yaml"
+      # The unit passes nothing; an explicit file is for a run against a different models.json.
+      file="''${1:-${lib.escapeShellArg cfg.modelsFile}}"
+      mkdir -p "$dir"
+
+      # No file, no llama entries: the fragment goes away rather than leaving models that name a
+      # GGUF the host no longer has.
+      if [ ! -f "$file" ]; then rm -f "$out"; exit 0; fi
+
+      # A dotfile in the same dir, so neither the merge nor the watcher picks up a half-written
+      # fragment: both filter on the .yml/.yaml suffix.
+      tmp=$(mktemp "$dir/.llama.XXXXXX")
+      jq -n --slurpfile models "$file" \
+        --arg keep ${lib.escapeShellArg (lib.getExe routerKeep)} \
+        --arg stop ${lib.escapeShellArg "${pkgs.systemd}/bin/systemctl"} \
+        --arg bind ${lib.escapeShellArg router.bindAddress} \
+        --argjson port ${toString cfg.serverPort} \
+        '{models: (($models[0].models // {}) | to_entries
+          | map(.key as $k | {key: $k, value: (.value
+            | (.args // []) as $args
+            | ($args | index("--port")) as $i
+            | (if $i != null then ($args[$i + 1] | tonumber) else $port end) as $p
+            | {cmd: $keep + " " + $k,
+              cmdStop: $stop + " --user stop llama-server@" + $k + ".service",
+              proxy: "http://" + $bind + ":" + ($p | tostring)}
+            + (if .ttl != null then {ttl: .ttl} else {} end)
+          )}) | from_entries)}' > "$tmp"
+
+      if ! cmp -s "$tmp" "$out"; then
+        mv -f "$tmp" "$out"
+      else
+        rm -f "$tmp"
+      fi
+    '';
   };
 in {
   options.features.llama = {
-    # The GPU interface of the build in one option: the code objects llama.cpp compiles are this
-    # list, so a card is named once.
-    gpuTargets = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = ["gfx1200" "gfx1201"];
+    modelsFile = lib.mkOption {
+      type = lib.types.str;
+      default = "${config.home.homeDirectory}/.config/llama/models.json";
       description = ''
-        gfx architectures llama.cpp's HIP backend is compiled for. The RX 9070 names both RDNA4
-        architectures; an empty list is refused, because HIP is the only backend this feature ships.
+        The userspace file naming this host's GGUFs. Each entry is llama.cpp's serve arguments
+        (`args`) and an optional `ttl`; adding a model is a file here, not a Nix edit. Absent means
+        this feature contributes no models.
       '';
     };
 
-    # One entry per GGUF. `args` are llama.cpp's own flags, verbatim, so a flag this module has not
-    # heard of needs no option.
-    models = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.submodule {
-        options = {
-          gguf = lib.mkOption {
-            type = lib.types.str;
-            description = "Path to the GGUF. Required: llama-swap fetches nothing itself.";
-          };
-          args = lib.mkOption {
-            type = lib.types.listOf lib.types.str;
-            default = [];
-            description = "llama.cpp flags, appended after --model: --ctx-size, --ngl, --cache-type-k, the spec flags.";
-          };
-          ttl = lib.mkOption {
-            type = lib.types.int;
-            default = 300;
-            description = "Seconds this model may sit idle before llama-swap unloads it. 0 disables unloading.";
-          };
-        };
-      });
-      default = {};
+    serverPort = lib.mkOption {
+      type = lib.types.port;
+      default = 9933;
       description = ''
-        The models this host routes, keyed by the name clients ask for. An empty list contributes
-        nothing, so the router runs whatever the other backends handed it.
+        Port llama-server listens on when an entry names no --port of its own. llama-swap fronts
+        this port, so clients never talk to it; an entry's --port overrides it.
       '';
     };
   };
 
-  # The server is on PATH for a shell run. The router's cmd names it by store path, so PATH is not
-  # load-bearing, and llama-swap itself belongs to hm-llamaswap, not here.
-  config.home.packages = [server];
+  config = {
+    # The server is on PATH for a shell run, and the writer is on PATH so a refresh is a command
+    # rather than a restart. llama-swap itself belongs to hm-llamaswap, not here.
+    home.packages = [server fragmentWriter routerKeep serverRunner];
 
-  # llama-swap's cmd is the whole command line, and `${PORT}` is the port it assigns -- which is also
-  # its default proxy target, so omitting it proxies to the wrong place. `\${PORT}` is escaped so Nix
-  # does not interpolate it. No cmdStop: llama-swap forked this child and kills it on unload, so
-  # systemd never has to free the card for a llama entry (unlike strata, whose engine is a unit).
-  config.features.llamaswap.models =
-    lib.mapAttrs (_name: m: {
-      cmd = builtins.concatStringsSep " " (
-        ["${lib.getExe server}" "--port" "\${PORT}" "--model" m.gguf] ++ m.args
-      );
-      inherit (m) ttl;
-    })
-    cfg.models;
+    # Assigned as one set: hm's service-name pattern does not accept `@`, so a path assignment for
+    # the template unit is refused.
+    systemd.user.services = {
+      llama-router-refresh = {
+        Unit.Description = "Regenerate llama's llama-swap fragment from models.json";
+        # %t is tmpfs, so nothing regenerates the fragment after a reboot: the refresh must run
+        # before llama-swap reads the merge, and it comes back whenever the router does.
+        Install.WantedBy = ["llama-swap.service"];
+        Unit.Before = ["llama-swap.service"];
+        Service = {
+          Type = "oneshot";
+          ExecStart = "${lib.getExe fragmentWriter}";
+        };
+      };
+
+      # One instance per model, started and stopped by llama-swap through the keep program. No Install:
+      # enabling a template on default.target would run it with an empty %i.
+      "llama-server@" = {
+        Unit.Description = "llama.cpp server (%i)";
+        Service = {
+          # The driver path is baked into the wrapped binaries by ./_package.nix, so the unit carries
+          # no Environment of its own -- one source for it, and a shell run gets it too.
+          ExecStart = "${lib.getExe serverRunner} %i";
+          # Type=simple, so systemd times nothing between start and active: a GGUF read that takes
+          # minutes is not killed by the 90 s start timeout.
+          TimeoutStartSec = 0;
+          # SIGTERM then SIGKILL, control-group taking the server's children too, so a hung server is
+          # recoverable with `systemctl --user restart llama-server@<model>.service`.
+          TimeoutStopSec = 20;
+          KillMode = "control-group";
+          # llama-swap does not run cmdStop on SIGTERM, so a router stop or a home-manager switch would
+          # otherwise leave this server holding VRAM.
+          PartOf = lib.mkIf router.active ["llama-swap.service"];
+        };
+      };
+    };
+
+    systemd.user.paths.llama-router-config = {
+      Unit.Description = "Watch models.json for new GGUFs";
+      Install.WantedBy = ["default.target"];
+      Path = {
+        # The directory, not the file: PathModified fires on create and modify, so a host that
+        # adds models.json later gets its models without a rebuild.
+        PathModified = "${config.home.homeDirectory}/.config/llama";
+        Unit = "llama-router-refresh.service";
+      };
+    };
+
+    # hm-llama contributes models to a router it does not own, so a host that lists only hm-llama
+    # has models nothing renders -- a config error, not a silently missing router.
+    assertions = [
+      {
+        assertion = router.active;
+        message = ''
+          "hm-llama" needs "hm-llamaswap" in the host's feature list: llama entries are contributed
+          to the router, and nothing renders them without it.
+        '';
+      }
+    ];
+  };
 }

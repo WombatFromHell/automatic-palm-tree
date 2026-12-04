@@ -11,7 +11,7 @@
     "home-manager": "github:nix-community/home-manager/release-26.05",
     "iets": "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux",
     "kait2en": "github:LukeChannings/KaiT2en-NixOS",
-    "llama": "github:ggml-org/llama.cpp?rev=81a22ceb7bf3026860664cc08d8918849c7ad65d",
+    "llama": "github:ggml-org/llama.cpp?rev=74e7f44650e264c311e777cd894e24f9847dc050",
     "llama-rdna": "github:stew675/llama-cpp-rdna-boosts?ref=v18-81a22ceb7-r416",
     "mermaid": "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js",
     "niri-spicy": "github:WombatFromHell/niri-spicy-builder",
@@ -128,12 +128,12 @@
     "type": "github",
     "owner": "ggml-org",
     "repo": "llama.cpp",
-    "rev": "81a22ceb7bf3026860664cc08d8918849c7ad65d",
-    "narHash": "sha256-SXhmsRWF3ZzMxWJTdcPtEhPadKSIoAlTV63J3EEuNmM=",
-    "lastModified": 1796039588,
+    "rev": "74e7f44650e264c311e777cd894e24f9847dc050",
+    "narHash": "sha256-QTfC+ns6mpcopUj1INJJDOzUwyHCc6rikSFWNH5nrF0=",
+    "lastModified": 1796321935,
     "archive": {
-      "hash": "sha256-nIYjelZZOwpOAULeXTXvK4Un8RmcpYVPFxhyyNBuphw=",
-      "outHash": "sha256-wdNc9Bnzzx5b7t2YenPkjsejymFYien8bN5iedTw2/0="
+      "hash": "sha256-+Httm8df8mpg9wZ1FjT1QJya6pVRSZuUIfsVhbthGJg=",
+      "outHash": "sha256-M1JUqXFGljWg4Y5sbdCmVFp5+QmLamg1wBJ062J6O1o="
     },
     "public": true
   },
