@@ -23,7 +23,6 @@ in
           "hm-llama"
           "hm-llamaswap"
           "hm-pi"
-          "hm-strata"
           "hm-yazi"
         ];
         homeModules.josh = [myHome];

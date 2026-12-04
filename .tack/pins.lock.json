@@ -109,11 +109,11 @@
   },
   "iets": {
     "type": "fixed",
-    "url": "https://github.com/numtide/iets/releases/download/v0.2.0/iets-0.2.0-x86_64-linux",
-    "sha256": "sha256-0P+x2ZftE/DSa607jULSgY5Y+SAeBonQE4hF4AEhmM4=",
+    "url": "https://github.com/numtide/iets/releases/download/v0.3.0/iets-0.3.0-x86_64-linux",
+    "sha256": "sha256-MMNnbMmY6PvIRnWWDGL46v2zLKh3/amt9go2KVhCJTg=",
     "unpack": "file",
-    "tag": "v0.2.0",
-    "version": "0.2.0"
+    "tag": "v0.3.0",
+    "version": "0.3.0"
   },
   "kait2en": {
     "type": "github",
