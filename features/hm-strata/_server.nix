@@ -10,9 +10,9 @@
 }: let
   cfg = config.features.strata;
 
-  # gpuTargets is not a package-set member: it is the card, so the host names it and this module
-  # hands it over. callPackage supplies the rest (tackPins, rocmPackages, cmake, ninja).
-  engine = pkgs.callPackage ./_package.nix {inherit (cfg) gpuTargets;};
+  # The engine is the prebuilt release asset, so nothing here selects a card: gpuTargets (./home.nix)
+  # is not handed over. callPackage supplies the rest (tackPins, patchelf, makeWrapper, glibc, libgcc).
+  engine = pkgs.callPackage ./_package.nix {};
 
   # The Terminal ships inside ./_package.nix's output, so the Python it needs is what this feature
   # builds. requirements.txt names these; the versions come from nixpkgs.
