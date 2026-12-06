@@ -9,8 +9,9 @@
 # ui/apps/chat, cmake then embeds the resulting dist/ as pre-built assets (ui-assets.cmake priority
 # 1), so no LLAMA_BUILD_UI and no Hugging Face download at build time.
 #
-# The HIP derivation this feature shipped before is ./_rocm_package.nix, disabled for now; it still
-# uses the `llama-rdna` pin.
+# shortcut: the HIP derivation this feature shipped before (_rocm_package.nix, archive: commit
+# 811ead4) was deleted as dead code; if the ROCm route returns, the `llama-rdna` pin is still in
+# .tack (orphaned until then). hm-strata's engine carries the ROCm side meanwhile.
 {
   lib,
   llama-cpp,

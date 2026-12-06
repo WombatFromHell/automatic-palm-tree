@@ -10,7 +10,6 @@ let
   s = import ./support.nix;
   inherit (s) lib fs;
 
-  mk = defaults: entry: (fs.mkMounts defaults {"/m" = entry;})."/m";
   # One mount point, both units from one eval. Attributes that need a specific path (the escaped
   # unit name and joinUnitMounts) call fs.mkUnitMounts directly, since the name is derived
   # from the path.
@@ -89,81 +88,6 @@ let
     })
   ];
 in {
-  # --- mkMounts -> `fileSystems` attrsets ---------------------------------
-  testEntryKeysWinOverDefaults = {
-    expr =
-      mk {
-        device = "/dev/a";
-        fsType = "ext4";
-      } {
-        device = "/dev/b";
-        fsType = "vfat";
-      };
-    expected = {
-      device = "/dev/b";
-      fsType = "vfat";
-    };
-  };
-  # `options` is NixOS semantics: an entry replaces the defaults, it does not extend them.
-  testEntryOptionsReplaceDefaults = {
-    expr = mk {options = ["noatime"];} {options = ["nodev"];};
-    expected = {options = ["nodev"];};
-  };
-  testDefaultsOptionsSurviveEmptyEntry = {
-    expr = mk {options = ["noatime"];} {};
-    expected = {options = ["noatime"];};
-  };
-  testSubvolAppendedLast = {
-    expr = mk {options = ["noatime"];} {subvol = "@";};
-    expected = {options = ["noatime" "subvol=@"];};
-  };
-  testSubvolNullAddsNothing = {
-    expr = mk {options = ["noatime"];} {subvol = null;};
-    expected = {options = ["noatime"];};
-  };
-  # `extraOptions` is the append half: it adds to whatever is there instead of replacing it.
-  testExtraOptionsAppendToDefaults = {
-    expr = mk {options = ["noatime"];} {extraOptions = ["discard"];};
-    expected = {
-      options = ["noatime" "discard"];
-    };
-  };
-  # Appended after the subvol sugar, so a subvolume mount reads options, subvol, extra.
-  testExtraOptionsAppendAfterSubvol = {
-    expr = mk {options = ["noatime"];} {
-      subvol = "@nix";
-      extraOptions = ["commit=async"];
-    };
-    expected = {
-      options = ["noatime" "subvol=@nix" "commit=async"];
-    };
-  };
-  # Defaults' extras and the entry's both survive: appending does not clobber the defaults.
-  testExtraOptionsKeepDefaultsAndEntry = {
-    expr = mk {extraOptions = ["a"];} {extraOptions = ["b"];};
-    expected = {
-      options = ["a" "b"];
-    };
-  };
-  # Overriding `options` stays a replacement, so a mount that restates its own subvol gets it
-  # once: the sugar cannot add a second `subvol=@nix` on top of the one the entry wrote.
-  testRedefinedSubvolIsNotDuplicated = {
-    expr = mk {options = ["noatime"];} {
-      options = ["subvol=@nix" "nodev"];
-      subvol = "@nix";
-    };
-    expected = {
-      options = ["subvol=@nix" "nodev"];
-    };
-  };
-  # Same list contract as `options`: a string must throw rather than become one option.
-  testExtraOptionsMustBeList = {
-    expr = (fs.mkMounts {} {"/m" = {extraOptions = "discard";};})."/m".options;
-    expectedError = {
-      type = "TypeError";
-      msg = "expected a list but found a string";
-    };
-  };
   # The unit path joins the appended list into the mount's comma string.
   testUnitExtraOptionsJoinIntoOptionsString = {
     expr =
@@ -172,11 +96,6 @@ in {
         extraOptions = ["discard"];
       }).options;
     expected = "subvol=@x,discard";
-  };
-  # An empty option list is dropped so NixOS defaults apply.
-  testEmptyOptionListIsDropped = {
-    expr = mk {} {};
-    expected = {};
   };
 
   # One rule for naming a partition's device: the UUID wins when the drive carries one (a label is
@@ -191,23 +110,6 @@ in {
       (fs.deviceOf {label = "root";})
     ];
     expected = ["/dev/disk/by-uuid/BBD9-580F" "/dev/disk/by-label/root"];
-  };
-  # A mount entry is an attrset; the bare-string shorthand only exists on mkUnitMounts, so
-  # mkMounts must reject it instead of merging a string.
-  testMountsRejectsDeviceAsString = {
-    expr = (fs.mkMounts {fsType = "ext4";} {"/m" = "/dev/x";})."/m";
-    expectedError = {
-      type = "TypeError";
-      msg = "expected a set but found a string";
-    };
-  };
-  # `options` is a list; a string must throw rather than be joined into one option.
-  testMountsOptionsMustBeList = {
-    expr = (fs.mkMounts {} {"/m" = {options = "noatime";};})."/m".options;
-    expectedError = {
-      type = "TypeError";
-      msg = "expected a list but found a string";
-    };
   };
 
   # --- unit names ---------------------------------------------------------
@@ -441,7 +343,7 @@ in {
     expected = ["/" "/boot"];
   };
   # `options: ""` is the recipe's explicit "kernel defaults", and an empty option list is dropped
-  # here the way mkMounts drops it.
+  # here.
   testRecipeEmptyOptionsAreDropped = {
     expr = fs.mountsFromRecipe {
       partitions = [

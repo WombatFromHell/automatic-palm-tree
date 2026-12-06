@@ -7,6 +7,7 @@ Live outline with line numbers: `grep -n '^#' TEST_DESIGN.md`.
 - Gate shape
 - Build telemetry, outside the gate
 - What each suite covers
+- Suite growth rules
 - The VM tier, outside the gate
 - What we do not cover
 
@@ -41,12 +42,12 @@ flowchart TD
   R["tests/run.sh"] --> N["tests/nix-eval.sh<br/>transient systemd scope per capped step<br/>(MemoryMax / MemoryHigh / MemorySwapMax)<br/>peak= reported on stderr"]
   R --> LN["shipped shell lint<br/>shellcheck over the scripts writeShellApplication never sees:<br/>bootstrap.sh, lib/cache-check.sh, lib/style.sh, lib/mdrender.sh, install.sh,<br/>terraform.sh + lib/drive-*.sh (the drive modules it reads), lib/confirm.sh,<br/>features/hm-brave/verify.sh, features/hm-creds/credsctl.sh,<br/>features/hm-xilo/xilo.sh, the pinentry + nasmount scripts"]
   R --> DV["nix develop resolves tack, disk and parallel tools<br/>curl jq nix bats parallel shellcheck shfmt nix-unit gnupg tack<br/>+ sfdisk blkid mkfs.vfat mkfs.ext4 mcopy"]
-  N --> U["tests/suite.nix<br/>nix-unit test* attributes in one process<br/>filesystems, package-flags, ank, dsh, piweb, pins, caches, warnings,<br/>ptrace, niri-watcher, swap, oomd, loader + two tripwires;<br/>a failing attribute prints its own diff<br/>skip when nix-unit is absent from the devShell"]
+  N --> U["tests/suite.nix<br/>nix-unit test* attributes in one process<br/>filesystems, package-flags, ank, dsh, iets, piweb, pins, caches, warnings,<br/>ptrace, niri-watcher, swap, oomd, strata, llamaswap, llama, loader + tripwires;<br/>a failing attribute prints its own diff<br/>skip when nix-unit is absent from the devShell"]
   N --> G["eval suites, one process each<br/>tests/home.nix, mounts.nix, outputs.nix, wrap.nix<br/>via nix eval --impure --file"]
   N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, pinned-release, brave-layout, brave-pin, shellwrap, yazi-install"]
   N --> C["configs.nix, one host per process<br/>TEST_HOST = methyl | methyl-nixos | propyl"]
   R --> M["bootstrap.sh mocked rebuild<br/>stub sudo + stub nixos-rebuild report their own cgroup:<br/>the scope wrap is observed, not grepped; plus the no-user-bus fallback"]
-  R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>floors, ci, nix-eval, brave-verify (Brave's vendored checksum proof,<br/>real gpg, throwaway keypairs)<br/>skip when bats is absent"]
+  R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>strata-server (the server wrapper's argv against a stubbed store runner),<br/>floors, ci, nix-eval, brave-verify (Brave's vendored checksum proof,<br/>real gpg, throwaway keypairs)<br/>skip when bats is absent"]
   R --> T["drive tier only — tests/run.sh --drive, verifier drivegate<br/>tests/terraform.bats inside `nix develop`, which carries the disk tools, inside a scope,<br/>bats --jobs: real mkfs/blkid/mtools/sfdisk on sparse images whose partitions are files,<br/>plus the tests/vm-fixture.nix eval; selected only when the drive's own files changed"]
   LN --> X["exit 0 = repo is green"]
   DV --> X
@@ -87,8 +88,11 @@ ordinary user: no root, no real `/nix`, no real `curl`, no eval. It costs ~0MB, 
 bash rather than another scoped eval. `bats` comes from the installed Nix profile, so a missing `bats`
 is a `skip`, not a failure.
 
-`tests/install.bats` (71 tests) is the same shape for `install.sh`, which is staged destruction: a
-NixOS install runs `prepare` → `terraform` → `deploy` → `postdeploy` → `reboot`. PATH stubs stand in
+`tests/install.bats` is the same shape for `install.sh`, which is staged destruction: a NixOS install
+runs `prepare` → `terraform` → `deploy` → `postdeploy` → `reboot`. The suite is split by stage:
+`install.bats` keeps the CLI plumbing and `all`, and `install-prepare.bats`, `install-terraform.bats`,
+`install-deploy.bats` and `install-postdeploy.bats` hold one stage each — all loading the shared
+`tests/install-fixture.bash`. PATH stubs stand in
 for `lsblk`,
 `blkid`, `sfdisk`, `mount`, `nixos-install`, `terraform.sh` and `trivial-run`, so argv and exit codes
 are the assertion. It pins that `prepare` reads the host record and checksums the partition table
@@ -109,7 +113,7 @@ no password. `--stage` takes a comma list, so `prepare,terraform` is one call ru
 the order given, and a list with an unknown or blank entry is refused before any stage runs. Nothing
 here takes root, formats, or installs.
 
-`tests/terraform.bats` (95 tests) is the byte-level half, and it is not stub-driven. The fixtures in
+`tests/terraform.bats` is the byte-level half, and it is not stub-driven. The fixtures in
 `tests/disk-fixture.bash` are sparse images with a real GPT, sized to the smallest device each
 filesystem accepts (ext4 6MB, btrfs ~114MB, xfs ~300MB — each `mkfs` refuses below its own floor),
 and built once per file with `sfdisk`, the tool `terraform.sh` itself writes tables with, and the
@@ -216,6 +220,13 @@ builds hm-xilo's own wrapper over a placeholder CLI and asserts the `__XILO_PROG
 substituted, so a wrapper that execs a literal nothing can run fails the gate instead of a person's
 first `xilo push`.
 
+The llama/strata cluster proves one inference host at three tiers: `llamaswap.nix`, `llama.nix`
+and `strata.nix` are value-tier attrs merged into `suite.nix` (the router's schema, the
+fragment contract, the run-config wiring); `strata-server.bats` is in the gate, asserting the
+server wrapper's argv against a stubbed store runner; `llama-swap.bats` drives the pinned
+llama-swap binary's fork/exec path against a stub model and transient units, so — like
+`mdrender.bats` — it runs a real binary outside the gate, by hand.
+
 ```mermaid
 flowchart LR
   S["tests/support.nix<br/>lib, pins (the .tack input set), pinsToml, flake outputs, features, hosts,<br/>hostLib, hostsAt(dir), featuresAt(dir), pkgs (nixpkgs + tackPins overlay),<br/>fs (lib/filesystems.nix), featurePackage(name)/unstablePackage(name, args), rawFeaturePkgs,<br/>ck, suite, bareEval,<br/>assertWarnStubs, desktopStubs, failingAssertions,<br/>pkgName/pkgNamed/hasPkg/countPkg,<br/>fixtureHost(isNixOS, featureNames, featureValues),<br/>hmCfg(host) and nixosCfg(host)<br/>which route fixtures through lib/builders.nix"] --> L["tests/loader.nix"]
@@ -234,7 +245,7 @@ flowchart LR
   S --> BL["tests/brave-layout.nix<br/>fixture build over a synthetic rpm payload"]
   S --> YZ["tests/yazi-install.nix<br/>fixture build over the pinned yazi sources"]
   S --> SW["tests/shellwrap.nix<br/>fixture build of credsctl + xilo-wrapped, taken from<br/>the feature modules that ship them<br/>the build's exit status is the shellcheck, and the marker-substituted<br/>wrapper it produces is what tests/xilo.bats drives"]
-  S --> SU["tests/suite.nix<br/>nix-unit attrset merged from the value-tier files (filesystems,<br/>package-flags, ank, dsh, piweb, pins, caches, warnings, ptrace,<br/>niri-watcher, swap, oomd, loader), plus two tripwires that make an<br/>empty suite file impossible to pass vacuously"]
+  S --> SU["tests/suite.nix<br/>nix-unit attrset merged from the value-tier files (filesystems,<br/>package-flags, ank, dsh, iets, piweb, pins, caches, warnings, ptrace,<br/>niri-watcher, swap, oomd, strata, llamaswap, llama, loader), plus tripwires<br/>that make an empty suite file impossible to pass vacuously"]
   SU --> L
   SU --> CA
   SU --> WA
@@ -261,26 +272,20 @@ Splitting is not cosmetic: forcing three host configs in one eval peaks at ~2.1G
 `nix flake check --no-build` needs ~2.6GB (measured), both over the 1792MB cap — hence
 `configs.nix` runs one host per process. Going over the cap is a failure (exit 137), not a hang.
 `run.sh` prints each eval's `peak=` on its line. Suites that share nothing but the store run in one
-wave: the six fixture builds go first, inside their own subshell, and the heavy eval lane keeps at
+wave: the fixture builds go first, inside their own subshell, and the heavy eval lane keeps at
 most three in flight (four heavy evals stacked is ~2.5GB, and the caps are per scope, not global).
 The shell lint is a job in that same window, and the two bats tiers run
-at the same time. Measured today on this box: the whole gate ~54s warm, **22 verdict lines** — 20
-`ok`, 2 drive-tier skips — shell lint (21 files, globbed over every shipped helper), the devShell
-tool check (one `nix develop` resolves every tool the gate needs, ~462MB), one `nix-unit` run of
-217 attributes, 4 eval suites, 6 fixture builds, 3 host configs, the mocked rebuild, the stub bats
-tier (12 suites, 357 tests) as one parallel bats call, `terraform.bats` (95 tests) inside
-`nix develop` **and inside a scope** — the drive tier, so its ~1390MB peak at 16 jobs is from an
-earlier `--drive` run. Widest peaks measured now: `tests/home.nix` ~1243MB (the standalone profile,
-which forces its Home Manager users plus the host's own home module and the raw `_package.nix`
-derivations it compares wrapped output against), host configs 698–833MB (propyl / methyl-nixos /
-methyl), `wrap` ~726MB (derivation-text checks read drvAttrs, so no .drv is realized),
-`tests/suite.nix` ~1502MB (the merged value tier; split across six processes it cost ~551MB),
-`outputs` ~333MB, `mounts` ~426MB, `brave-layout` ~272MB, the shellwrap fixture ~248MB (nixpkgs'
-shellcheck is the work), the yazi-install fixture ~195MB (two pinned sources unpacked, nothing
-compiled), and the appdir fixture ~66MB with no download. The stub bats suites print no `peak=`:
-they run stubs in the open environment, a few seconds together, and GNU `parallel` — which is what
-`bats --jobs` needs — comes from the same devShell call, because a missing `parallel` makes
-`bats --jobs` run zero tests. Peaks move a few MB run to run.
+at the same time. Counts and peaks are telemetry, not design, and this doc records neither:
+assertion floors live in `tests/suite-ledger.txt` — `tests/floors.sh` fails the gate when a
+count falls below its floor, so no proof is lost silently — and RAM is measured per step by
+`run.sh`'s `peak=` line and by `tests/build-harness.sh` below. What the measurements do pin as
+design: the widest eval is `tests/home.nix` (the standalone profile, which forces its Home
+Manager users plus the host's own home module and the raw `_package.nix` derivations it
+compares wrapped output against), host configs run one per process, at most three heavy evals
+are in flight, and `tests/suite.nix` (the merged value tier) is the heaviest nix-unit process.
+The stub bats suites print no `peak=`: they run stubs in the open environment, a few seconds
+together, and GNU `parallel` — which is what `bats --jobs` needs — comes from the same devShell
+call, because a missing `parallel` makes `bats --jobs` run zero tests.
 
 ## Build telemetry, outside the gate
 
@@ -325,7 +330,7 @@ bash tests/build-harness.sh -- '.#homeConfigurations.josh@methyl-bazzite.activat
 
 ```mermaid
 flowchart TD
-  subgraph loader["loader.nix — pure, ~0.2s (52 attributes)"]
+  subgraph loader["loader.nix — pure"]
     L0["hasPkg contract: pname shape, name shape, a miss,<br/>and a hit that forces nothing after it"]
     L1["feature discovery: features/ dirs == discovered;<br/>hm-* have home.nix; nixos-* have nixos.nix;<br/>overlay-bearing set; resolveFeaturePaths maps each feature to its file;<br/>a symlinked feature dir is discovered"]
     L2["host discovery: names == hosts/; every listed feature resolves;<br/>standalone lists no nixos-*; NixOS hosts carry modules; hmUsernames;<br/>adminUsernames derives from isAdmin on enabled users;<br/>and host facts declare no machine label — the device name is terraform.sh's to settle"]
@@ -353,14 +358,13 @@ flowchart TD
     O3["one check per configuration, and each is a derivation"]
     O4["configs derived from host records; host name wired into config.flakeHost"]
   end
-  subgraph caches["caches.nix — bare module eval of modules/caches.nix (14 attributes)"]
+  subgraph caches["caches.nix — bare module eval of modules/caches.nix"]
     CA1["a required cache the host does not enable is warned by name,<br/>including the fix line; an enabled one warns nothing"]
     CA2["ready false while a required cache is disabled, true when enabled or when nothing is required"]
     CA3["a required cache outside the registry fails an assertion"]
     CA4["substituters and keys come from the enabled caches in order; [] means none"]
   end
-  subgraph filesystems["filesystems.nix — pure lib (61 attributes)"]
-    F1["mkMounts: entry keys win over defaults, entry `options` REPLACE the defaults,<br/>`extraOptions` APPEND them (and land after the subvol), subvol appended last,<br/>an empty option list is dropped, a redefined subvol is not duplicated"]
+  subgraph filesystems["filesystems.nix — pure lib"]
     F2["mountsFromRecipe: label -> /dev/disk/by-label/<label>, fs -> fsType,<br/>options -> comma string; a partition with no mount is created, not mounted;<br/>empty options are dropped; no partitions mounts nothing"]
     F3["mkUnitMounts: string shorthand, options joined to a comma string,<br/>`extraOptions` joined into the same string, skipIfMissing -> ConditionPathExists,<br/>sugar keys removed; the same trees drive the two mount suites"]
     F4["automount whitelist: only where/description/wantedBy/unitConfig/<br/>automountConfig, so mount->automount->mount is not an ordering cycle"]
@@ -372,30 +376,30 @@ flowchart TD
     M2["that mount requires and after <unit>.automount;<br/>automounts carry no requires/after/wants and no mountConfig;<br/>automounts are wanted by multi-user.target"]
     M3["mounts: mountConfig.TimeoutSec 5, ConditionPathExists shared with the<br/>automount; cifs options carry credentials=/etc/.smb-credentials"]
   end
-  subgraph pins["pins.nix — tack pin contract (15 attributes)"]
+  subgraph pins["pins.nix — tack pin contract"]
     PN1["the migrated pilot pin resolves through the resolver to the version and hash it replaced;<br/>no feature keeps a metadata.json or an update.sh symlink"]
     PN2["every frozen pin names the rev the lock resolved; migrated derivations read their<br/>version from the lock; pinned asset derivations declare one platform"]
     PN3["the three Brave pins agree on one version, carry the bytes they replaced, are declared<br/>as tagged release assets, and the derivation plus verify.sh read the resolver's store paths"]
   end
-  subgraph wrap["wrap.nix — nixGL around derived packages, peak ~716MB"]
+  subgraph wrap["wrap.nix — nixGL around derived packages"]
     WR1["three fixture configs built by lib/builders.nix itself (support.fixtureHost + hmCfg,<br/>so a builder change breaks this suite): a NixOS side, a<br/>standalone side with the default wrapper, and a standalone side setting<br/>features.nixgl.wrapper = nvidiaPrime (hm-nixgl, hm-brave, hm-zed, hm-ghostty in all three).<br/>hm-nixgl sets packages only on the non-NixOS side; wrapGpu is identity there and returns<br/>a distinct derivation here, and delegates to Home Manager's own lib.nixGL.wrap; defaultWrapper<br/>follows the host's option (mesa on both default sides, nvidiaPrime when set) — the Nvidia<br/>wrapper itself cannot be forced here, because nixGL's Nvidia wrapper reads the host driver<br/>version and gets null. pname and version survive the wrap; programs.chromium's<br/>commandLineArgs branch fires on both sides and the overridden package keeps its<br/>pname/version, and wrapGpu stays identity on the overridden derivation on the NixOS side<br/>(the branch is an option value, so it is asserted as one rather than by forcing Home<br/>Manager's chromium override chain); each package reaches home.packages exactly once;<br/>brave's .drv wraps its bin entries only when commandLineArgs are set;<br/>the wrapped Ghostty still links the AppDir (`cp -rs`) and execs its launcher through<br/>nixGL's combined wrapper, so its /proc/self/exe AppDir resolution survives the wrap"]
   end
-  subgraph appdir["appdir.nix — fixture build, peak ~66MB"]
+  subgraph appdir["appdir.nix — fixture build"]
     AD1["features/hm-ghostty/_package.nix's real installPhase against a synthetic AppDir built<br/>from one tree table (kept, relocated, dropped, left alone):<br/>bin/ghostty kept and executable, AppRun / sharun / dash / .env / .DirIcon and<br/>bin/*.hook dropped, desktop entry and icon moved into share/ not copied,<br/>the resource trees left alone, and upstream's /tmp/EKFs= rewrite confined to<br/>the four bundled paths that carry it (lib/libfontconfig.so.1.17.0, lib/libglycin_ng.so,<br/>lib/libgtk-4.so.1.2400.1, shared/bin/ghostty) — anything else carrying one fails"]
   end
-  subgraph brave["brave-layout.nix — fixture build, peak ~272MB"]
+  subgraph brave["brave-layout.nix — fixture build"]
     BR1["features/hm-brave/_package.nix's real installPhase over a synthetic rpm payload:<br/>the app lands under opt/, bin/ symlinks to it (Home Manager's programs.chromium reads<br/>programs.chromium.package, so a broken symlink is a browser that will not start), the two<br/>desktop entries move to share/ and lose the rpm's absolute Exec, the icon goes where the<br/>desktop search paths look, and the rpm's usr/ is gone. The payload's binaries are copies of<br/>a store ELF because patchelf refuses a text file — the one thing the fixture cannot fake"]
   end
-  subgraph yazi["yazi-install.nix — fixture build, peak ~195MB"]
+  subgraph yazi["yazi-install.nix — fixture build"]
     YZ1["features/hm-yazi/_package.nix's real postInstall over the two pinned sources:<br/>buildPhase and installPhase replaced and every Rust input dropped, so nothing<br/>compiles and no crate is fetched — completion files land in share/ from the<br/>revision actually pinned, which is what a bump would break"]
   end
-  subgraph shellwrap["shellwrap.nix — fixture build, peak ~248MB"]
+  subgraph shellwrap["shellwrap.nix — fixture build"]
     SW1["credsctl.sh and xilo.sh wrapped exactly as the feature modules ship<br/>them — taken from the modules, not re-declared, so a module that ships something<br/>else fails here: writeShellApplication's checkPhase is the assertion, xilo's store<br/>path is a placeholder so nothing upstream is fetched, and the built output is grepped<br/>for the substituted marker. runtimeInputs are asserted too — jq, sops, age and<br/>ssh-to-age for credsctl, and no askpass helper among them, since<br/>ssh-to-age never reads SSH_ASKPASS"]
   end
-  subgraph warnings["warnings.nix — bare module eval (13 attributes)"]
+  subgraph warnings["warnings.nix — bare module eval"]
     W1["modules/warnings-gate.nix: assertion true with no warnings,<br/>false with one, and its message carries every warning verbatim"]
   end
-  subgraph swap["swap.nix — fixture hosts on ext4, btrfs and XFS (19 attributes)"]
+  subgraph swap["swap.nix — fixture hosts on ext4, btrfs and XFS"]
     Z1["the zram tier: generator settings, the template unit, zstd, and zswap off on<br/>the kernel command line; the shared sysctl/sysfs block arriving on both tiers and<br/>the tier-only knobs; a tier override beating the defaults; the swapfile options<br/>reaching boot.zswap; swapDevices and the prepare unit on the zswap tier only;<br/>the subvolume default following the filesystem the swapfile sits on; zswap on by<br/>default; and the tier gate read back from the assertion list — false with both tiers<br/>on, absent with one"]
   end
 ```
@@ -409,9 +413,7 @@ flowchart LR
     R4["host file authoring a derived name"]
     R5["mergeHome handed a nixos-* feature"]
     R6["a home configuration has no NixOS system"]
-    R7["mkMounts options is a string, not a list;<br/>mkMounts / mkUnitMounts extraOptions is a string, not a list"]
     R8["mkUnitMounts options is a string, not a list"]
-    R9["mkMounts entry is a string, not an attrset"]
     R10["mkUnitMounts entry is not a set"]
     R11["skipIfMissing without what (ConditionPathExists needs the device)"]
     R15["mountsFromRecipe refuses a mount with no label, two partitions mounting<br/>the same path, and a mounted partition with no filesystem — all three name<br/>a device the drive would not have"]
@@ -441,6 +443,42 @@ session, both on methyl: forcing `system.build.toplevel` alone costs ~1.8GB and 
 and the toplevel contains every mount unit fsLib generates, so a bad mount option fails the build and
 not only the suite — while `flake.checks` costs ~41MB, because each check is a pre-derived path that
 never re-evaluates a host config.
+
+## Suite growth rules
+
+Counts live in one place only: `tests/suite-ledger.txt`, the measured baseline `tests/floors.sh`
+ratchets, so a suite whose count falls below its floor fails the gate instead of silently losing
+proof. This document therefore names shape and dependency, never numbers. What earns a place in
+the suite is governed by five rules.
+
+- **Shape once, novelty per feature.** The shape of a feature module is proven generically:
+  `loader.nix` (discovery and merge), `configs.nix` (gating and ownership across every nixos
+  feature), `home.nix` (home-feature shape on the real host and fixture hosts, derived from the
+  host's own module, so a host gaining or losing a feature stays green), `wrap.nix` (the nixGL
+  wrap pattern), `outputs.nix` (flake outputs) and `pinned-release.nix` (the build-tier helper
+  over every caller shape). A new per-feature test must prove novel wiring or a feature-specific
+  value — a wrong `depsHash`, a wrong sysctl key, a router field — that the pattern suites would
+  green-light. One-line guards ("off by default", "inactive ships nothing", "names its program
+  and pin") stay per-feature: generalizing them costs more machinery than the guards save.
+- **VM tests prove the deployment pattern, once.** `tests/vm-shell-push-probe.sh` is the
+  host-parameterised proof of bootstrap → terraform → deploy → boot-the-installed-drive; a
+  per-feature VM test would duplicate it, and none should be added. `tests/vm-check.bats`
+  proves the instrument (refusal gates, scope reaping, marker protocol), which no deploy probe
+  can. A measurement script that asserts nothing is scaffolding: it leaves when its question is
+  answered.
+- **Rearranging needs benefit over churn.** Moving or splitting test files must remove a real
+  maintenance cost — a shared fixture extraction, an independent failure domain — not re-shelve
+  files. The flat layout is concern-organised by convention (`*.nix` eval tier, `*.bats` stub
+  tier, `vm-*` VM tier, `fixtures/` data), and the ledger, `suite.nix` and `.ank/config.yml`
+  all key on those paths, so a move touches every consumer for a navigation win the convention
+  already gives.
+- **Fixtures follow ADR-5fc3d9cc7320:** plain factories in the files that own them, shipped
+  only when they remove three or more call sites; adding a scenario costs one factory call plus
+  one assertion.
+- **Names describe behavior, not values.** Test and attribute names must stay true when a
+  constant moves: `testMemoryCeilingIs97Percent` is the counter-example — if the ceiling changes
+  the name lies. Renaming is free (floors count by `test*`/`assert_` pattern, the ledger keys on
+  file basename), so never embed a value that can change.
 
 ## The VM tier, outside the gate
 
@@ -562,14 +600,14 @@ flowchart TD
   N --> N9["store layouts beyond the three proven: hm-ghostty's AppDir, hm-brave's rpm<br/>and hm-yazi's completion layout. ank, dsh, piweb, xilo, zed, dmemcg, korthos,<br/>lsfg and pig unpack real vendor assets whose fixture would have to download<br/>them; each checks its own layout at build time through installCheckPhase"]
 ```
 
-The twelve `features/*/_package.nix` derivations are covered on their **input** side by
+The `features/*/_package.nix` derivations are covered on their **input** side by
 `tests/pins.nix`, which reads the resolver against the lock: the rev a frozen pin names, the
 version a migrated derivation reads, and the bytes the three Brave pins carry. What a derivation then does
 with that asset is build-tier: `tests/appdir.nix` proves hm-ghostty's relocation by re-running its
 installPhase over a synthetic AppDir, `tests/brave-layout.nix` proves hm-brave's rpm layout by
 re-running its installPhase over a synthetic rpm payload, `tests/yazi-install.nix` proves hm-yazi's
 completion, man and icon layout by re-running its postInstall over the sources actually pinned, and
-the wrap is proven at eval by `tests/wrap.nix`. The other nine (`hm-ank`, `hm-dsh`, `hm-piweb`,
+the wrap is proven at eval by `tests/wrap.nix`. The rest (`hm-ank`, `hm-dsh`, `hm-piweb`,
 `hm-xilo`, `hm-zed`, `nixos-dmemcg`, `nixos-korthos`, `nixos-lsfg`, `hm-pi`) unpack assets
 whose fixture would have
 to download them, so they stay input-side only; hm-pi additionally stamps on `pig version` and runs
@@ -577,9 +615,9 @@ its `pi` wrapper in its own `installCheckPhase`, so a wrong asset, or a wrapper 
 pig onto Pi's directories, fails the build rather than the activation. methyl-bazzite
 lists `hm-pi`, so that check runs on a real rebuild.
 
-Deliberately skipped: per-feature coverage of all 41 modules. Feature modules are exercised
-through the hosts that enable them — 39 of 41 are enabled by at least one host, so they evaluate
-and their effects are asserted. Two are listed nowhere (`hm-ghostty`, `hm-zed`) and are covered by
+Deliberately skipped: per-feature coverage of every module. Feature modules are exercised
+through the hosts that enable them — nearly all are enabled by at least one host, so they evaluate
+and their effects are asserted. A few are listed nowhere (`hm-ghostty`, `hm-zed`, `hm-piweb`) and are covered by
 fixture hosts in `tests/home.nix`, `tests/wrap.nix` and `tests/appdir.nix`; the zram tier of
 `nixos-swap` is off on every host and is covered by fixture hosts in `tests/swap.nix`. A feature
 no host asks for is not a shipping contract.

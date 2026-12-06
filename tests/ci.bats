@@ -26,6 +26,22 @@ load helpers
   assert_out "FAIL tests/vm-check.bats [the VM tier runs separately, not in this gate]"
   rm -f "$gated"
 }
+
+# F10: floors count a ledgered file's content, not whether the gate runs it — a suite
+# ledgered but missing from stub_suites would prove nothing while the gate stayed
+# green. The reverse (run but unledgered) is floors.sh's unfloored check.
+@test "a ledgered suite the gate never runs fails the gate" {
+  local gate_repo="$BATS_TMPDIR/ledger-repo"
+  mkdir -p "$gate_repo/tests" "$gate_repo/lib"
+  cp "$repo/tests/run.sh" "$gate_repo/tests/"
+  cp "$repo"/lib/*.sh "$gate_repo/lib/"
+  cp "$repo/tests"/*.bash "$repo/tests"/*.sh "$gate_repo/tests/"
+  cp "$repo/tests/suite-ledger.txt" "$gate_repo/tests/"
+  echo "tests/orphan-suite.bats assert 1" >>"$gate_repo/tests/suite-ledger.txt"
+  run env CI=1 PATH="$stubs:/usr/bin:/bin" bash "$gate_repo/tests/run.sh"
+  assert_out "FAIL tests/orphan-suite.bats [ledgered but the gate never runs it]"
+  rm -rf "$gate_repo"
+}
 # ADR-f21cdaed28ee says every shipped shell helper is shellchecked before it ships. The tier must
 # pick up a helper nobody listed, so the file list cannot rot back into a hand-maintained one.
 @test "a shipped helper nobody listed is still linted" {

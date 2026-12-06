@@ -218,7 +218,7 @@ let
     then "OK ${name} (${toString (builtins.length checks)} checks)"
     else throw "${name}: FAILED ${lib.concatStringsSep ", " failed}";
 in {
-  inherit lib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost builders hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs;
+  inherit lib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs;
   hosts = hostsAt root;
   pkgs = pkgsSet;
 }

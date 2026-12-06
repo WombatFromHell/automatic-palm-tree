@@ -68,22 +68,12 @@
 
   unitName = escapeSystemdPath;
 in {
-  # -> attrset for `fileSystems`. An empty option list is dropped so NixOS defaults apply.
-  mkMounts = defaults:
-    mapAttrs (
-      _: entry: let
-        m = merge defaults entry;
-      in
-        if m.options == []
-        then removeAttrs m ["options"]
-        else m
-    );
 
   # -> attrset for `fileSystems`, read from a host's terraform.json recipe (ADR-62773e12d275).
   # The recipe is the layout terraform.sh reproduces, so the partition mounts come from it instead
   # of being hand-written beside it: the mount point is the key, the label names the device, `fs`
   # is the fsType, and its comma list is the option list — `""` means the kernel's defaults, so an
-  # empty option list is dropped the way mkMounts drops it.
+  # empty option list is dropped so NixOS defaults apply.
   #
   # A partition may declare `uuid`, the filesystem UUID the drive carries. When it does, that names
   # the device instead of the label: a label is unique only within one drive, so a second drive or
@@ -125,10 +115,10 @@ in {
         // optionalAttrs (options != []) {inherit options;};
 
     # What one partition contributes to fileSystems: its own mount, or, when it declares a tree, one
-    # mount per subvolume of it. merge is the house sugar mkMounts wraps: `subvol=` lands after the
+    # mount per subvolume of it. merge is the house sugar: `subvol=` lands after the
     # partition's own options, is never repeated, and the `subvol` attribute itself is dropped, since
     # NixOS mounts by the option, not by an attribute. A tree mount always has that option, so the
-    # empty-option drop mkMounts does is not needed here.
+    # no empty-option drop is needed here.
     mountsOf = p:
       if p.subvolumes or [] == []
       then [

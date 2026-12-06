@@ -35,7 +35,7 @@ lib/               # pure loader, one concern per file
   host-lib.nix     #   host-facing composition: mergeModules, mergeHome, profiles
   features.nix     #   feature discovery + resolveFeaturePaths (unknown feature = throw)
   builders.nix     #   nixosSystem / homeManagerConfiguration, module order
-  filesystems.nix  #   mountsFromRecipe, mkMounts, mkUnitMounts, joinUnitMounts, unitName:
+  filesystems.nix  #   mountsFromRecipe, mkUnitMounts, joinUnitMounts, unitName:
                    #   the terraform.json -> fileSystems / mount-unit bridge (see "Drive layout")
   cache-check.sh   #   script behind apps.cache-check (eval-only cache pre-flight)
   style.sh         #   formatter runner behind apps.style

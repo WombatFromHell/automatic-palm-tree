@@ -411,7 +411,7 @@ fi
 # what the Terminal is launched with, and what it refuses. Its stub is python3, so no engine and no
 # GPU is touched; the options -> units wiring beside it is tests/strata.nix.
 stub_suites=(tests/bootstrap.bats tests/build-harness.bats tests/njust.bats tests/creds.bats
-  tests/creds-sops.bats tests/xilo.bats tests/install.bats tests/cache-check.bats
+  tests/creds-sops.bats tests/xilo.bats tests/install.bats tests/install-deploy.bats tests/install-postdeploy.bats tests/install-terraform.bats tests/install-prepare.bats tests/cache-check.bats
   tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/strata-server.bats tests/brave-verify.bats)
 for suite in "${stub_suites[@]}"; do
   case "$suite" in
@@ -421,6 +421,30 @@ for suite in "${stub_suites[@]}"; do
     ;;
   esac
 done
+
+# F10: floors count a ledgered file's content, not whether this gate runs it — every
+# ledgered .bats must be in stub_suites or in the documented out-of-gate set, or a
+# suite can prove nothing while the gate stays green. The reverse (run but unledgered)
+# is floors.sh's unfloored check. Copied repos without a ledger skip this guard.
+out_of_gate_suites=(tests/terraform.bats tests/vm-check.bats tests/mdrender.bats
+  tests/llama-swap.bats)
+if [ -r tests/suite-ledger.txt ]; then
+  while read -r ledgered_suite _; do
+    case "$ledgered_suite" in
+    "" | \#*) continue ;;
+    *.bats) ;;
+    *) continue ;;
+    esac
+    listed=0
+    for known in "${stub_suites[@]}" "${out_of_gate_suites[@]}"; do
+      [ "$known" = "$ledgered_suite" ] && listed=1 && break
+    done
+    if [ "$listed" -eq 0 ]; then
+      echo "FAIL $ledgered_suite [ledgered but the gate never runs it]"
+      fail=1
+    fi
+  done <tests/suite-ledger.txt
+fi
 
 tiers=$(mktemp -d "${TMPDIR:-/tmp}/bats-tiers.XXXXXX")
 if ! command -v bats >/dev/null 2>&1; then

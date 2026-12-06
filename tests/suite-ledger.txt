@@ -9,7 +9,12 @@ tests/build-harness.bats assert 6
 tests/cache-check.bats assert 13
 tests/creds.bats assert 44
 tests/creds-sops.bats assert 88
-tests/install.bats assert 171
+tests/install.bats assert 18
+tests/install-deploy.bats assert 40
+tests/install-postdeploy.bats assert 27
+tests/install-terraform.bats assert 64
+# 171 -> 18 + 40 + 27 + 64 + 22: the install stages moved to their own suites (F4); the sum is unchanged.
+tests/install-prepare.bats assert 22
 # 173 -> 183: the nix stub now records argument boundaries as tokens, and gc/history-user/wipe-user
 # assert the client's argv token by token -- the option set must reach Nix as --option <name>
 # <value>, which the printed-prefix assertion could not see.
@@ -48,7 +53,7 @@ tests/ank.nix attrs 3
 tests/caches.nix attrs 14
 tests/dsh.nix attrs 6
 tests/iets.nix attrs 8
-tests/filesystems.nix attrs 67
+tests/filesystems.nix attrs 54
 tests/loader.nix attrs 52
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
@@ -64,7 +69,7 @@ tests/suite.nix attrs 4
 tests/warnings.nix attrs 13
 tests/swap.nix attrs 19
 tests/floors.bats assert 6
-tests/ci.bats assert 7
+tests/ci.bats assert 8
 tests/vm-fixture.nix checks 8
 # vm-check.bats 23 -> 22: the published-port proof merged into the interactive harness boot and the
 # run_shell helper went with it, so the two runs' assertions are now asserted once in one run.
