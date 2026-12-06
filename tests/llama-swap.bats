@@ -58,12 +58,12 @@ PY
 }
 
 @test "the writer renders models.json into router entries the router can load" {
-  # The writer writes into $XDG_RUNTIME_DIR/<fragment dir>, the router's -config-dir; the models file
+  # The writer writes into $XDG_CONFIG_HOME/<fragment dir>, the router's -config-dir; the models file
   # is the only argument it takes.
-  export XDG_RUNTIME_DIR="$BATS_TEST_TMPDIR/run"
-  mkdir -p "$XDG_RUNTIME_DIR"
-  file="$XDG_RUNTIME_DIR/models.json"
-  frag="$XDG_RUNTIME_DIR/llamaswap/llama.yaml"
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"
+  mkdir -p "$XDG_CONFIG_HOME"
+  file="$XDG_CONFIG_HOME/models.json"
+  frag="$XDG_CONFIG_HOME/llama-swap/llama.yaml"
   printf '{"models":{"plain":{"args":["--model","/m1.gguf"],"ttl":45},"own":{"args":["--model","/m2.gguf","--port","9940"]}}}' >"$file"
 
   llama-router-config "$file"
@@ -107,6 +107,30 @@ PY
   llama-router-config "$file"
   run test ! -e "$frag"
   assert_status 0
+}
+
+@test "the writer extracts the context capability" {
+  # llama-swap's auto-discovery cannot fill capabilities.context on this host, so the writer reads
+  # the size from each entry's own args: --ctx-size or -c, space form. An invalid size reads as
+  # unset -- the key is omitted, and the entry itself still renders.
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"
+  mkdir -p "$XDG_CONFIG_HOME"
+  file="$XDG_CONFIG_HOME/models.json"
+  frag="$XDG_CONFIG_HOME/llama-swap/llama.yaml"
+  printf '{"models":{"long":{"args":["--model","/m1.gguf","--ctx-size","131072"]},"short":{"args":["--model","/m2.gguf","-c","262144"]},"bare":{"args":["--model","/m3.gguf"]},"bad":{"args":["--model","/m4.gguf","--ctx-size","huge"]}}}' >"$file"
+
+  llama-router-config "$file"
+
+  run jq -r '.models.long.capabilities.context' "$frag"
+  assert_out '131072'
+  run jq -r '.models.short.capabilities.context' "$frag"
+  assert_out '262144'
+  run jq -r '.models.bare | has("capabilities")' "$frag"
+  assert_out 'false'
+  run jq -r '.models.bad | has("capabilities")' "$frag"
+  assert_out 'false'
+  run jq -r '.models.bare.cmd' "$frag"
+  assert_out 'llama-router-keep bare'
 }
 
 @test "llama-swap fork/execs cmd, proxies it, and stops it with cmdStop" {
@@ -221,4 +245,74 @@ PY
   run env LLAMA_MODELS_FILE="$dir/models.json" llama-server-run absent
   assert_status 1
   assert_out 'no entry for absent'
+}
+
+@test "a user-authored yml in the store merges with the backend fragment" {
+  # The store convention: fragments and user-authored files share one dir, and llama-swap serves
+  # the union of distinct ids -- a user adds a model without touching a backend. The writer must
+  # land the fragment under XDG_CONFIG_HOME for this to hold.
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"
+  mkdir -p "$XDG_CONFIG_HOME/llama-swap"
+  printf '{"models":{"plain":{"args":["--model","/m1.gguf"]}}}' >"$BATS_TEST_TMPDIR/models.json"
+  llama-router-config "$BATS_TEST_TMPDIR/models.json"
+  run test -f "$XDG_CONFIG_HOME/llama-swap/llama.yaml"
+  assert_status 0
+
+  printf 'models:\n  usermod:\n    cmd: /bin/sleep 300\n    proxy: http://127.0.0.1:9916\n' >"$XDG_CONFIG_HOME/llama-swap/user.yml"
+  printf '{"healthCheckTimeout":300,"globalTTL":0}' >"$BATS_TEST_TMPDIR/base.json"
+  llama-swap -config "$BATS_TEST_TMPDIR/base.json" -config-dir "$XDG_CONFIG_HOME/llama-swap" -listen 127.0.0.1:9915 &
+  pid=$!
+  for _ in 1 2 3 4 5 6 7 8; do
+    if curl -sf "http://127.0.0.1:9915/v1/models" >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+
+  run curl -sf "http://127.0.0.1:9915/v1/models"
+  assert_out '"id":"plain"'
+  assert_out '"id":"usermod"'
+
+  kill -9 "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+}
+
+@test "the router shim rejects a fragment dir with a duplicate model id" {
+  command -v llama-swap-router >/dev/null || skip "no llama-swap-router on PATH: shim not deployed"
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"
+  mkdir -p "$XDG_CONFIG_HOME/llama-swap"
+  printf 'models:\n  dup:\n    cmd: /bin/sleep 300\n    proxy: http://127.0.0.1:9916\n' >"$XDG_CONFIG_HOME/llama-swap/a.yml"
+  printf 'models:\n  dup:\n    cmd: /bin/sleep 300\n    proxy: http://127.0.0.1:9917\n' >"$XDG_CONFIG_HOME/llama-swap/b.yml"
+  printf '{"healthCheckTimeout":300,"globalTTL":0}' >"$BATS_TEST_TMPDIR/base.json"
+  run llama-swap-router -config "$BATS_TEST_TMPDIR/base.json" -config-dir "$XDG_CONFIG_HOME/llama-swap" -listen 127.0.0.1:9917
+  assert_status 1
+  assert_out 'duplicate models "dup"'
+}
+
+@test "the router shim bails on a fragment cmd that does not exist" {
+  command -v llama-swap-router >/dev/null || skip "no llama-swap-router on PATH: shim not deployed"
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"
+  mkdir -p "$XDG_CONFIG_HOME/llama-swap"
+  printf 'models:\n  ghost:\n    cmd: /nix/store/absent-keep ghost\n    proxy: http://127.0.0.1:9918\n' >"$XDG_CONFIG_HOME/llama-swap/ghost.yml"
+  printf '{"healthCheckTimeout":300,"globalTTL":0}' >"$BATS_TEST_TMPDIR/base.json"
+  run llama-swap-router -config "$BATS_TEST_TMPDIR/base.json" -config-dir "$XDG_CONFIG_HOME/llama-swap" -listen 127.0.0.1:9918
+  assert_status 1
+  assert_out '/nix/store/absent-keep'
+}
+
+@test "the router shim passes its arguments through and serves" {
+  command -v llama-swap-router >/dev/null || skip "no llama-swap-router on PATH: shim not deployed"
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"
+  mkdir -p "$XDG_CONFIG_HOME/llama-swap"
+  printf 'models:\n  good:\n    cmd: /bin/sleep 300\n    proxy: http://127.0.0.1:9916\n' >"$XDG_CONFIG_HOME/llama-swap/good.yml"
+  printf '{"healthCheckTimeout":300,"globalTTL":0}' >"$BATS_TEST_TMPDIR/base.json"
+  llama-swap-router -config "$BATS_TEST_TMPDIR/base.json" -config-dir "$XDG_CONFIG_HOME/llama-swap" -listen 127.0.0.1:9919 &
+  pid=$!
+  for _ in 1 2 3 4 5 6 8; do
+    if curl -sf "http://127.0.0.1:9919/v1/models" >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  run curl -sf "http://127.0.0.1:9919/v1/models"
+  assert_status 0
+  assert_out '"id":"good"'
+  kill -9 "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
 }

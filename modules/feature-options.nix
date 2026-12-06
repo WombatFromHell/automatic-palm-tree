@@ -46,10 +46,11 @@
 
       fragmentDir = lib.mkOption {
         type = lib.types.str;
-        default = "llamaswap";
+        default = "llama-swap";
         description = ''
-          Directory under XDG_RUNTIME_DIR holding every backend's fragment. llama-swap merges the
-          *.yml/*.yaml files in it with the config eval renders; a backend writes one file there.
+          Directory under XDG_CONFIG_HOME holding every backend's fragment, and where a user may
+          add their own *.yml. llama-swap merges all of them with the config eval renders; a backend
+          writes one file there.
         '';
       };
 
@@ -80,6 +81,14 @@
         default = "";
         internal = true;
         description = "llama-swap's main config, rendered from every contribution.";
+      };
+
+      # Internal: the suite drives the shim directly and pins ExecStart to this path. Set by
+      # hm-llamaswap only when the router exists.
+      routerShim = lib.mkOption {
+        type = lib.types.package;
+        internal = true;
+        description = "The validate -> realizability -> exec shim that runs llama-swap.";
       };
     };
   };

@@ -50,11 +50,14 @@ let
 in {
   # Every pin moved to .tack, so the route it replaced is gone everywhere: no metadata.json for a
   # metadata reader to find, no update.sh symlink for an updater to move. A feature that gains a
-  # pin gains a pins.toml entry, not a per-feature script.
+  # pin gains a pins.toml entry, not a per-feature script -- except hm-strata, whose pin is a
+  # rev-frozen fork whose patchset must still apply to whatever rev it moves to:
+  # ./features/hm-strata/update.sh checks all 5 patches against the new upstream HEAD before moving
+  # the pin, so a base bump that breaks the patchset is a hand decision, never a silent move.
   testNoFeatureHoldsAMetadataPinOrUpdaterSymlink = {
     expr =
       lib.all
-      (f: !(builtins.pathExists ../features/${f}/metadata.json) && !(builtins.pathExists ../features/${f}/update.sh))
+      (f: !(builtins.pathExists ../features/${f}/metadata.json) && (f == "hm-strata" || !(builtins.pathExists ../features/${f}/update.sh)))
       features;
     expected = true;
   };

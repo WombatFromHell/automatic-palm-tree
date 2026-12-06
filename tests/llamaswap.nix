@@ -21,12 +21,13 @@ in {
   # One unit, on the router's own port, reading the eval config plus every backend's fragment dir.
   testRouterUnitMergesTheEvalConfigWithTheFragmentDir = {
     expr =
-      lib.hasInfix "llama-swap" (execOf unit)
+      lib.hasInfix "/bin/llama-swap-router" (execOf unit)
+      && builtins.head tokens == "${cfg.features.llamaswap.routerShim.outPath}/bin/llama-swap-router"
       && lib.hasInfix "-config=/nix/store/" (tokenWith "-config=")
-      && tokenWith "-config-dir=" == "-config-dir=%t/llamaswap"
+      && tokenWith "-config-dir=" == "-config-dir=%h/.config/llama-swap"
       && tokenWith "-listen=" == "-listen=127.0.0.1:9931"
       && lib.hasInfix "-watch-config" (execOf unit)
-      && lib.hasInfix "mkdir -p %t/llamaswap" (toString unit.Service.ExecStartPre)
+      && lib.hasInfix "mkdir -p %h/.config/llama-swap" (toString unit.Service.ExecStartPre)
       && unit.Service.Restart == "always"
       && unit.Install.WantedBy == ["default.target"];
     expected = true;
@@ -52,7 +53,7 @@ in {
       && cfg.features.llamaswap.bindAddress
       == "127.0.0.1"
       && cfg.features.llamaswap.fragmentDir
-      == "llamaswap"
+      == "llama-swap"
       && cfg.features.llamaswap.healthCheckTimeout
       == 300
       && cfg.features.llamaswap.ttl == 0;

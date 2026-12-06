@@ -5,33 +5,39 @@
 #
 # The engine is the whole install: `strata`, its card probe `strata-device`, the picture readers and
 # the hipBLASLt tuning tables, all beside one another because PolyStrata resolves its companions by
-# path. Nothing is written outside the store, so `tack update strata` is what moves it.
+# path. Nothing is written outside the store, and the pin is frozen -- see the pin requirements below.
 #
 # This module is the options; ./_server.nix ships the engine and the per-model unit, ./_router.nix
 # contributes the models to the shared llama-swap router (features/hm-llamaswap), which owns the
 # listener. The Terminal -- the Python app that owns the models, settings and the
 # data folder -- ships inside that engine's output, so the wrapper points PYTHONPATH and any
 # `terminal/` path in a run config at it.
-# A run config stays userspace (<name>.json under configDir, PolyStrata's own JSON shape): this
+# A run config stays userspace (<name>.json under ~/.config/strata, PolyStrata's own JSON shape): this
 # feature names the file it reads, it never writes one -- except runConfigs, which ships a config
 # in the store for a model PolyStrata never wrote one for. Its data root is the Terminal's own
 # settings.json, and only that root's own layout (Strata-data -> models/Strata-data) is the
 # user's to make.
 #
+# Pin requirements (.tack/pins.toml): `strata` is the engine's SOURCE, not a release asset --
+# ./_package.nix compiles both EXL3 engines (generic `strata` + `strata-qwen4` with
+# -DSTRATA_QWEN4_35B=ON) from it. The five-patch series in ./patches/ (the --config reuse path) is
+# applied inside the derivation with plain `git apply` and is cut on top of 00a620e, so the pin is
+# frozen: `tack update` must never move the base under the series. `strata-ggml` is the exact
+# llama.cpp commit (3cf03257) the fork would otherwise FetchContents-clone inside the derivation
+# (a full network clone, which fails under pure builds); ./_package.nix hands it over via
+# -DSTRATA_GGML_DIR so native experts compile offline. It is frozen with the strata pin: the
+# patchset and both engines are cut against these two revs.
+#
 # The tuning tables stay opt-in: STRATA_HIPBLASLT_TABLE=on (or the run config's hipblaslt_table) is
 # what uses them. Upstream leaves them off outside gfx1151 because a table chooses which hipBLASLt
 # solution runs the prompt's dense GEMMs, so answers differ in the last digits -- about 1% faster
 # prompts and about 2% slower decode on gfx1201.
-{
-  lib,
-  config,
-  ...
-}: {
+{lib, ...}: {
   imports = [./_server.nix ./_router.nix];
 
   options.features.strata = {
-    # The GPU interface of the build in one option: the code objects it compiles and the tuning
-    # tables it copies are the same list, so a card is named once, not twice.
+    # The GPU interface of the build in one option: the code objects the engines are compiled for.
+    # (Tuning tables are not copied -- they ship in the src tree, opt-in via a run config's env.)
     gpuTargets = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = ["gfx1200" "gfx1201"];
@@ -39,6 +45,13 @@
         gfx architectures Strata is compiled for. The RX 9070 names both RDNA4 architectures; an
         empty list is refused, because HIP is the only backend this feature ships.
       '';
+    };
+
+    # Internal: suites and smoke.sh drive the writer directly.
+    fragmentWriter = lib.mkOption {
+      type = lib.types.package;
+      internal = true;
+      description = "The writer that renders strata's fragment into the llama-swap store.";
     };
 
     # The server half is configuration, so it is an option: address, port, idle TTL, and where the
@@ -56,15 +69,6 @@
       description = ''
         Port PolyStrata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
         it, so clients never talk to this port.
-      '';
-    };
-
-    configDir = lib.mkOption {
-      type = lib.types.str;
-      default = "${config.home.homeDirectory}/.config/polystrata";
-      description = ''
-        Where the userspace run configs live. Every <name>.json here is a routable model: the
-        router discovers them at run time, so adding a model is a file, not a rebuild.
       '';
     };
 
@@ -124,7 +128,7 @@
       default = {};
       description = ''
         Run configs this feature writes into the store, for models PolyStrata has not written one
-        for. Their names are routed too, alongside the ones found in configDir. PolyStrata's own
+        for. Their names are routed too, alongside the ones found in ~/.config/strata. PolyStrata's own
         config keys; `exe` is always the store engine.
       '';
     };

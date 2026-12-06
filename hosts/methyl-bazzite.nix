@@ -9,6 +9,7 @@
     features = {
       iets.enable = true;
       strata.router.enable = true;
+      llama.router.enable = true;
     };
   };
 in
@@ -23,6 +24,7 @@ in
           "hm-llama"
           "hm-llamaswap"
           "hm-pi"
+          "hm-strata"
           "hm-yazi"
         ];
         homeModules.josh = [myHome];

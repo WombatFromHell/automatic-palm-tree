@@ -3,57 +3,15 @@
 # nix reads pins.lock.json
 # this file drives tack update
 
-# shorturl schemes
-# scheme rest expands rest into {path}
 [shorturls]
-# gh = "github:{path}"
 
-# all_follow maps input names at every depth to the top-level pin they follow
-# opt out per-input with exclude_follow, scope with flake: or tack:
 [all_follow]
 nixpkgs = "nixpkgs"
-# nixpkgs = ["nixpkgs-stable", "nixpkgs-unstable"]
 
-# recursively omit selected upstream inputs from every top-level pin
 [omit_inputs]
-# names = ["flake-compat", "tack:cachix"]
 
-# signers name the public keys pins can require, as an ssh key line, an
-# armored pgp key, a file under .tack holding either, or an array of those.
-# `tack signer add <name> --github <user>` fills one in from GitHub
 [signers]
-# alice = "ssh-ed25519 AAAA..."
 
-# default fetch_mode for fetch pins ("eval" or "build")
-# [tack]
-# type = "fetch"
-
-# inputs.<name> fields
-#   url             required, shorturl ok, ?rev=<sha> pins an exact commit
-#   type            flake (default), fetch, or fixed, overrides [tack] type
-#   flake           legacy false means type = "fetch"
-#   follows         { child = "pin" } immediate-input override map, or a
-#                   "pin/input" string in place of every other field to make
-#                   this pin that input
-#   exclude_follow  all_follow names to skip, flake:/tack: scoped or *
-#   omit_inputs     upstream input names to omit recursively for this pin
-#   keep_inputs     omitted input names to allow recursively for this pin
-#   dir             subdir holding flake.nix
-#   submodules      fetch git submodules
-#   unpack          fixed-only tarball or file
-#   fetch_mode      fetch-only "eval" (default) or "build" to defer fetching to build time
-#   signers         names from [signers], one of whom must have signed the locked commit
-#   patches         patch urls or files relative to this dir, applied in order
-#   tag             follow the newest tag like "v{version}", where {version} is numbers
-#                   joined by `.` `-` or `_`, so non-numeric tags like "v2.1-rc1" are
-#                   skipped, needs a github, gitlab or network git url with
-#                   no ref or rev, not file://, or for a fixed pin a release
-#                   download url naming the asset with {tag} or {version}. a trailing
-#                   * matches anything after, like a build hash in "b{version}-*". a
-#                   named placeholder like {commit} matches letters and digits and can
-#                   also be used in the url
-#   tags_from       fixed-only repo url or http(s) page to read tag's tags from, for an
-#                   asset that isn't a release download
 [inputs]
 
 [inputs.nixpkgs]
@@ -61,12 +19,7 @@ url = "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.g
 
 [inputs.nixpkgs-unstable]
 url = "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz"
-# The flakes that used to live in flake.nix follow their upstream branch, so bare `tack update` moves
-# them to branch HEAD: these repos publish no tags (beryl-gamemode and niri-spicy have tags, but the
-# commit in use is not a tagged one), so there is no tag channel to follow and the rev in
-# pins.lock.json is what names the bytes. Pins whose upstream does publish tags -- tack, xilo, dsh,
-# piweb, yazi -- stay frozen, because the newest matching tag there names a build this config must
-# not adopt. `tack` itself holds the tag, because cache.manic.systems publishes only the tag build.
+
 [inputs.home-manager]
 url = "github:nix-community/home-manager/release-26.05"
 
@@ -98,37 +51,22 @@ exclude_follow = ["nixpkgs"]
 frozen = "393ed432b3321a44a87e8a588552b51d5dad8f6e"
 
 [inputs.xilo]
-# The release asset, not the tree: hm-xilo ships the binary, so nothing compiles and upstream's
-# homeModules is not consumed. The asset url carries the arch as a literal, so the derivation has
-# to say `meta.platforms`. Tag discovery skips the plain `v2` tag -- `v{version}` parses it as
-# 2.0.0, which loses to 2.0.2. Nothing freezes it: `tack update xilo` moves the binary and the
-# version it stamps into `--version` together.
 url = "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz"
 type = "fixed"
 tag = "v{version}"
 
 [inputs.dsh]
-# Frozen by rev: every release tag is prerelease, so tag discovery would lock onto a tag the
-# build must not follow, and `tack update` must never move this pin.
 url = "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced"
 type = "fetch"
 fetch_mode = "build"
 frozen = "38a6a5c965aa99ab525161efb7cc5cf1fe62fced"
 
 [inputs.piweb]
-# Frozen by rev: v-prefixed tags name a ref GitHub's archive endpoint cannot serve, so tag
-# discovery must not move this pin.
 url = "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"
 type = "fetch"
 fetch_mode = "build"
 frozen = "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"
 
-# Brave is one release split into three pins: the deb, the published checksum, and that checksum's
-# signature. Nothing freezes them, so `tack update` moves all three together, and the build compares
-# the checksum against the deb (features/hm-brave/verify.sh). Tags come from the desktop changelog,
-# not the repo's git tags: Brave's newest tags are nightly/beta builds whose assets are named
-# brave-browser-nightly_*, so `v{version}` over git tags finds no deb, and not every changelog
-# release publishes a linux package at all -- tack skips a tag whose asset is missing.
 [inputs.brave]
 url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb"
 type = "fixed"
@@ -147,12 +85,6 @@ type = "fixed"
 tag = "v{version}"
 tags_from = "https://github.com/brave/brave-browser/raw/refs/heads/master/CHANGELOG_DESKTOP.md"
 
-# zed, ghostty and pi are release assets: a fixed pin whose url names the asset, whose tag
-# pattern discovers the release, and whose sha256 is the asset's own hash. `tack update <pin>` moves
-# them; the tag pattern is what discovers the release.
-
-# ponytail: the arch token is a literal, not a lookup. Every host here is x86_64-linux, so one pin
-# per asset is enough; a second architecture means one pin per arch, and the derivation picks it.
 [inputs.zed]
 url = "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
 type = "fixed"
@@ -163,8 +95,6 @@ url = "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{vers
 type = "fixed"
 tag = "v{version}"
 
-# Source archives, frozen by rev, so no `tack update` moves them. yazi is built by the
-# unstable package set, but the pin itself is set-independent.
 [inputs.yazi]
 url = "github:rylos/yazi?rev=5d3800e6abcc0b924daaca0cf0c33ebab26fc97c"
 type = "fetch"
@@ -172,54 +102,27 @@ fetch_mode = "build"
 frozen = "5d3800e6abcc0b924daaca0cf0c33ebab26fc97c"
 
 [inputs.ank]
-# The release asset, not the source tree: upstream ships a static-pie musl binary, so this repo
-# builds no Rust. The URL names the bytes twice — the tag `v0.9.5` and the version the asset name
-# carries (`ank-0.9.5-x86_64-unknown-linux-musl`) — and `v{version}` never matches the other
-# platforms' releases, so `tack update ank` moves only the linux x86_64 asset's version.
 url = "https://github.com/haksolot/ank/releases/download/{tag}/ank-{version}-x86_64-unknown-linux-musl.tar.gz"
 type = "fixed"
 tag = "v{version}"
 
-# The preview's diagram engine: jsdelivr serves the npm bundle, whose version is the literal in the
-# url. mermaid's git tags stop at v11.0.0 and it publishes no GitHub release named v12.4.0, so there
-# is no tag for `tack update` to discover -- bump the url by hand. `tiny` is the 3.0MB build (the
-# full bundle is 5.7MB) and still carries flowchart, the only diagram type our docs use.
 [inputs.mermaid]
 url = "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js"
 type = "fixed"
 unpack = "file"
 
-# PiG's linux asset is one static Go binary. Its tags are plain semver (`v0.9.0`), so there is no
-# channel to filter, and the asset name is what picks linux
-# amd64 out of the android/darwin/windows/arm64 releases and the `pig-acp-*`/`pig-standard-*` ones.
-# The pin is named for the program the feature exposes; the asset itself is `pig`.
 [inputs.pi]
 url = "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz"
 type = "fixed"
 unpack = "tarball"
 tag = "v{version}"
 
-# iets's linux asset is one static-pie musl binary, not a tarball, and its tags are plain semver
-# (`v0.2.0`) with no channel to filter. The asset name carries the version and the arch, so
-# `tack update iets` moves only the linux x86_64 bytes. The pin is named for the client the
-# feature exposes.
 [inputs.iets]
 url = "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux"
 type = "fixed"
 unpack = "file"
 tag = "v{version}"
 
-# llama.cpp comes from two pins, because stew675/llama-cpp-rdna-boosts publishes a patch series and
-# not a source tree: the buildable bytes are upstream at the release's `base` commit plus that tag's
-# default blocks. `llama-rdna` is that release tag, and features/hm-llama/_rocm_package.nix applies
-# patches/00*.patch + patches/0300*.patch onto the base tree -- the result is release.json's `tree`,
-# 4db9d3dd5ea87d75802526517d0c27235c9082db. That HIP derivation is disabled for now, so `llama-rdna`
-# is unused and `llama` is the plain upstream tree features/hm-llama/_package.nix builds on Vulkan.
-# `llama` sits at 74e7f4465 so the qwen4 arch is in the tree; bumping it is `tack update llama`.
-# Neither one clones: both are public github pins locked to a rev, so tack fetches that rev's tarball
-# (no history, no .git), and a git pin it cannot tarball is shallow by default anyway. fetch_mode =
-# "build" so eval fetches nothing; the fetch happens when the derivation builds. Both frozen, so
-# `tack update` never moves the release under us.
 [inputs.llama]
 url = "github:ggml-org/llama.cpp?rev=74e7f44650e264c311e777cd894e24f9847dc050"
 type = "fetch"
@@ -233,6 +136,13 @@ fetch_mode = "build"
 frozen = "4eb6ed46cd9ab9f10ed80a97fde465c574bbb527"
 
 [inputs.strata]
-url = "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.10/strata-poly-linux-x64-hip-rdna4-da0e075dee237a14.tar.gz"
-type = "fixed"
-unpack = "file"
+url = "github:nasone32/Strata-EXL3-fork?rev=00a620eed28bbb64bbbed9f1878141b609bd85f3"
+type = "fetch"
+fetch_mode = "build"
+frozen = "00a620eed28bbb64bbbed9f1878141b609bd85f3"
+
+[inputs.strata-ggml]
+url = "github:ggml-org/llama.cpp?rev=3cf03257f219afbe7334045ff7c6a06ac68c627d"
+type = "fetch"
+fetch_mode = "build"
+frozen = "3cf03257f219afbe7334045ff7c6a06ac68c627d"

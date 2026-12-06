@@ -55,15 +55,27 @@ let
   # writeShellApplication puts runtimeInputs in the PATH line it generates, so that line is the
   # runtime contract. Store path names carry the pname, not the version, so this does not rot.
   pathLine = lib.findFirst (l: lib.hasPrefix "export PATH=" l) "" (lib.strings.splitString "\n" wrapper.drvAttrs.text);
-  pathDirs = lib.strings.splitString ":" (builtins.head (lib.match "export PATH=\"(.*)\"" pathLine));
+  # The trailing :$PATH writeShellApplication appends is shell plumbing, not a runtime input.
+  pathDirs =
+    lib.filter (d: lib.hasPrefix "/nix/store/" d)
+    (lib.strings.splitString ":" (builtins.head (lib.match "export PATH=\"(.*)\"" pathLine)));
   # Each PATH entry is a runtime input's bin dir; a store path name is <hash>-<pname>-<version>,
   # so the pname is the second component and this does not rot with the version.
   runtimePnames = map (d: builtins.elemAt (lib.strings.splitString "-" (lib.baseNameOf (lib.strings.removeSuffix "/bin" d))) 1) pathDirs;
 
-  # The engine package itself: the Terminal must ship inside its output, because the data root
-  # The engine package itself: the Terminal must ship inside its output, because the wrapper points
-  # PYTHONPATH and the config's `terminal/` paths at it.
+  # The engine package itself: both EXL3 engines, the scripts that serve them, and the patched
+  # source tree they run from, all from the pinned fork rev.
   enginePkg = lib.findFirst (p: s.pkgName p == "strata") (throw "no strata engine package") cfg.home.packages;
+  # gpuTargets variants at the package level: production hands cfg.gpuTargets to callPackage
+  # untransformed and enginePkg proves the option default's wiring, so these call _package.nix
+  # against the same package set instead of evaluating variant hosts. pythonEnv is never forced
+  # here -- only configurePhase and the eval-time refusal are -- so a lazy stand-in stands in.
+  engineWithGpu = targets:
+    pkgs.callPackage ../features/hm-strata/_package.nix {
+      gpuTargets = targets;
+      pythonEnv = pkgs.python3;
+    };
+  gpu1100Pkg = engineWithGpu ["gfx1100"];
   offCfg = s.hmCfg (s.fixtureHost false ["hm-strata"] {});
 in {
   # The name is the whole entry: llama-swap id, unit instance and run config file name. The
@@ -114,21 +126,40 @@ in {
   testRouterListensOnItsOwnPortWithItsOwnConfig = {
     expr =
       lib.hasInfix "-listen=127.0.0.1:9931" (execOf router)
-      && lib.hasInfix "-config-dir=%t/llamaswap" (execOf router)
+      && lib.hasInfix "-config-dir=%h/.config/llama-swap" (execOf router)
       && lib.hasInfix "-watch-config" (execOf router)
-      && lib.hasInfix "mkdir -p %t/llamaswap" (toString router.Service.ExecStartPre);
+      && lib.hasInfix "mkdir -p %h/.config/llama-swap" (toString router.Service.ExecStartPre);
     expected = true;
   };
 
-  # A model is a file, not a Nix entry: the generator globs configDir, skips PolyStrata's
+  # A model is a file, not a Nix entry: the generator globs the config dir it resolves at run time
+  # ($HOME/.config/strata, STRATA_CONFIG_DIR overriding), skips PolyStrata's
   # shared-settings files, and adds only the names this feature ships in runConfigs.
   testModelsComeFromTheRunConfigDirs = {
     expr =
-      lib.hasInfix "/.config/polystrata/*.json" genText
+      lib.hasInfix "$HOME/.config/strata" genText
+      && lib.hasInfix "\"$config_dir\"/*.json" genText
       && lib.hasInfix "*.shared-settings.json" genText
       && lib.hasInfix "names+=()" genText
       && lib.hasInfix "names+=(inkling)" (builtins.readFile (lib.getExe (genOf nixOnlyCfg)))
       && ! lib.hasInfix "gyro-s" genText;
+    expected = true;
+  };
+
+  # The router must report each model's context: llama-swap's auto-discovery cannot fill the field
+  # on this host, and strata's Terminal is not a discoverable server type, so the generator reads
+  # the size from the run config's own args (--max-context). A configDir file wins over the
+  # runConfigs Nix bakes in -- the wrapper resolves them the same way -- and a file that does not
+  # parse keeps its name with empty args, so one broken config fails only its own model. Zero
+  # reads as unset, so the key is omitted rather than emitted as 0.
+  testStrataFragmentDeclaresTheContextCapability = {
+    expr =
+      lib.hasInfix "--max-context" genText
+      && lib.hasInfix "capabilities" genText
+      && lib.hasInfix "context:" genText
+      && lib.hasInfix "--argjson nixargs" genText
+      && lib.hasInfix "--argjson fileargs" genText
+      && lib.hasInfix "|| jq -cn" genText;
     expected = true;
   };
 
@@ -138,7 +169,7 @@ in {
   testANewRunConfigRegeneratesWithoutARestart = {
     expr =
       paths.strata-router-config.Path.PathModified
-      == cfg.features.strata.configDir
+      == "%h/.config/strata"
       && lib.hasInfix "strata-router-refresh.service" (toString paths.strata-router-config.Path.Unit)
       && refresh.Service.Type == "oneshot"
       && lib.hasInfix "strata-router-config" (execOf refresh)
@@ -147,7 +178,7 @@ in {
       && lib.hasInfix "cmp -s" genText
       # The fragment lands in the router's shared dir, named so both the watcher and the merge pick
       # it up, and it is moved into place rather than written in place.
-      && lib.hasInfix "/llamaswap" genText
+      && lib.hasInfix "/llama-swap" genText
       && lib.hasInfix "strata.yaml" genText
       && lib.hasInfix ".strata.XXXXXX" genText
       && lib.hasInfix "mv -f" genText
@@ -173,14 +204,17 @@ in {
   };
 
   # The engine binary is a store path, so it reaches the script through Environment, and the
-  # instance name is the model: an empty %i would be a run with no config. home-manager's systemd
+  # instance name is the model: an empty %i would be a run with no config. The config dir is not
+  # among them: the scripts resolve $HOME/.config/strata at run time (STRATA_CONFIG_DIR overrides),
+  # so eval bakes no home path into the unit. home-manager's systemd
   # module appends `.service` to the attr name, so the attr must stay bare (`strata-server@`) or
   # systemd is handed a literal `strata-server@.service.service`, which nothing can instantiate.
   testEngineUnitNamesTheStoreEngineAndTheInstance = {
     expr =
       lib.any (e: lib.hasPrefix "STRATA_ENGINE=" e) engineUnit.Service.Environment
-      && lib.any (e: lib.hasPrefix "STRATA_CONFIG_DIR=" e) engineUnit.Service.Environment
-      && lib.any (e: lib.hasPrefix "STRATA_TERMINAL=" e) engineUnit.Service.Environment
+      && ! lib.any (e: lib.hasPrefix "STRATA_CONFIG_DIR=" e) engineUnit.Service.Environment
+      && lib.any (e: lib.hasPrefix "STRATA_RUN=" e) engineUnit.Service.Environment
+      && ! lib.any (e: lib.hasPrefix "STRATA_TERMINAL=" e) engineUnit.Service.Environment
       && lib.hasInfix "%i" (execOf engineUnit)
       && units ? "strata-server@"
       && ! units ? "strata-server@.service";
@@ -198,19 +232,64 @@ in {
       && lib.any (e: lib.hasPrefix "STRATA_FALLBACK_DIR=" e) engineUnit.Service.Environment;
     expected = true;
   };
-  # The Terminal ships with the engine, so the rev that runs is the pinned one, not whatever a
-  # checkout on disk happens to be there.
-  testEngineShipsTheTerminal = {
-    expr = lib.hasInfix "cp -R terminal \"$out/terminal\"" enginePkg.drvAttrs.installPhase;
+  # The engine is built from the pinned fork rev: two cmake builds (generic + Qwen4), the patchset
+  # applied fail-fast, ggml from its own pin so nothing fetches in the sandbox. Assertions read the
+  # derivation's phase text -- substrings that survive drv escaping.
+  testEngineBuildsBothExl3EnginesFromPatchedSource = {
+    expr =
+      lib.hasInfix "build-hip-exl3" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "build-qwen4-exl3-hip" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "STRATA_ENABLE_HIP=ON" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "STRATA_ENABLE_CUDA=OFF" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "STRATA_QWEN4_35B=ON" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "STRATA_PREFILL_MMQ=ON" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "STRATA_PORTABLE=ON" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "STRATA_GGML_DIR=" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "git apply --check" enginePkg.drvAttrs.patchPhase;
     expected = true;
   };
-  # The wrapper runs jq and the Terminal's Python at runtime, so both must be on its PATH.
-  testWrapperRuntimePathHasJqAndPython = {
+  # Both engines ship beside the scripts that serve them, over the patched tree the scripts run
+  # from; server.py reads BUILD.json next to the engine for its version (best-effort).
+  testEngineShipsTheEnginesAndTheScripts = {
+    expr =
+      lib.hasInfix "strata-exl3-run" enginePkg.drvAttrs.installPhase
+      && lib.hasInfix "strata-exl3-setup" enginePkg.drvAttrs.installPhase
+      && lib.hasInfix "out/src" enginePkg.drvAttrs.installPhase
+      && lib.hasInfix "BUILD.json" enginePkg.drvAttrs.installPhase;
+    expected = true;
+  };
+  # The offline proof: both engines load their libraries, both scripts parse, the tree the scripts
+  # run from ships, and the patchset demonstrably landed (run_exl3.py grew --config in 0003).
+  testEngineInstallCheckProvesTheShippedPieces = {
+    expr =
+      lib.hasInfix "bash -n" enginePkg.drvAttrs.installCheckPhase
+      && lib.hasInfix "run_exl3.py" enginePkg.drvAttrs.installCheckPhase
+      && lib.hasInfix "tokenizer_to_pack.py" enginePkg.drvAttrs.installCheckPhase
+      && lib.hasInfix "server.py" enginePkg.drvAttrs.installCheckPhase
+      && lib.hasInfix "--config" enginePkg.drvAttrs.installCheckPhase
+      && lib.hasInfix "BUILD.json" enginePkg.drvAttrs.installCheckPhase;
+    expected = true;
+  };
+  # The named archs reach the cmake flags, and a build with no arch named is refused at eval.
+  testEngineCompilesForTheConfiguredGpus = {
+    expr =
+      lib.hasInfix "gfx1200;gfx1201" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "gfx1100" gpu1100Pkg.drvAttrs.configurePhase
+      && ! lib.hasInfix "gfx1200" gpu1100Pkg.drvAttrs.configurePhase
+      && ! (builtins.tryEval (engineWithGpu [])).success;
+    expected = true;
+  };
+  # The wrapper rewrites the run config's exe with jq and hands the server line to the store
+  # runner (strata-exl3-run), which carries its own Python + ROCm env: jq is the wrapper's only
+  # runtime input.
+  testWrapperRewritesExeAndHandsOffToTheStoreRunner = {
     expr =
       lib.elem "jq" runtimePnames
-      && lib.elem "python3" runtimePnames
+      && ! lib.elem "python3" runtimePnames
       && lib.hasInfix "jq -c" wrapper.drvAttrs.text
-      && lib.hasInfix "python3 -m serve.server" wrapper.drvAttrs.text;
+      && lib.hasInfix "STRATA_RUN" wrapper.drvAttrs.text
+      && lib.hasInfix "--config" wrapper.drvAttrs.text
+      && ! lib.hasInfix "serve.server" wrapper.drvAttrs.text;
     expected = true;
   };
 

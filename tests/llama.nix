@@ -7,8 +7,9 @@ let
   inherit (s) lib pkgs;
 
   # The router is a separate feature: hm-llama only contributes the fragment writer.
-  cfg = s.hmCfg (s.fixtureHost false ["hm-llama" "hm-llamaswap"] {});
-
+  cfg = s.hmCfg (s.fixtureHost false ["hm-llama" "hm-llamaswap"] {
+    llama.router.enable = true;
+  });
   server =
     lib.findFirst (p: s.pkgName p == "llama-cpp") (throw "no llama-cpp package") cfg.home.packages;
   cmakeFlags = toString server.drvAttrs.cmakeFlags;
@@ -40,8 +41,11 @@ let
     cfg.home.packages;
   runnerText = runner.drvAttrs.text;
 
-  # The same feature with no router listed: hm-llama contributes models nothing renders.
+  # The same feature with the router not enabled: nothing router-shaped ships.
   offCfg = s.hmCfg (s.fixtureHost false ["hm-llama"] {});
+
+  # The same feature with the router enabled but hm-llamaswap not listed: refused at eval.
+  noRouterCfg = s.hmCfg (s.fixtureHost false ["hm-llama"] {llama.router.enable = true;});
 
   flags = s.unstablePackage "llama" {llama-cpp = pkgs.unstable.llama-cpp;};
 in {
@@ -148,6 +152,21 @@ in {
     expected = true;
   };
 
+  # The router must report each model's context: llama-swap's auto-discovery cannot fill the field
+  # on this host (the custom llama pin does not expose n_ctx through /props, and strata's Terminal
+  # is not a discoverable server type), so the writer extracts the size from each entry's own args
+  # and emits it as capabilities.context. Zero reads as unset, so a missing or invalid size omits
+  # the key rather than emitting 0.
+  testFragmentDeclaresTheContextCapability = {
+    expr =
+      lib.hasInfix "ctxof" writerText
+      && lib.hasInfix "--ctx-size" writerText
+      && lib.hasInfix "capabilities" writerText
+      && lib.hasInfix "context:" writerText
+      && lib.hasInfix "> 0" writerText;
+    expected = true;
+  };
+
   # The server is a template unit, not llama-swap's direct child: its own journal, a cgroup systemd
   # can kill, no start timeout (a GGUF read takes minutes), control-group stop, and PartOf the router
   # because llama-swap does not run cmdStop on SIGTERM. The keep program holds llama-swap's child open
@@ -195,13 +214,29 @@ in {
     expected = true;
   };
 
-  # A host that lists hm-llama without the router is refused: its writer would fill a fragment dir
-  # nothing reads.
+  # A host that enables the router without listing hm-llamaswap is refused: its writer would fill
+  # a fragment dir nothing reads.
   testModelsWithoutTheRouterAreRefused = {
-    expr = offCfg.home.packages;
+    expr = noRouterCfg.home.packages;
     expectedError = {
       type = "ThrownError";
       msg = "\"hm-llama\" needs \"hm-llamaswap\" in the host's feature list";
     };
+  };
+
+  # Registering with the router is the opt-in, the feature list is not: a router nobody enabled
+  # ships no units, no path watcher and no router wiring, and the server still ships.
+  testRouterDisabledShipsNoUnits = {
+    expr =
+      (offCfg.systemd.user.services.llama-router-refresh or null)
+      == null
+      && (offCfg.systemd.user.services."llama-server@" or null) == null
+      && (offCfg.systemd.user.paths.llama-router-config or null)
+      == null
+      && !s.hasPkg offCfg.home.packages "llama-router-config"
+      && !s.hasPkg offCfg.home.packages "llama-router-keep"
+      && !s.hasPkg offCfg.home.packages "llama-server-run"
+      && s.hasPkg offCfg.home.packages "llama-cpp";
+    expected = true;
   };
 }

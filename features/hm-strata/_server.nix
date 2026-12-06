@@ -1,6 +1,6 @@
-# The inference-server half of hm-strata: the engine derivation, the Python the Terminal needs,
+# The inference-server half of hm-strata: the engine derivation, the Python its scripts need,
 # the wrapper that starts one model, and the unit llama-swap starts and stops. Options are declared
-# in ./home.nix; a model's run config is userspace (<name>.json under configDir) or runConfigs,
+# in ./home.nix; a model's run config is userspace (<name>.json under ~/.config/strata) or runConfigs,
 # and the wrapper rewrites only what is a store path: exe and any terminal/ path.
 {
   lib,
@@ -10,28 +10,30 @@
 }: let
   cfg = config.features.strata;
 
-  # The engine is the prebuilt release asset, so nothing here selects a card: gpuTargets (./home.nix)
-  # is not handed over. callPackage supplies the rest (tackPins, patchelf, makeWrapper, glibc, libgcc).
-  engine = pkgs.callPackage ./_package.nix {};
+  # The engine compiles the EXL3 engines for the named cards: gpuTargets (./home.nix) is the whole
+  # GPU interface the derivation takes. callPackage supplies the rest (tackPins, rocmPackages,
+  # cmake, ninja, git).
+  inherit (cfg) gpuTargets;
+  engine = pkgs.callPackage ./_package.nix {inherit gpuTargets pythonEnv;};
 
-  # The Terminal ships inside ./_package.nix's output, so the Python it needs is what this feature
-  # builds. requirements.txt names these; the versions come from nixpkgs.
-  pythonEnv = pkgs.python3.withPackages (ps:
+  # The scripts the engine ships run from the fork's tree: a word-scan of serve/ + tools/ says the
+  # tree imports exactly these (safetensors for the exl3 tools). pyyaml/tqdm are listed in
+  # requirements.txt but imported nowhere, so they are dropped; versions come from nixpkgs.
+  pythonEnv = pkgs.unstable.python3.withPackages (ps:
     with ps; [
       numpy
       jinja2
       regex
-      pyyaml
-      tqdm
       requests
       pillow
       psutil
+      safetensors
     ]);
 
   # The unit's settings reach the script through Environment, so nothing is baked into its text.
   strataServer = pkgs.writeShellApplication {
     name = "strata-server";
-    runtimeInputs = [pythonEnv pkgs.jq];
+    runtimeInputs = [pkgs.jq];
     text = builtins.readFile ./strata-server.sh;
   };
   # PolyStrata writes run configs; runConfigs is the model it has not written one for, shipped as
@@ -58,8 +60,7 @@ in {
       Service = {
         Environment = [
           "STRATA_ENGINE=${engine}/bin/strata"
-          "STRATA_TERMINAL=${engine}/terminal"
-          "STRATA_CONFIG_DIR=${cfg.configDir}"
+          "STRATA_RUN=${engine}/bin/strata-exl3-run"
           "STRATA_FALLBACK_DIR=${fallbackConfigs}"
           "STRATA_DATA_DIR=${cfg.dataDir}"
           "STRATA_HOST=${cfg.bindAddress}"

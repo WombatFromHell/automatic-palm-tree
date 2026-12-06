@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # features/hm-strata/update.sh
-# Pin the newest PolyStrata release asset in the repo's tack pins.
+# Move the strata pin to the newest upstream HEAD -- but only after the whole patchset still
+# applies to it. The pin is rev-frozen and patch-gated: the 5 patches in features/hm-strata/patches/
+# are cut against one rev, so a base bump that breaks them is a hand decision, never a silent
+# move. The strata-ggml pin is not moved here: the fork's CMakeLists names the ggml rev it builds
+# against, so whether ggml follows a fork move is a hand decision too.
 set -euo pipefail
 
 # --- locate the repo root, independent of where this script lives ---------
@@ -26,77 +30,57 @@ lock=$tack_dir/pins.lock.json
 }
 export TACK_DIR=$tack_dir # make sure tack agrees with the paths used here
 
-repo=simplexai-labs/PolyStrata
+repo=nasone32/Strata-EXL3-fork
+branch=amd-exl3-community
 pin=strata
-asset_re='^strata-poly-linux-x64-hip-rdna4-[0-9a-f]+\.tar\.gz$'
+patches=(features/hm-strata/patches/*.patch)
 
-# --- newest non-draft release (prereleases included) ----------------------
-rel=$(gh api "repos/$repo/releases?per_page=10" --jq '[.[] | select(.draft | not)][0]')
-tag=$(jq -r .tag_name <<<"$rel")
-
-IFS=$'\t' read -r file digest url < <(
-  jq -r --arg re "$asset_re" '
-    [.assets[] | select(.name | test($re))][0]
-    | [.name, .digest, .browser_download_url] | @tsv' <<<"$rel"
-)
-[[ -n ${file:-} ]] || {
-  echo "no asset matching $asset_re in $tag" >&2
+# --- the newest upstream HEAD ----------------------------------------------
+# ls-remote, not the GitHub API: no token, no rate limit, and the ref is exactly what the pin
+# fetches by rev.
+rev=$(git ls-remote "https://github.com/$repo.git" "refs/heads/$branch" | cut -f1)
+[[ -n ${rev:-} ]] || {
+  echo "cannot resolve $branch HEAD of $repo" >&2
   exit 1
 }
-[[ ${digest:-null} == sha256:* ]] || {
-  echo "asset $file has no sha256 digest" >&2
-  exit 1
-}
-
-hex=${digest#sha256:}
-
-# cross-check against the hash published in the release notes
-jq -r .body <<<"$rel" | grep -F "$file" | grep -qF "$hex" ||
-  {
-    echo "release notes hash disagrees with asset digest for $file" >&2
-    exit 1
-  }
-
-sri=$(nix hash convert --hash-algo sha256 --to sri "$hex")
-echo "$tag: $file ($sri)"
 
 # --- already current? ------------------------------------------------------
-# Only this pin's block: every other fixed pin here also says unpack = "file".
+# Only this pin's block: url and frozen both name the rev, and the lock resolved it.
 block=$(sed -n "/^\[inputs\.${pin}\]/,/^\[/p" "$toml")
-if grep -qF "$url" <<<"$block" && grep -qF "$sri" "$lock" && grep -qF 'unpack = "file"' <<<"$block"; then
-  echo "already at $tag"
+if grep -qF "$rev" <<<"$block" && grep -qF "$rev" "$lock"; then
+  echo "already at $rev"
   exit 0
 fi
 
-# --- update the pin --------------------------------------------------------
-# --unpack file, not tarball: ./_package.nix extracts this archive itself, because tack's tarball
-# unpack expects a directory named after the pin and this asset has its contents at the root. If the
-# lock ever says tarball again, the engine derives nothing and the feature silently serves no engine.
-if grep -q "^\[inputs\.${pin}\]" "$toml"; then
-  sed -i "/^\[inputs\.${pin}\]/,/^\[/ s|^url = .*|url = \"${url}\"|" "$toml"
-  sed -i "/^\[inputs\.${pin}\]/,/^\[/ s|^unpack = .*|unpack = \"file\"|" "$toml"
-  tack update "$pin"
-else
-  tack add "$pin" "$url" --fixed --unpack file
-fi
-
-# if the in-place update didn't re-fetch, redo as rm + add
-if ! grep -qF "$sri" "$lock"; then
-  echo "lock not updated in place; re-adding pin" >&2
-  tack rm "$pin"
-  tack add "$pin" "$url" --fixed --unpack file
-fi
-
-grep -qF "$sri" "$lock" ||
-  {
-    echo "tack-computed hash != published hash" >&2
+# --- the patchset must still apply to the new HEAD --------------------------
+# A scratch checkout: the pin's archive is not a working tree, and git apply needs the files
+# where the build will find them. Every patch is checked before any lands -- one bad patch is a
+# refusal, not a partial move (same fail-fast the derivation's patchPhase uses).
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+git clone --quiet "https://github.com/$repo.git" "$scratch/src"
+git -C "$scratch/src" checkout --quiet "$rev"
+for p in "${patches[@]}"; do
+  git -C "$scratch/src" apply --check "$root/$p" || {
+    echo "$p no longer applies to $rev; refusing to move the pin (hand decision)" >&2
     exit 1
   }
+done
 
-[[ "$(jq -r ".${pin}.unpack" "$lock")" == file ]] || {
-  echo "pin ${pin} must unpack as a file" >&2
+# --- move the pin -----------------------------------------------------------
+# Both the url's rev= and frozen= name the rev; move both, then let tack re-fetch and re-freeze.
+old=$(grep -oE '[0-9a-f]{40}' <<<"$block" | head -1)
+[[ -n ${old:-} ]] || {
+  echo "no current rev found in the $pin block of $toml" >&2
+  exit 1
+}
+sed -i "/^\[inputs\.${pin}\]/,/^\[/ s|$old|$rev|g" "$toml"
+tack update "$pin"
+
+grep -qF "$rev" "$lock" || {
+  echo "lock did not freeze $rev" >&2
   exit 1
 }
 
-echo "pinned $pin -> $tag"
+echo "pinned $pin -> $rev"
 git --no-pager diff --stat -- "$tack_dir" 2>/dev/null || true

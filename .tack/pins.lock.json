@@ -21,7 +21,8 @@
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pi": "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
-    "strata": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.10/strata-poly-linux-x64-hip-rdna4-da0e075dee237a14.tar.gz",
+    "strata": "github:nasone32/Strata-EXL3-fork?rev=00a620eed28bbb64bbbed9f1878141b609bd85f3",
+    "strata-ggml": "github:ggml-org/llama.cpp?rev=3cf03257f219afbe7334045ff7c6a06ac68c627d",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
     "yazi": "github:rylos/yazi?rev=5d3800e6abcc0b924daaca0cf0c33ebab26fc97c",
@@ -217,10 +218,30 @@
     "public": true
   },
   "strata": {
-    "type": "fixed",
-    "url": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.10/strata-poly-linux-x64-hip-rdna4-da0e075dee237a14.tar.gz",
-    "sha256": "sha256-CQ3OGaKpeG9SCnNcJCjnZE+jCJqxuXAy1p1YlNkmavo=",
-    "unpack": "file"
+    "type": "github",
+    "owner": "nasone32",
+    "repo": "Strata-EXL3-fork",
+    "rev": "00a620eed28bbb64bbbed9f1878141b609bd85f3",
+    "narHash": "sha256-WlWsCSbtrqEPWqeU5D4NGz/jjDa3iQ+GnExbtgifBKw=",
+    "lastModified": 1796518082,
+    "archive": {
+      "hash": "sha256-QoG/FS5C2lnwFGQgrwdAaABgEWw1geeurp2q2WamK+4=",
+      "outHash": "sha256-zaWssnP79AsrifLgc7NCgeIQAKCmexhGUTZmoUlkqs0="
+    },
+    "public": true
+  },
+  "strata-ggml": {
+    "type": "github",
+    "owner": "ggml-org",
+    "repo": "llama.cpp",
+    "rev": "3cf03257f219afbe7334045ff7c6a06ac68c627d",
+    "narHash": "sha256-SRGoXa+4ACBCB3eaG9XFYhMN1i0FyPEy9Rrer+dFGYI=",
+    "lastModified": 1789891691,
+    "archive": {
+      "hash": "sha256-wHbXU0r6Dl0OwqDUJbEeeRwW894NcnIhrqBxzvFWooA=",
+      "outHash": "sha256-eFlrhbqQzlr1hL12ZNJw65VK5iRfwrCwTu7g4DgZfRk="
+    },
+    "public": true
   },
   "tack": {
     "type": "github",

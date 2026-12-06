@@ -3,7 +3,8 @@
 # when idle so one 16 GB card can hold several GGUFs.
 #
 # Opt-in through the host feature list (hosts/<host>/default.nix or a profile -> "hm-llama"), like
-# every other feature -- the feature list is the gate, no extra enable flag.
+# every other feature. Registering with the router is a further opt-in: router.enable ships the
+# writer, the units and the refresh, mirroring hm-strata's router half.
 #
 # A model is a userspace file, not a Nix entry: ~/.config/llama/models.json names every GGUF this
 # host routes. The writer below reads it and drops `models` into the router's fragment dir, so
@@ -92,7 +93,7 @@
     name = "llama-router-config";
     runtimeInputs = [pkgs.jq];
     text = ''
-      dir="''${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR must hold the router fragments}/${router.fragmentDir}"
+      dir="''${XDG_CONFIG_HOME:-$HOME/.config}/${router.fragmentDir}"
       out="$dir/llama.yaml"
       # The unit passes nothing; an explicit file is for a run against a different models.json.
       file="''${1:-${lib.escapeShellArg cfg.modelsFile}}"
@@ -105,12 +106,20 @@
       # A dotfile in the same dir, so neither the merge nor the watcher picks up a half-written
       # fragment: both filter on the .yml/.yaml suffix.
       tmp=$(mktemp "$dir/.llama.XXXXXX")
+      # shortcut: ctxof parses only the space form; upgrade if a host config ever spells the
+      # flag with `=`, where a miss degrades to omission rather than wrong data.
       jq -n --slurpfile models "$file" \
         --arg keep ${lib.escapeShellArg (lib.getExe routerKeep)} \
         --arg stop ${lib.escapeShellArg "${pkgs.systemd}/bin/systemctl"} \
         --arg bind ${lib.escapeShellArg router.bindAddress} \
         --argjson port ${toString cfg.serverPort} \
-        '{models: (($models[0].models // {}) | to_entries
+        'def ctxof($a):
+          ((([$a | to_entries[] | select(.value == "--ctx-size" or .value == "-c") | .key + 1]
+             | last) // null) as $i
+           | (if $i == null then null else $a[$i] end | tonumber? // null) as $c
+           | if ($c | type) == "number" and $c > 0 and ($c == ($c | floor))
+             then {capabilities: {context: $c}} else {} end);
+         {models: (($models[0].models // {}) | to_entries
           | map(.key as $k | {key: $k, value: (.value
             | (.args // []) as $args
             | ($args | index("--port")) as $i
@@ -119,6 +128,7 @@
               cmdStop: $stop + " --user stop llama-server@" + $k + ".service",
               proxy: "http://" + $bind + ":" + ($p | tostring)}
             + (if .ttl != null then {ttl: .ttl} else {} end)
+            + (ctxof($args))
           )}) | from_entries)}' > "$tmp"
 
       if ! cmp -s "$tmp" "$out"; then
@@ -148,20 +158,39 @@ in {
         this port, so clients never talk to it; an entry's --port overrides it.
       '';
     };
+
+    router = {
+      enable = lib.mkEnableOption ''
+        llama-swap in front of llama-server, which loads a model on request and unloads it when
+        idle. Needs "hm-llamaswap" in the host's feature list: llama contributes models to that
+        router, it does not own a listener.
+      '';
+    };
+
+    # Internal: suites and smoke.sh drive the writer directly.
+    fragmentWriter = lib.mkOption {
+      type = lib.types.package;
+      internal = true;
+      description = "The writer that renders llama's fragment into the llama-swap store.";
+    };
   };
 
   config = {
     # The server is on PATH for a shell run, and the writer is on PATH so a refresh is a command
     # rather than a restart. llama-swap itself belongs to hm-llamaswap, not here.
-    home.packages = [server fragmentWriter routerKeep serverRunner];
+    home.packages = [server] ++ lib.optionals cfg.router.enable [fragmentWriter routerKeep serverRunner];
+
+    # Exported so suites and smoke.sh can run the writer without installing it.
+    features.llama.fragmentWriter = fragmentWriter;
 
     # Assigned as one set: hm's service-name pattern does not accept `@`, so a path assignment for
     # the template unit is refused.
-    systemd.user.services = {
+    systemd.user.services = lib.mkIf cfg.router.enable {
       llama-router-refresh = {
         Unit.Description = "Regenerate llama's llama-swap fragment from models.json";
-        # %t is tmpfs, so nothing regenerates the fragment after a reboot: the refresh must run
-        # before llama-swap reads the merge, and it comes back whenever the router does.
+        # Fragments persist under the config dir, but they go stale while the router is down (a
+        # models.json edit, a new GGUF): the refresh must run before llama-swap reads the merge,
+        # and it comes back whenever the router does.
         Install.WantedBy = ["llama-swap.service"];
         Unit.Before = ["llama-swap.service"];
         Service = {
@@ -192,7 +221,7 @@ in {
       };
     };
 
-    systemd.user.paths.llama-router-config = {
+    systemd.user.paths.llama-router-config = lib.mkIf cfg.router.enable {
       Unit.Description = "Watch models.json for new GGUFs";
       Install.WantedBy = ["default.target"];
       Path = {
@@ -203,9 +232,10 @@ in {
       };
     };
 
-    # hm-llama contributes models to a router it does not own, so a host that lists only hm-llama
-    # has models nothing renders -- a config error, not a silently missing router.
-    assertions = [
+    # hm-llama contributes models to a router it does not own, so a host that enables the router
+    # without listing hm-llamaswap has models nothing renders -- a config error, not a silently
+    # missing router.
+    assertions = lib.mkIf cfg.router.enable [
       {
         assertion = router.active;
         message = ''

@@ -1,100 +1,213 @@
-# 'hm-strata's engine: PolyStrata's own linux x64 HIP release asset, not a build. The artifact ships the
-# engine beside the ROCm libraries it loads (rocm/lib, plus the gfx1200/gfx1201 code objects and the
-# hipBLASLt tuning tables), so nothing here compiles and no nixpkgs ROCm package is needed -- the
-# bundle's own rocm/lib is the runtime closure.
+# 'hm-strata's engine: both EXL3 engines built from the pinned Strata-EXL3-fork rev, the repo's
+# patchset applied fail-fast, ROCm from nixpkgs and ggml from its own pin, so the sandbox fetches
+# nothing. The two scripts that serve the engines (strata-exl3-run, strata-exl3-setup -- the fork
+# flake's apps, converted) ship in the same output, over the patched tree they run from.
 {
   lib,
   stdenv,
-  patchelf,
-  makeWrapper,
-  glibc,
-  libgcc,
   tackPins,
-  pinnedAssetPlatform,
+  rocmPackages,
+  cmake,
+  ninja,
+  git,
+  zlib,
+  pythonEnv,
+  gpuTargets,
 }: let
-  # The pin lives in .tack/pins.toml and pins.lock.json. Its asset name carries the HIP build's src
-  # hash, which the release tag does not, so the url is literal: `tack update strata` cannot discover an
-  # asset name it cannot derive, and bumping it is a hand edit. The tag in that url is this version.
+  # The pin lives in .tack/pins.toml and pins.lock.json, frozen by rev; update.sh moves it only
+  # when the whole patchset still applies to the new upstream HEAD.
   pin = tackPins._meta.strata;
 
-  # `builtins.match`, not `lib.match`: the latter returns the whole match, not the captured groups.
-  version = lib.strings.removePrefix "v" (builtins.head (builtins.match ".*/releases/download/([^/]+)/.*" pin.url));
+  # nixpkgs ships ROCm as separate store paths, so the single root the flake's setup.py probe
+  # returns has to be spelled out per part. `clang` is nixpkgs' merged ROCm toolchain, and `clr`
+  # is the ROCM_PATH/HIP_PATH root the HIP runtime expects.
+  inherit (rocmPackages) clang clr hipblas hipblaslt rocblas;
+  deviceLibs = rocmPackages.rocm-device-libs;
 
-  # Only the loader needs fixing. The shipped RUNPATH names the packager's machine ("/rocm/lib" plus a
-  # venv under /tmp), and the interpreter is /lib64/ld-linux-x86-64.so.2, a host symlink rather than a
-  # store path. The bundle's .so files keep their own "$ORIGIN" runpath, so they resolve each other
-  # beside themselves; LD_LIBRARY_PATH is process-wide, so it also carries libc, libstdc++ and libgcc,
-  # the only libraries rocm/lib/SYSTEM-LIBS.txt names outside the bundle. This nixpkgs ships those apart
-  # from the compiler: libc is `glibc`, and libstdc++/libgcc are the `lib` output of `libgcc` (`libcxx`
-  # here is LLVM's libc++, not libstdc++). Nothing compiles, so they are runtime libraries only -- no
-  # buildInputs.
-  libs = "$out/bin/rocm/lib:${lib.makeLibraryPath [glibc libgcc.lib]}";
+  # `gpuTargets` is the whole GPU interface: the code objects the engines are compiled for.
+  archs = builtins.concatStringsSep ";" gpuTargets;
+
+  # ROCm's BLAS packages stay exactly as Hydra built them: the cached kernels really carry
+  # gfx1200/gfx1201 (lib/rocblas/library, lib/hipblaslt/library), so overriding them would build
+  # Tensile locally for nothing. Only Strata's own code objects are named.
+  hipDefs = [
+    "-DCMAKE_HIP_COMPILER=${clang}/bin/clang++"
+    "-DCMAKE_HIP_COMPILER_ROCM_ROOT=${clr}"
+    "-DCMAKE_PREFIX_PATH='${builtins.concatStringsSep ";" [clr hipblas rocblas hipblaslt]}'"
+    "-DCMAKE_HIP_FLAGS='--rocm-path=${clr} --rocm-device-lib-path=${deviceLibs}/amdgcn/bitcode'"
+  ];
+  # The defs both builds share, the flake's build app's own: ggml comes from its pin instead of
+  # the tree's FetchContents clone (a pure build fetches nothing), and PORTABLE keeps ggml from
+  # baking the build host's CPU into the binaries.
+  commonDefs = [
+    "-DCMAKE_BUILD_TYPE=Release"
+    "-DSTRATA_ENABLE_HIP=ON"
+    "-DSTRATA_ENABLE_CUDA=OFF"
+    "-DSTRATA_PORTABLE=ON"
+    "-DSTRATA_PREFILL_MMQ=ON"
+    # ';' is a cmake list separator but a bash command separator: quote it or everything after
+    # gfx1200 (STRATA_GGML_DIR, the HIP flags) is eaten by the shell.
+    "-DCMAKE_HIP_ARCHITECTURES='${archs}'"
+    "-DSTRATA_GGML_DIR=${tackPins.strata-ggml}"
+  ];
+  hipFlagString = builtins.concatStringsSep " " hipDefs;
 in
-  stdenv.mkDerivation (finalAttrs: {
-    pname = "strata";
-    inherit version;
+  # A build with no architecture named is a build for the wrong card, not a CPU build: HIP is the
+  # only backend this feature ships.
+  if gpuTargets == []
+  then throw "strata: features.strata.gpuTargets must name at least one gfx architecture (RX 9070 is [\"gfx1200\" \"gfx1201\"])"
+  else
+    stdenv.mkDerivation {
+      pname = "strata";
+      # The commit is the version; the archive carries no tag to read.
+      version = pin.rev;
 
-    # tack keeps this download as one file (`unpack = "file"` in .tack/pins.toml): its tarball unpack
-    # expects a directory named after the pin, and this archive has its contents at the root instead.
-    # So the tarball is extracted by the install phase below, not by an unpackPhase.
-    src = tackPins.strata;
+      srcs = [tackPins.strata];
+      sourceRoot = "source";
 
-    nativeBuildInputs = [patchelf makeWrapper];
+      # ggml is referenced only as a string (-DSTRATA_GGML_DIR), so listing it here is what puts
+      # the pinned tree in the sandbox for cmake's add_subdirectory.
+      nativeBuildInputs = [cmake ninja git clang deviceLibs tackPins.strata-ggml];
+      buildInputs = [clr hipblas rocblas hipblaslt];
 
-    phases = ["installPhase" "fixupPhase" "installCheckPhase"];
+      env = {
+        HIP_PLATFORM = "amd";
+        HIP_COMPILER = "clang";
+        HIP_RUNTIME = "rocclr";
+        ROCM_PATH = "${clr}";
+        HIP_PATH = "${clr}";
+      };
 
-    # The archive's layout is the runtime contract, not a staging dir: BUILD.json names "rocm/lib" as a
-    # path beside the binary, and the engine reads <dir of the executable>/tuning/<arch>-hipblaslt-<ver>.txt.
-    # So it is extracted straight into the output beside the executable, never rearranged into lib/, and
-    # there is no second copy of a gigabyte.
-    installPhase = ''
-      runHook preInstall
-      mkdir -p "$out/bin"
-      tar xf "$src" -C "$out/bin"
-      # The release names the binary strata-poly; ./_server.nix hands STRATA_ENGINE as bin/strata.
-      ln -s strata-poly "$out/bin/strata"
-      runHook postInstall
-    '';
+      # The patchset, plain `git apply` (user decision): the repo copy is read-only once built, so
+      # no repo/commits are needed. Every patch is checked before any lands -- one bad patch stops
+      # the build instead of leaving a half-applied tree.
+      patchPhase = ''
+        runHook prePatch
+        for p in ${./patches/0001-nix-apps.patch} ${./patches/0002-chat-template.patch} ${./patches/0003-run-exl3-config-port.patch} ${./patches/0004-launcher-config-passthrough.patch} ${./patches/0005-readme.patch}; do
+          git apply --check "$p"
+          git apply "$p"
+        done
+        runHook postPatch
+      '';
 
-    fixupPhase = ''
-      runHook preFixup
-      patchelf --set-interpreter "$(cat "$NIX_CC/nix-support/dynamic-linker")" "$out/bin/strata-poly"
-      wrapProgram "$out/bin/strata-poly" --prefix LD_LIBRARY_PATH : "${libs}"
-      runHook postFixup
-    '';
+      # Two CMake projects-configs out of one tree -- the generic engine and the Qwen4-35B one --
+      # each in its own build dir, exactly the flake's build app, so the single-project configure
+      # hook is not used.
+      dontUseCmakeConfigure = true;
 
-    # The offline proof of the bundle, in a sandbox with no GPU: --help prints usage and exits before any
-    # device is opened, so a run of it only proves the loader resolved the libraries -- which is exactly
-    # what the shipped RUNPATH cannot do here. --help is a usage path, so it exits 2 rather than 0;
-    # the proof is that the loader got as far as printing usage, since a library the binary cannot
-    # find dies at the dynamic linker (exit 127) and never prints it.
-    doInstallCheck = true;
-    installCheckPhase = ''
-      runHook preInstallCheck
-      grep -q LD_LIBRARY_PATH "$out/bin/strata-poly" || {
-        echo "strata: no library wrapper on the engine"; exit 1;
-      }
-      code=0
-      helpText="$("$out/bin/strata-poly" --help 2>&1)" || code=$?
-      [ "$code" -le 2 ] || {
-        echo "strata: --help exited $code, the engine cannot load its libraries"; exit 1;
-      }
-      grep -q "usage: strata-poly" <<<"$helpText" || {
-        echo "strata: --help printed no usage"; exit 1;
-      }
-      for f in rocm/lib/libhipblas.so.3 rocm/lib/librocblas.so.5 BUILD.json tuning; do
-        [ -e "$out/bin/$f" ] || { echo "strata: $f is missing from the bundle"; exit 1; }
-      done
-      runHook postInstallCheck
-    '';
+      configurePhase = ''
+        runHook preConfigure
+        cmake -G Ninja -S . -B build-hip-exl3 ${builtins.concatStringsSep " " commonDefs} -DSTRATA_BUILD_TESTS=ON ${hipFlagString}
+        cmake -G Ninja -S . -B build-qwen4-exl3-hip ${builtins.concatStringsSep " " commonDefs} -DSTRATA_QWEN4_35B=ON ${hipFlagString}
+        runHook postConfigure
+      '';
 
-    meta = {
-      description = "PolyStrata inference engine: the linux x64 HIP build for RDNA4 (gfx1200, gfx1201), shipped with its own ROCm libraries";
-      homepage = "https://github.com/simplexai-labs/PolyStrata";
-      changelog = "https://github.com/simplexai-labs/PolyStrata/releases/tag/v${version}";
-      mainProgram = "strata-poly";
-      license = lib.licenses.mit;
-      sourceProvenance = [lib.sourceTypes.binaryNativeCode];
-      platforms = [pinnedAssetPlatform];
-    };
-  })
+      buildPhase = ''
+        runHook preBuild
+        # `strata` is the engine in both dirs; the Qwen4 dir's binary differs only by its compile
+        # definition, so it ships beside the generic one under its own name.
+        cmake --build build-hip-exl3 --target strata
+        cmake --build build-qwen4-exl3-hip --target strata
+        runHook postBuild
+      '';
+
+      installPhase = ''
+        runHook preInstall
+        mkdir -p "$out/bin"
+        cp build-hip-exl3/strata "$out/bin/strata"
+        cp build-qwen4-exl3-hip/strata "$out/bin/strata-qwen4"
+
+        # The patched tree ships read-only: the two scripts run tools/ and serve/ from it at
+        # runtime. The build dirs stay out -- they are gigabytes of objects, not runtime.
+        mkdir -p "$out/src"
+        for f in *; do
+          case "$f" in build-hip-exl3|build-qwen4-exl3-hip) ;; *) cp -R "$f" "$out/src/" ;; esac
+        done
+
+        # server.py reads BUILD.json beside the engine for the version it shows (best-effort, and
+        # the tree ships none), so the project's own CMake version is what goes in that file.
+        # The project() line carries trailing args (LANGUAGES CXX), so the capture stops at the
+        # version and `.*` swallows the rest -- no `)` asserted right after the digits.
+        version=$(sed -n 's/^project(strata VERSION \([0-9.]*\).*/\1/p' "$out/src/CMakeLists.txt" | head -1)
+        [ -n "$version" ] || { echo "strata: cannot read the project version from CMakeLists.txt" >&2; exit 1; }
+        printf '{"version": "%s"}\n' "$version" >"$out/bin/BUILD.json"
+
+        # The flake's two apps, converted: its strata_rocm()/needEnv probes and its .venv python
+        # become store paths, and the tree is found beside the script (bin/../src), so nothing is
+        # baked at build time. Quoted heredocs: only nix interpolation happens, every shell
+        # variable below lands in the script verbatim.
+        cat >"$out/bin/strata-exl3-run" <<'STRATA-RUN'
+        #!/bin/bash
+        set -eu
+        export ROCM_PATH="${clr}" HIP_PATH="${clr}"
+        export HIP_PLATFORM=amd HIP_COMPILER=clang HIP_RUNTIME=rocclr
+        export PATH="${clang}/bin:$PATH"
+        export LD_LIBRARY_PATH="${lib.makeLibraryPath [clr hipblas rocblas hipblaslt stdenv.cc.cc.lib zlib]}"
+        export STRATA_ROCM_LIB="${lib.makeLibraryPath [clr hipblas rocblas hipblaslt]}"
+        root="$(dirname "$(readlink -f "$0")")/.."
+        exec ${pythonEnv}/bin/python "$root/src/tools/run_exl3.py" "$@"
+        STRATA-RUN
+
+        # One checkpoint's two on-disk pieces, the ones run_exl3.py builds on first launch:
+        # tokenizer/ and the bundled EXL3 MTP runtime mtp-rt/. CPU-only tools, so no ROCm env;
+        # already-built pieces are reported, not redone.
+        cat >"$out/bin/strata-exl3-setup" <<'STRATA-SETUP'
+        #!/bin/bash
+        set -eu
+        if [ "$#" -lt 1 ]; then echo "usage: strata-exl3-setup /path/to/Qwen4-35B-A3B-EXL3-4.5bpw" >&2; exit 1; fi
+        dir="$(realpath "$1")"
+        if [ ! -f "$dir/config.json" ]; then echo "$dir has no config.json: not a checkpoint" >&2; exit 1; fi
+        root="$(dirname "$(readlink -f "$0")")/.."
+        py="${pythonEnv}/bin/python"
+        if [ -f "$dir/tokenizer/tokenizer.json" ]; then
+          echo "tokenizer/ already built: $dir/tokenizer"
+        else
+          echo "building tokenizer/ from $dir ..."
+          "$py" "$root/src/tools/exl3/tokenizer_to_pack.py" --hf "$dir" --out "$dir"
+        fi
+        if [ -f "$dir/mtp-rt/dense.txt" ]; then
+          echo "mtp-rt/ already built: $dir/mtp-rt"
+        else
+          echo "building mtp-rt/ from the checkpoint's bundled mtp.* tensors ..."
+          "$py" "$root/src/tools/exl3/mtp_exl3_to_rt.py" --model-dir "$dir" --out "$dir/mtp-rt"
+        fi
+        STRATA-SETUP
+        chmod +x "$out/bin/strata-exl3-run" "$out/bin/strata-exl3-setup"
+        runHook postInstall
+      '';
+
+      # The offline proof, in a sandbox with no GPU. The engines: --help prints usage before any
+      # device is opened, so a run of it only proves the loader resolved the libraries -- a library
+      # the binary cannot find dies in the dynamic linker (exit 127) and prints nothing. The
+      # scripts: they parse, the tree they run from ships, and the patchset demonstrably landed.
+      doInstallCheck = true;
+      installCheckPhase = ''
+        runHook preInstallCheck
+        for e in "$out/bin/strata" "$out/bin/strata-qwen4"; do
+          code=0
+          "$e" --help >/dev/null 2>&1 || code=$?
+          [ "$code" -le 2 ] || { echo "strata: $e --help exited $code, the engine cannot load its libraries" >&2; exit 1; }
+        done
+        head -c4 "$out/bin/strata" | grep -q ELF
+        head -c4 "$out/bin/strata-qwen4" | grep -q ELF
+        for f in tools/run_exl3.py tools/exl3/tokenizer_to_pack.py tools/exl3/mtp_exl3_to_rt.py setup.py serve/server.py; do
+          [ -f "$out/src/$f" ] || { echo "strata: the src tree is missing $f" >&2; exit 1; }
+        done
+        # Patch 0003 is the one that gives run_exl3.py its --config reuse path; if it did not
+        # land, the tree this ships cannot serve a run config.
+        grep -q -- '--config' "$out/src/tools/run_exl3.py" || { echo "strata: patch 0003 did not land" >&2; exit 1; }
+        bash -n "$out/bin/strata-exl3-run"
+        bash -n "$out/bin/strata-exl3-setup"
+        grep -q '"version"' "$out/bin/BUILD.json"
+        runHook postInstallCheck
+      '';
+
+      meta = {
+        description = "Strata EXL3 inference engines (generic + Qwen4-35B-A3B) for RDNA4, built from the pinned fork with the repo patchset";
+        homepage = "https://github.com/nasone32/Strata-EXL3-fork";
+        mainProgram = "strata";
+        license = lib.licenses.mit;
+        sourceProvenance = [lib.sourceTypes.fromSource];
+        platforms = lib.platforms.linux;
+      };
+    }

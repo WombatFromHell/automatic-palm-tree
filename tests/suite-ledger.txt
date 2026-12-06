@@ -95,14 +95,25 @@ tests/mdrender.bats assert 11
 # then 13 -> 13: strata's own router unit became a contribution to hm-llamaswap's -- the fragment
 # path, absolute cmd/cmdStop, the refresh ordering and PartOf are asserted here instead of a
 # strata-owned listener, so the count is the same and what it proves moved.
-tests/strata.nix attrs 13
+# 13 -> 14: the generator declares the context capability (capabilities.context) from the run
+# configs' own args -- the router cannot auto-discover it on this host.
+# 14 -> 17: the Terminal-era package is gone -- testEngineShipsTheTerminal gave way to four attrs
+# proving the fork build: both cmake engines from patched source, the engines/scripts/tree/BUILD.json
+# shipped beside them, the installCheck that proves the patchset landed, and the per-card archs
+# (gpuTargets reaches the derivation; an empty list is refused at eval).
+tests/strata.nix attrs 17
 # 6 -> 4: contributed models stopped being eval data (backends write fragments from userspace files),
 # so the entry, null-drop and orphan-refusal attrs went; what remains is the unit, the scalars the
 # main config carries, the defaults, and the switch.
 tests/llamaswap.nix attrs 4
 # then 32 -> 34: the suite already counted 34 assert_* calls at HEAD with the floor left behind.
 # Floors ratchet up, so the ledger moves with the suite rather than the suite being trimmed.
-tests/strata-server.bats assert 34
+# 34 -> 36: the config dir became a runtime concern ($HOME/.config/strata, STRATA_CONFIG_DIR
+# overriding): the unset-var refusal became a HOME-resolved find plus a refusal naming the
+# resolved dir -- two tests where one was, four asserts where two were.
+# 36 -> 40: engine selection -- a config names the engine variant by bin/ name (`engine`), the
+# wrapper resolves it beside the default and refuses an unexecutable one: two tests, four asserts.
+tests/strata-server.bats assert 40
 # hm-llama's llama.cpp wiring: the Vulkan cmake flags (Vulkan on, native off, CPU variants
 # dispatchable, backends dlopen()ed), the source -> the `llama` tack pin fetched at build time, the
 # build info naming that pin, the chat UI built from ui/apps/chat, the install check that replaces
@@ -116,7 +127,12 @@ tests/strata-server.bats assert 34
 # 9 -> 9: models became userspace data, so the eval-config comparison became writer text and units.
 # 9 -> 10: the server became a template unit, so cmd became the keep program and the unit's own
 # settings are asserted.
-tests/llama.nix attrs 10
+# 10 -> 11: the writer extracts the context capability (capabilities.context) from each entry's own
+# args -- llama-swap's auto-discovery cannot fill the field on this host.
+# 11 -> 12: registering with the router became the opt-in (features.llama.router.enable, mirroring
+# hm-strata): the disabled config's empty shipment is now asserted, and the refusal test moved to an
+# enabled-without-router fixture.
+tests/llama.nix attrs 12
 # The router's runtime contract, against the real llama-swap binary, the real writer, the real keep
 # program and the real user systemd: a userspace models.json becomes entries whose cmd is the keep
 # program and whose cmdStop stops llama-server@<name>.service, with a proxy aimed at this feature's
@@ -130,4 +146,9 @@ tests/llama.nix attrs 10
 # 19 -> 33: cmd became the keep program, and the keep/runner/template-unit contract became tests.
 # 33 -> 31: the suite's own assert_* helpers moved to helpers.bash, and the fake upstream became a
 # real HTTP stand-in, which is what made the fork/exec and ttl assertions honest.
-tests/llama-swap.bats assert 31
+# then 31 -> 36: the writer extracts the context capability; the new @test pins both flag spellings,
+# the omission on an invalid size, and that a context-less entry still renders.
+# then 36 -> 39: the store convention -- the writer tests move to XDG_CONFIG_HOME, and a
+# user-authored yml merging with the backend fragment is pinned end-to-end.
+# then 39 -> 45: the router shim -- validate, cmd realizability, pass-through, pinned as three tests.
+tests/llama-swap.bats assert 45

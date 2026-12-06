@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# features/hm-strata/strata-server.sh's contract, against a PATH-stubbed python3: which run config
-# it reads, the one field it rewrites, what the Terminal is launched with, and what it refuses.
-# No engine, no GPU, no eval -- the stub exits immediately, so this costs ~0MB.
+# features/hm-strata/strata-server.sh's contract, against a stubbed store runner: which run config
+# it reads, the fields it rewrites, what the runner is launched with, and what it refuses. The
+# runner carries its own Python + ROCm env, so the wrapper needs no interpreter on PATH.
 #
 # The wiring around it (options -> units, the router YAML) is tests/strata.nix.
 load helpers
@@ -13,11 +13,11 @@ setup() {
 
   data="$stubs/data"
   cfgdir="$stubs/config"
-  # The Terminal ships inside the engine's own output. Nothing in the data root points at it: a
-  # `terminal/...` path in a run config is rewritten to the store path here.
+  # The runner and the tree ship inside the engine's own output, beside each other. Nothing in the
+  # data root points at them: a `terminal/...` path in a run config is rewritten to the store path here.
   store="$stubs/store"
-  mkdir -p "$store/terminal/serve" "$cfgdir" "$data"
-  export STRATA_TERMINAL="$store/terminal"
+  mkdir -p "$store/bin" "$store/src" "$cfgdir" "$data"
+  export STRATA_RUN="$store/bin/strata-exl3-run"
   # The engine's own shape, with both kinds of relative path: one into the repo, one into the data root.
   cat >"$cfgdir/gyro-s.json" <<'EOF'
 {"exe":"bin/strata","model_name":"gyro","cwd":".","args":["--pack","models/Strata-data/packs/gyro-gyro-s","terminal/data/expert-profile.bin"],"tokenizer":"/abs/tokenizer"}
@@ -30,12 +30,11 @@ EOF
 EOF
   export STRATA_FALLBACK_DIR="$fallback"
 
-  # The stub records argv, cwd and PYTHONPATH, and copies the run config the wrapper handed it.
-  stub python3 <<'EOF'
+  # The runner records argv, cwd and copies the run config the wrapper handed it.
+  cat >"$STRATA_RUN" <<'EOF'
 #!/usr/bin/env bash
-echo "python3 $*" >>"$CALLS"
+echo "runner $*" >>"$CALLS"
 echo "cwd=$PWD" >>"$CALLS"
-echo "PYTHONPATH=${PYTHONPATH:-}" >>"$CALLS"
 prev=""
 for a in "$@"; do
   [ "$prev" = "--config" ] && { echo "run=$a" >>"$CALLS"; cp "$a" "$RUN"; }
@@ -43,6 +42,7 @@ for a in "$@"; do
 done
 exit 0
 EOF
+  chmod +x "$STRATA_RUN"
 }
 
 run_wrapper() {
@@ -54,13 +54,24 @@ run_wrapper() {
 recorded() { sed -n "s/^${1}=//p" "$calls"; }
 assert_same() { [ "$1" = "$2" ]; }
 assert_deleted() { [ ! -e "$1" ]; }
-# Nothing in the script can guess where the configs live, so an unset variable is refused by name
-# rather than reading a path nobody asked for.
-@test "strata-server refuses when STRATA_CONFIG_DIR is not set" {
-  run env -u STRATA_CONFIG_DIR PATH="$stubs:$PATH" STRATA_DATA_DIR="$data" \
+# The config dir is a runtime concern: the unit sets no STRATA_CONFIG_DIR, so the script resolves
+# $HOME/.config/strata itself. An explicit STRATA_CONFIG_DIR still wins -- every other test here
+# sets it and finds its config there, with the real HOME in the background.
+@test "strata-server resolves $HOME/.config/strata when STRATA_CONFIG_DIR is not set" {
+  home="$stubs/home"
+  mkdir -p "$home/.config/strata"
+  cp "$cfgdir/gyro-s.json" "$home/.config/strata/"
+  run env -u STRATA_CONFIG_DIR HOME="$home" PATH="$stubs:$PATH" STRATA_DATA_DIR="$data" \
+    STRATA_ENGINE=/nix/store/fake/bin/strata bash "$repo/features/hm-strata/strata-server.sh" gyro-s
+  assert_status 0
+  assert_same "$(jq -r '.model_name' "$RUN")" "gyro"
+}
+
+@test "strata-server refuses when the resolved config dir holds no run config, naming it" {
+  run env -u STRATA_CONFIG_DIR HOME="$stubs/no-home" PATH="$stubs:$PATH" STRATA_DATA_DIR="$data" \
     STRATA_ENGINE=/nix/store/fake/bin/strata bash "$repo/features/hm-strata/strata-server.sh" gyro-s
   assert_status 1
-  assert_out "STRATA_CONFIG_DIR"
+  assert_out "no run config for gyro-s, in $stubs/no-home/.config/strata or $fallback"
 }
 
 @test "strata-server refuses a model with no run config, naming the file" {
@@ -80,13 +91,13 @@ assert_deleted() { [ ! -e "$1" ]; }
   assert_same "$(jq -c '.env' "$RUN")" "$(jq -c '.env' "$fallback/nix-only.json")"
 }
 
-# The data root keeps no pointer to one rev, so a `terminal/` path is the one thing the wrapper
-# resolves: the Terminal Nix shipped, not whatever a leftover symlink points at.
-@test "strata-server rewrites a terminal/ path into the store's Terminal" {
+# Nothing in the script can guess where the store tree lives either: `terminal/` resolves beside
+# the runner (bin/../src), not at whatever a leftover symlink points at.
+@test "strata-server rewrites a terminal/ path into the store's tree" {
   run run_wrapper
   assert_status 0
-  jq -e --arg t "$store/terminal" '.args | index($t + "/data/expert-profile.bin") != null' "$RUN" >/dev/null
-  # A path that is not the Terminal's stays relative, so the data root is still the cwd's.
+  jq -e --arg t "$store/bin/../src" '.args | index($t + "/data/expert-profile.bin") != null' "$RUN" >/dev/null
+  # A path that is not the tree's stays relative, so the data root is still the cwd's.
   jq -e '.args | index("models/Strata-data/packs/gyro-gyro-s") != null' "$RUN" >/dev/null
 }
 
@@ -97,29 +108,30 @@ assert_deleted() { [ ! -e "$1" ]; }
   assert_status 1
   assert_out "STRATA_FALLBACK_DIR"
 }
-@test "strata-server refuses when STRATA_TERMINAL names no Terminal" {
-  rm -rf "$store/terminal"
+@test "strata-server refuses when STRATA_RUN is not executable" {
+  chmod -x "$STRATA_RUN"
   run env PATH="$stubs:$PATH" STRATA_CONFIG_DIR="$cfgdir" STRATA_DATA_DIR="$data" \
     STRATA_ENGINE=/nix/store/fake/bin/strata bash "$repo/features/hm-strata/strata-server.sh" gyro-s
   assert_status 1
-  assert_out "no Terminal at $store/terminal"
+  assert_out "STRATA_RUN is not executable"
 }
 
-# The Terminal resolves relative paths against the process cwd, so the cwd is the data root and
-# PYTHONPATH is its terminal/ -- the bridge, not a path rewrite.
-@test "strata-server runs the Terminal from the data root with PYTHONPATH bridged" {
+# The runner resolves relative paths against the process cwd, so the cwd is the data root, and the
+# rewritten config is handed to the store runner -- the wrapper runs no interpreter itself.
+@test "strata-server hands off to the store runner from the data root" {
   run run_wrapper
   assert_status 0
   assert_call "cwd=$data"
-  assert_call "PYTHONPATH=$store/terminal"
-  assert_call "python3 .*--engine strata"
+  assert_call "runner .*--config"
+  # The default host and port reach the runner too, so the unit's Environment is not the only source.
+  assert_call "runner .*--host 127.0.0.1 --port 9932"
 }
 
-@test "strata-server refuses when STRATA_TERMINAL is not set" {
-  run env -u STRATA_TERMINAL PATH="$stubs:$PATH" STRATA_CONFIG_DIR="$cfgdir" STRATA_DATA_DIR="$data" \
+@test "strata-server refuses when STRATA_RUN is not set" {
+  run env -u STRATA_RUN PATH="$stubs:$PATH" STRATA_CONFIG_DIR="$cfgdir" STRATA_DATA_DIR="$data" \
     STRATA_ENGINE=/nix/store/fake/bin/strata bash "$repo/features/hm-strata/strata-server.sh" gyro-s
   assert_status 1
-  assert_out "STRATA_TERMINAL"
+  assert_out "STRATA_RUN"
 }
 
 # Host and port are what the unit's Environment says, so ports are configuration, not script text.
@@ -165,8 +177,8 @@ assert_deleted() { [ ! -e "$1" ]; }
 # wrapper exit 143, which leaves the unit `failed`: the model was unloaded fine, but the unit now reads
 # as a crash. A stop must exit 0.
 @test "strata-server exits 0 when it is asked to stop" {
-  # An engine that ignores the signal instead of handling it, which is what strata does.
-  stub python3 <<'EOF'
+  # A runner that ignores the signal instead of handling it, which is what strata does.
+  cat >"$STRATA_RUN" <<'EOF'
 #!/usr/bin/env bash
 prev=""
 for a in "$@"; do
@@ -175,6 +187,7 @@ for a in "$@"; do
 done
 sleep 30
 EOF
+  chmod +x "$STRATA_RUN"
   PATH="$stubs:$PATH" STRATA_CONFIG_DIR="$cfgdir" STRATA_DATA_DIR="$data" \
     STRATA_ENGINE=/nix/store/fake/bin/strata \
     bash "$repo/features/hm-strata/strata-server.sh" gyro-s >/dev/null 2>&1 &
@@ -186,4 +199,29 @@ EOF
   wait "$wrapper" || status=$?
   assert_status "$status" 0
   assert_deleted "$(recorded run)"
+}
+
+# The Qwen4-35B model needs the derivation's STRATA_QWEN4_35B build: the config names the engine
+# variant by its bin/ name, the wrapper resolves it beside the default, and the engine only ever
+# sees a store path in `exe` -- never the config's own `engine` field.
+@test "strata-server resolves a named engine variant beside the default engine" {
+  printf '#!/bin/sh\n' >"$store/bin/strata-qwen4"
+  chmod +x "$store/bin/strata-qwen4"
+  cat >"$cfgdir/qwen4.json" <<'EOF'
+{"engine":"strata-qwen4","exe":"stale/temp-tree/strata","args":["--mtp","mtp-rt"]}
+EOF
+  run run_wrapper "$store/bin/strata" qwen4
+  assert_status 0
+  jq -e --arg e "$store/bin/strata-qwen4" '.exe == $e' "$RUN" >/dev/null
+  jq -e 'has("engine") | not' "$RUN" >/dev/null
+  assert_same "$(jq -r '.args | join(" ")' "$RUN")" "--mtp mtp-rt"
+}
+
+@test "strata-server refuses an engine variant that is not executable" {
+  cat >"$cfgdir/bogus.json" <<'EOF'
+{"engine":"strata-bogus","args":[]}
+EOF
+  run run_wrapper "$store/bin/strata" bogus
+  assert_status 1
+  assert_out "strata-bogus"
 }
