@@ -1,5 +1,9 @@
 # DESIGN — Architecture
 
+Last grounded 2026-12-06 @ 6b1fd0d: inventories and counts re-checked then (`ls features/`,
+`ls hosts/`, targeted greps); measurement figures are historical snapshots — re-measure with
+`tests/build-harness.sh` before quoting them.
+
 ## Contents
 
 Live outline with line numbers: `grep -n '^#' DESIGN.md`.
@@ -14,11 +18,10 @@ Live outline with line numbers: `grep -n '^#' DESIGN.md`.
 - Pins
 - Input boundary
 - Build RAM
-  - More cores, same RAM
-  - Which evaluator
   - What to run
 - User-facing ergonomics
 - Credential records
+- Appendix — Build RAM measurements (historical)
 
 Plain flake (no flake-parts). Everything the flake exposes is produced by `./lib`, which is
 split by concern: discovery, validation, package sets, and config builders. Hosts and features
@@ -47,7 +50,8 @@ features/<name>/   # nixos.nix, home.nix, optional _overlays.nix; private helper
 hosts/             # host records: <name>.nix or <name>/ (nixos.nix + home-<user>.nix
                    #   + terraform.json, the drive layout terraform.sh reproduces)
                    #   methyl (KDE gaming) · methyl-nixos (GNOME; niri-spicy on,
-                   #   libvirtd off, spice-vdagent as a guest) · propyl (T2 laptop)
+                   #   libvirtd off, spice-vdagent as a guest) · propyl (T2 laptop) ·
+                   #   methyl-test (minimal host the VM tier deploys, see TEST_DESIGN.md) ·
                    #   methyl-bazzite (standalone HM) · methyl-base/ (shared records + profiles,
                    #   not a host: no default.nix)
 tests/             # eval-only suite (see TEST_DESIGN.md); nix-eval.sh caps each eval in RAM
@@ -61,7 +65,7 @@ lib/drive-*.sh     #   the drive work terraform.sh reads, one concern per module
 lib/confirm.sh     # one confirm per destructive step, shared by install.sh and terraform.sh
 ```
 
-41 features: 15 home-only, 16 NixOS-only, 10 with both a `home.nix` and a `nixos.nix`;
+45 features: 19 home-only, 16 NixOS-only, 10 with both a `home.nix` and a `nixos.nix`;
 2 carry an `_overlays.nix` (`nixos-cachyos`, `nixos-niri`).
 
 ## Loader pipeline
@@ -292,12 +296,11 @@ somebody else's build of their own rev, so nothing here may repin them.
 
 ## Build RAM
 
-Evaluation, not the builder, is what a host build costs here (measured through
-`tests/nix-eval.sh`, Determinate Nix 3.21.7 — see "Which evaluator" below for the per-evaluator
-numbers): a host's `system.build.toplevel.drvPath` peaks at
-~2.1GB and a standalone profile's `activationPackage.drvPath` at ~1.4GB, and almost all of it is
-the configuration's own module evaluation — forcing `config.warnings` alone peaks at ~2.0GB. On a
-RAM-constrained host a plain `nixos-rebuild switch` can therefore swap or be OOM-killed mid-eval.
+Evaluation, not the builder, is what a host build costs here: a host's
+`system.build.toplevel.drvPath` peaks at ~2.1GB and a standalone profile's
+`activationPackage.drvPath` at ~1.4GB, and almost all of it is the configuration's own module
+evaluation — forcing `config.warnings` alone peaks at ~2.0GB. On a RAM-constrained host a plain
+`nixos-rebuild switch` can therefore swap or be OOM-killed mid-eval.
 
 Run host builds inside a transient scope, so the limit kills the process instead of thrashing.
 `bootstrap.sh` does this for its own rebuild; anything run by hand takes the same shape:
@@ -308,11 +311,11 @@ systemd-run --user --scope --unit="rebuild-$$.scope" \
   sudo nixos-rebuild switch --flake .#<host>
 ```
 
-The cap is 3072 rather than 2560 because the cold methyl eval measured 2365MB: 2560 leaves ~195MB
-of headroom, and a colder run would be killed. `MemoryHigh` throttles and reclaims before the hard
-cap, and `MemorySwapMax` halves the cap so a spill stays bounded instead of filling the swap device.
-The unit name carries the pid because a scope killed by OOM stays `failed` in systemd's unit table
-and a second `--unit` with the same name refuses with "already loaded".
+The cap is 3072 rather than 2560 because a cold host eval measures ~2.3GB (appendix): 2560 leaves
+too little headroom, and a colder run would be killed. `MemoryHigh` throttles and reclaims before
+the hard cap, and `MemorySwapMax` halves the cap so a spill stays bounded instead of filling the
+swap device. The unit name carries the pid because a scope killed by OOM stays `failed` in
+systemd's unit table and a second `--unit` with the same name refuses with "already loaded".
 
 The build itself is not bounded here: realisation runs in the root `nix-daemon`, outside the scope
 (measured ~1.15GB throughout). Bounding that needs a daemon drop-in with `MemoryMax`, which this
@@ -322,34 +325,24 @@ The eval gate's cap (1792MB in `tests/run.sh`) bounds the suite, not a build —
 build's eval. `flake.nix` reads check systems off the host records instead of forcing every
 configuration's `config.pkgs`, which keeps naming the checks at ~15MB rather than ~510MB.
 
-`tests/build-harness.sh` measures this instead of guessing it: one scoped `nix build` per attribute,
-the scope's peak (the eval cost, since evaluation happens in the client process the scope runs),
-`nix-daemon.service`'s peak (the realisation cost, which no flag here bounds), and what the dry-run
-says about fetches vs builds:
+`tests/build-harness.sh` measures this instead of guessing it: one scoped `nix build` per
+attribute, the scope's peak (the eval cost, since evaluation happens in the client process the
+scope runs), `nix-daemon.service`'s peak (the realisation cost, which no flag here bounds), and
+what the dry-run says about fetches vs builds:
 
 ```bash
 bash tests/build-harness.sh --cap 4096 --build -- .#nixosConfigurations.methyl.config.system.build.toplevel
 ```
 
-The colder figures below came from a probe harness that since left the tree; they stand as
-measurements, not as a tool that ships. Measured cold on this box: methyl 2365MB/13s, methyl-nixos
-2261MB/23s, propyl 2284MB/12s, the
-standalone activation package 1325MB/8s, with the daemon holding ~1.15GB throughout. A 2048MB cap
-let the methyl eval through at 1845MB — close enough to the limit that a colder run can be killed,
-which is why the scope is 3072MB.
+The eval cache is not a lever for a NixOS config: it helps flake metadata and cheap attributes,
+not module evaluation, so neither `bootstrap.sh` nor a rebuild passes `--no-eval-cache` — there is
+nothing to save (the one measurement is in the appendix).
 
-The eval cache is not a lever for a NixOS config: warming it moved methyl to 2364MB/12s against
-2363MB/13s cold. It helps flake metadata and cheap attributes, not module evaluation, so neither
-`bootstrap.sh` nor a rebuild passes `--no-eval-cache` — there is nothing to save.
-
-Attribution comes from forcing one attribute per scoped process rather than guessing it. For methyl the spine (module evaluation alone,
-`.config.system.stateVersion`) is 229MB, the installed package list
-(`.config.environment.systemPackages`) is 1475MB, `.config.warnings` is 2067MB and the toplevel is
-2363MB — so ~1.25GB is the closure of packages the host actually installs. Disabling every enabled
-feature one at a time moved the toplevel peak by under 40MB, which is why no feature trimming is
-proposed here. For the standalone profile the spine is 200MB, HM's warnings 202MB, the activation
-package 1324MB, and the wrapped Ghostty package alone 446MB. Each number is one command — a
-derivation through `tests/build-harness.sh`, anything cheaper through a scoped eval:
+Attribution comes from forcing one attribute per scoped process rather than guessing it: ~1.25GB
+of methyl's toplevel eval is the closure of packages the host actually installs, and disabling
+every enabled feature one at a time moved the toplevel peak by under 40MB — which is why no
+feature trimming is proposed here. Each number is one command — a derivation through
+`tests/build-harness.sh`, anything cheaper through a scoped eval:
 
 ```bash
 bash tests/build-harness.sh --cap 3000 -- .#nixosConfigurations.methyl.config.system.build.toplevel
@@ -357,102 +350,65 @@ tests/nix-eval.sh 3000 -- nix eval --impure \
   --expr '(builtins.getFlake (toString ./.)).outputs.nixosConfigurations.methyl.config.warnings'
 ```
 
-### More cores, same RAM
+**Parallelism does not pay here.** `nix-eval-jobs` workers are separate Nix processes that cannot
+share the evaluated nixpkgs or the eval cache with their siblings, so `--workers` above 1 is not
+affordable on this flake's configs; and `workers * max-memory-size` is one budget for all workers
+combined, not per-worker headroom. Cores are available for free _inside_ one process
+(Determinate's parallel evaluation shares a single evaluator heap), but one expression holding
+every config is the _higher_-memory shape. This flake therefore runs one target per process —
+what `nixos-rebuild` and `-m probe` do. Measurements: the appendix.
 
-Measured on this box (3 cores, ~4.6GB free):
+**Upstream Nix is the evaluator policy.** Upstream measured the lightest of the three evaluators
+tried here, at the lowest wall time, and Determinate's extras (lazy trees, eval cache,
+parallel-eval) do not buy the RAM back. NixOS hosts get upstream by default
+(`modules/nix-settings.nix` sets `nix.package = lib.mkDefault pkgs.nix`) and no host overrides
+it: the `nixos-lix` feature was deleted after that measurement, and `tests/configs.nix` asserts
+`nix.package.pname == "nix"` on every host so it cannot come back. The appendix carries the
+per-evaluator numbers and the caveat that matters most: the host has since moved on, so re-measure
+before quoting them.
 
-| what                                                      | peak   | swap   | wall         |
-| --------------------------------------------------------- | ------ | ------ | ------------ |
-| one host config, cold, `eval-cores 0`                     | 2363MB | 0MB    | 13s          |
-| all three configs in one expression, cold, `eval-cores 0` | 3063MB | 1000MB | 37s          |
-| the same, `eval-cores 4`                                  | 3063MB | 729MB  | 32s          |
-| two `nix-eval-jobs` processes side by side, cold          | 4743MB | 2048MB | 21s (killed) |
-| the same pair with the eval cache warm                    | 3807MB | 1500MB | 17s (killed) |
-
-- `--workers` above 1 is not affordable here. Each `nix-eval-jobs` worker is a separate Nix
-  process, so it cannot share the evaluated nixpkgs or the eval cache with its sibling — the warm
-  pair still cost 3.8GB. ([Discourse](https://discourse.nixos.org/t/parallel-evaluation-comes-to-determinate-nix/68934)
-  reports the same for a multi-config CI flake.)
-- `workers * max-memory-size` is one budget for all workers combined, not per-worker headroom:
-  jobs are dispatched only while total RSS plus the estimated growth of in-flight jobs fits it, and
-  a worker over its share is restarted. Our configs need ~2.4GB each, so the README's rule of thumb
-  — fewer workers with a larger share when a single attribute exceeds one share — is what this flake
-  wants one worker. "What to run" below is why this flake runs one target per process instead.
-- Cores are available for free _inside_ one process: Determinate's
-  [parallel evaluation](https://determinate.systems/blog/parallel-nix-eval) shares a single
-  evaluator heap, so `--option eval-cores 4` cost the same 3063MB and saved 5s. A NixOS toplevel is
-  mostly a serial thunk chain, so the win is ~13% rather than the 4x reported for `nix flake show`.
-- One expression holding every config is the _higher_-memory shape (3063MB vs 2363MB for one at a
-  time, same wall time). One target per process is what `nixos-rebuild` and `-m probe` do.
-
-### Which evaluator
-
-Same attribute (methyl's toplevel), three evaluators, each run directly inside the scope, cap
-3000MB so swap stayed 0. Determinate 3.21.7 wraps Nix 2.34.8; the Lix CLI here is 2.95.4. The host
-has since moved on (`nix --version` reports 2.35.4), so re-measure before quoting these numbers:
-
-| evaluator                           | one config       | all configs in one process               | cheap suite |
-| ----------------------------------- | ---------------- | ---------------------------------------- | ----------- |
-| upstream Nix 2.34.9 (`nixpkgs#nix`) | **1712MB / 10s** | **3062MB / 29s** (swap 573MB)            | 10-55MB     |
-| Determinate Nix 3.21.7              | 2363MB / 12s     | 3063MB / 37s cold, 32s at `eval-cores 4` | 16-48MB     |
-| Lix 2.95.4 CLI                      | 2163MB / 11s     | 4204MB / 55s (swap 1699MB)               | 0-10MB      |
-
-Upstream wins both axes on this flake: ~650MB less per config than Determinate and ~1.1GB less on a
-bulk eval, at the lowest wall time. Determinate's extras (lazy trees, eval cache, parallel-eval) do
-not buy the RAM back here. NixOS hosts get upstream by default (`modules/nix-settings.nix` sets
-`nix.package = lib.mkDefault pkgs.nix`) and no host overrides it: the `nixos-lix` feature was deleted
-after this measurement, and `tests/configs.nix` asserts `nix.package.pname == "nix"` on every host
-so it cannot come back.
-
-`features.iets.enable` is the one opt-in exception to that, and it changes PATH, not the evaluator a
-build uses: `features/hm-iets/_classic.nix` mirrors `config.nix.package`'s `bin` and re-points `nix`,
-`nix-build`, `nix-shell` and `nix-instantiate` at the pinned `iets` binary, which evaluates in-process
-and execs the real Nix for anything it does not implement (`nix flake`, `nix run`, `nix store`, a
-non-local installable). The override does not depend on module order or on which side declares the
-feature: Home Manager's generation is `$HOME/.nix-profile`, and NixOS puts it ahead of
-`/run/current-system/sw` in a login PATH, so one `home.packages` entry covers both host modes and
-nothing here sets `meta.priority`. The farm mirrors the Nix the host selected and `nix.package` stays
-upstream's -- the daemon, `nixos-rebuild` and `home-manager switch` never run iets, which
-`tests/iets.nix` asserts on both sides.
+`features.iets.enable` is the one opt-in exception to that, and it changes PATH, not the evaluator
+a build uses: `features/hm-iets/_classic.nix` mirrors `config.nix.package`'s `bin` and re-points
+`nix`, `nix-build`, `nix-shell` and `nix-instantiate` at the pinned `iets` binary, which evaluates
+in-process and execs the real Nix for anything it does not implement (`nix flake`, `nix run`,
+`nix store`, a non-local installable). The override does not depend on module order or on which
+side declares the feature: Home Manager's generation is `$HOME/.nix-profile`, and NixOS puts it
+ahead of `/run/current-system/sw` in a login PATH, so one `home.packages` entry covers both host
+modes and nothing here sets `meta.priority`. The farm mirrors the Nix the host selected and
+`nix.package` stays upstream's -- the daemon, `nixos-rebuild` and `home-manager switch` never run
+iets, which `tests/iets.nix` asserts on both sides.
 
 ### What to run
 
 Every prospective host, one attribute each, scoped at 2560MB (`MemoryHigh=2304MB`,
-`MemorySwapMax=1280MB`) through `tests/build-harness.sh`:
-
-| host                       | `nix build --dry-run` (what `njust` runs) | `nix-eval-jobs`, now removed |
-| -------------------------- | ----------------------------------------- | ---------------------------- |
-| methyl                     | **1698MB / 0MB swap / 22s**               | 2306MB / 1047MB swap / 18s   |
-| methyl-nixos               | 1556MB / 0MB / 15s                        | 2305MB / 680MB / 16s         |
-| propyl                     | 1488MB / 0MB / 9s                         | 2304MB / 783MB / 17s         |
-| josh@methyl-bazzite (home) | 980MB / 0MB / 6s                          | 1832MB / 0MB / 9s            |
+`MemorySwapMax=1280MB`) through `tests/build-harness.sh` (per-host numbers: the appendix).
 
 The strategy this flake follows:
 
 - **One closure: plain `nix` / `nixos-rebuild`, scoped.** Upstream Nix is the lightest evaluator
-  measured here ("Which evaluator" above). The fast clients were culled on the numbers above: the
-  Lix-linked evaluator keeps a flat ~2.3GB floor whatever the host and spills 0.7–1.0GB into swap
-  under the cap, saving ~4s on methyl and running _slower_ on propyl (17s against 9s).
-  `nix-fast-build` delegated to it and inherited the cost, and neither tool activates a system
-  generation, so a rebuild needs `nixos-rebuild` regardless. `nix.just` therefore runs `nix build`,
-  `nixos-rebuild`, and `home-manager switch`. The `nhm`/`nos` recipes hand build and activation to
-  `nh`, which calls plain `nix build` itself and elevates on its own, so there is no second
-  evaluator — but nh's own `--dry` builds for real and only skips activation, so the cheap preview
-  stays `njust os-build --dry-run`. `features/hm-njust/home.nix` no longer installs
+  measured here (appendix). The fast clients were culled on those numbers: the Lix-linked
+  evaluator keeps a flat ~2.3GB floor whatever the host and spills 0.7–1.0GB into swap under the
+  cap, saving seconds on methyl and running _slower_ on propyl; `nix-fast-build` delegated to it
+  and inherited the cost, and neither tool activates a system generation, so a rebuild needs
+  `nixos-rebuild` regardless. `nix.just` therefore runs `nix build`, `nixos-rebuild`, and
+  `home-manager switch`. The `nhm`/`nos` recipes hand build and activation to `nh`, which calls
+  plain `nix build` itself and elevates on its own, so there is no second evaluator — but nh's own
+  `--dry` builds for real and only skips activation, so the cheap preview stays
+  `njust os-build --dry-run`. `features/hm-njust/home.nix` no longer installs
   `pkgs.nix-fast-build` / `pkgs.nix-eval-jobs`. `bootstrap.sh` uses `nixos-rebuild` inside a scope
   and nothing else.
-- **One attribute per process.** A single expression holding every config is the higher-memory shape
-  ("More cores, same RAM"), and `nix-fast-build`'s pipelining was never affordable here: each worker
-  is a separate Nix process, so a pair cost 4.7GB cold.
+- **One attribute per process.** A single expression holding every config is the higher-memory
+  shape (appendix), and `nix-fast-build`'s pipelining was never affordable here: each worker is a
+  separate Nix process, so a pair cost ~4.7GB cold.
 - Parallel evaluation is Determinate-only — `eval-cores` and `parallel-eval.cc` are not in
   [NixOS/nix](https://github.com/NixOS/nix) or [Lix](https://github.com/lix-project/lix), whose
   evaluator stays single-threaded (upstream multi-threaded eval,
-  [NixOS/nix#8711](https://github.com/NixOS/nix/pull/8711), regresses and is unmerged) — so there is
-  nothing to configure on this flake's upstream Nix. `eval-cache` is universal and defaults to
+  [NixOS/nix#8711](https://github.com/NixOS/nix/pull/8711), regresses and is unmerged) — so there
+  is nothing to configure on this flake's upstream Nix. `eval-cache` is universal and defaults to
   `true`.
-- `GC_INITIAL_HEAP_SIZE=2G` (what `nix.just`'s dry-run sets) is not a RAM hammer: 2362MB with it
-  against 2375MB without, swap 0 both ways. Boehm reserves address space and only faults pages it
-  actually uses.
+- `GC_INITIAL_HEAP_SIZE=2G` (what `nix.just`'s dry-run sets) is not a RAM hammer: Boehm reserves
+  address space and only faults pages it actually uses (measured: swap 0 and near-identical peaks
+  with and without — appendix).
 
 ## User-facing ergonomics
 
@@ -465,7 +421,7 @@ flowchart LR
   E3["nix build .#homeConfigurations.&lt;user&gt;@&lt;host&gt;.activationPackage"] --> HC["HM activation derivation"]
   E4["bootstrap.sh &lt;host&gt;"] --> RB["systemd-run --user --scope (MemoryMax=3072M)<br/>sudo nixos-rebuild boot --install-bootloader<br/>+ registry urls/keys via --option"]
   E5["tack update [PIN]"] --> UP[".tack/pins.toml → .tack/pins.lock.json;<br/>a frozen pin moves only by a deliberate rev edit"]
-  E6["bootstrap.sh --standalone [--install] [--rebind[=DIR]]"] --> IN["pinned upstream installer, ostree plan:<br/>--enable-flakes, --persistence <dir> for a relocated store,<br/>then extra-trusted-users + nix-daemon restart;<br/>--rebind refused once nix is on PATH"]
+  E6["bootstrap.sh --standalone [--install] [--rebind[=DIR]]"] --> IN["upstream installer, ostree plan:<br/>--enable-flakes, --persistence <dir> for a relocated store,<br/>then extra-trusted-users + nix-daemon restart;<br/>--rebind refused once nix is on PATH"]
   E7["credsctl (on PATH)<br/>list, encrypt, decrypt [--env], rm, init [--from-ssh], keys, get,<br/>set, rekey, recipients, protected, verify"] --> CR["credential records, one file each<br/>name.cred = systemd-creds, sealed to this machine<br/>name.sops.json / name.sops.yaml = sops, portable"]
   E8["nix run .#apps.&lt;system&gt;.cache-check &lt;host&gt;"] --> CF["eval-only cache pre-flight (lib/cache-check.sh):<br/>which caches the host's enabled features require<br/>but do not substitute from"]
   E9["nix run .#apps.&lt;system&gt;.style"] --> ST["lib/style.sh: every .nix through alejandra + statix,<br/>every .sh/.bats through shfmt + shellcheck, markdown through oxfmt (.ank excluded)<br/>tools from the app's runtimeInputs, not the host profile"]
@@ -476,7 +432,7 @@ flowchart LR
 ```
 
 `bootstrap.sh --standalone` is the host-side bootstrap for a machine that is not NixOS. It runs the
-pinned upstream installer with the **`ostree` plan** (the plan for immutable root filesystems),
+upstream installer with the **`ostree` plan** (the plan for immutable root filesystems),
 `--enable-flakes`, and `--persistence <dir>` when `--rebind` names the volume the store should live
 on — the installer owns the `/nix` bind mount, so this repo writes no `nix.mount` unit. It then
 appends `extra-trusted-users` for the invoking user, because caches injected with `--option` are
@@ -485,12 +441,11 @@ step that did not take effect cannot report success.
 
 It installs only when `nix` is not on PATH, and `--rebind` is refused past that point — the store
 bind only happens while the installer is running, so a flag that could silently do nothing is
-refused instead. A box that already has Determinate Nix is cleared by hand first, through
-Determinate's own uninstaller, which records its actions in `/nix/receipt.json`
-(including the `/nix` mount it created):
+refused instead. A box that already has a Nix install is cleared by hand first, through
+the installer's own uninstaller:
 
 ```bash
-sh <(curl -s https://install.determinate.systems/nix) uninstall
+/nix/nix-installer uninstall
 ./bootstrap.sh --standalone --install josh@bazzite
 ```
 
@@ -559,22 +514,27 @@ that file under a `~/.config` this repo keeps `0700`. KDE's own askpass call is
 that raises a dialog on demand.
 
 xilo's seam is one line: `features/hm-xilo` adds `xilo-wrapped` beside upstream's own
-`programs.xilo` package, and that wrapper asks `credsctl list` for the records it still needs — no
-store path of its own — then execs `credsctl decrypt --env <those names> -- <the upstream CLI>`, a
-name plus its suffix picking the backend, filling only the variables it did not already have. A
-suffix on a name names the backend,
-so `XILO_URL.sops.json` is preferred over `XILO_URL.cred` for the same key, and a bundle record
-(`XILO.sops.json`, whose field names are the variables) fills every key nothing else covers. That is
-the reason to prefer sops here: one decrypt fills the whole set, where systemd-creds costs one
-decrypt per secret; systemd-creds stays the backend for secrets a unit mounts. Listing is why the
-wrapper and `credsctl` agree without either knowing the other: `CREDS_DIR`, `CREDS_ROOT` and
-`CREDENTIALS_DIRECTORY` all reach `xilo-wrapped` through `credsctl`, and a unit still sets
-`CREDENTIALS_DIRECTORY` (its `CredKey`/`CredExec` chain) rather than `CREDS_DIR`. With no record or an
-unreadable store the environment passes through untouched and xilo's own saved profile authenticates,
-so plain `xilo` is never shadowed; a record that exists but cannot be decrypted stops the run rather
-than running xilo on a credential that is not live. hm-creds is a host's own line to write — the
-feature list is the gate, no enable flag — so a host that lists hm-xilo alone gets one stderr line
-naming the fallback instead of a wrapper that quietly ignores its records.
+`programs.xilo` package. The wrapper asks `credsctl list` for the records it still needs — no
+store path of its own — then execs `credsctl decrypt --env <those names> -- <the upstream CLI>`,
+filling only the variables xilo did not already have.
+
+**Backend choice.** A suffix on a name names the backend, so `XILO_URL.sops.json` is preferred
+over `XILO_URL.cred` for the same key, and a bundle record (`XILO.sops.json`, whose field names
+are the variables) fills every key nothing else covers. That is the reason to prefer sops here: one
+decrypt fills the whole set, where systemd-creds costs one decrypt per secret; systemd-creds stays
+the backend for secrets a unit mounts.
+
+**Why listing makes the two agree.** `CREDS_DIR`, `CREDS_ROOT` and `CREDENTIALS_DIRECTORY` all
+reach `xilo-wrapped` through `credsctl`, so the wrapper and `credsctl` agree without either knowing
+the other, and a unit still sets `CREDENTIALS_DIRECTORY` (its `CredKey`/`CredExec` chain) rather
+than `CREDS_DIR`.
+
+**Failure semantics.** With no record or an unreadable store the environment passes through
+untouched and xilo's own saved profile authenticates, so plain `xilo` is never shadowed; a record
+that exists but cannot be decrypted stops the run rather than running xilo on a credential that is
+not live. hm-creds is a host's own line to write — the feature list is the gate, no enable flag —
+so a host that lists hm-xilo alone gets one stderr line naming the fallback instead of a wrapper
+that quietly ignores its records.
 
 The gate pins all of it: `tests/creds.bats` and `tests/creds-sops.bats` drive the scripts against
 PATH stubs that record argv — the flags `systemd-creds`, `sops`, `age-keygen` and `ssh-to-age`
@@ -588,3 +548,76 @@ modules that ship them, which is where shellcheck, the shipped `runtimeInputs` (
 `ssh-to-age` for `credsctl`, and no askpass helper among them) and xilo's baked
 store path are proved — a wrapper whose store-path marker survived would exec a literal nothing can
 run, and it fails the gate instead of a person's first push.
+
+## Appendix — Build RAM measurements (historical)
+
+Snapshot from one 3-core box (~4.6GB free), measured with Determinate Nix 3.21.7 unless noted.
+The host has since moved on (`nix --version` reports 2.35.4), so **re-measure with
+`tests/build-harness.sh` before quoting any figure here**; the rules in "Build RAM" above do not
+depend on them. The colder figures came from a probe harness that since left the tree; they stand
+as measurements, not as a tool that ships.
+
+### Cold eval peaks
+
+methyl 2365MB/13s, methyl-nixos 2261MB/23s, propyl 2284MB/12s, the standalone activation package
+1325MB/8s, with the daemon holding ~1.15GB throughout. A 2048MB cap let the methyl eval through at
+1845MB — close enough to the limit that a colder run can be killed, which is why the scope is
+3072MB.
+
+### Eval cache
+
+Warming the eval cache moved methyl to 2364MB/12s against 2363MB/13s cold — no lever for a NixOS
+config.
+
+### Attribution
+
+For methyl the spine (module evaluation alone, `.config.system.stateVersion`) is 229MB, the
+installed package list (`.config.environment.systemPackages`) is 1475MB, `.config.warnings` is
+2067MB and the toplevel is 2363MB. For the standalone profile the spine is 200MB, HM's warnings
+202MB, the activation package 1324MB, and the wrapped Ghostty package alone 446MB.
+
+### Cores and parallelism
+
+| what                                                      | peak   | swap   | wall         |
+| --------------------------------------------------------- | ------ | ------ | ------------ |
+| one host config, cold, `eval-cores 0`                     | 2363MB | 0MB    | 13s          |
+| all three configs in one expression, cold, `eval-cores 0` | 3063MB | 1000MB | 37s          |
+| the same, `eval-cores 4`                                  | 3063MB | 729MB  | 32s          |
+| two `nix-eval-jobs` processes side by side, cold          | 4743MB | 2048MB | 21s (killed) |
+| the same pair with the eval cache warm                    | 3807MB | 1500MB | 17s (killed) |
+
+- [Discourse](https://discourse.nixos.org/t/parallel-evaluation-comes-to-determinate-nix/68934)
+  reports the same worker-isolation wall for a multi-config CI flake.
+- Determinate's
+  [parallel evaluation](https://determinate.systems/blog/parallel-nix-eval) shares a single
+  evaluator heap, so `--option eval-cores 4` cost the same 3063MB and saved 5s. A NixOS toplevel is
+  mostly a serial thunk chain, so the win is ~13% rather than the 4x reported for `nix flake show`.
+
+### Which evaluator
+
+Same attribute (methyl's toplevel), three evaluators, each run directly inside the scope, cap
+3000MB so swap stayed 0. Determinate 3.21.7 wraps Nix 2.34.8; the Lix CLI here is 2.95.4.
+
+| evaluator                           | one config       | all configs in one process               | cheap suite |
+| ----------------------------------- | ---------------- | ---------------------------------------- | ----------- |
+| upstream Nix 2.34.9 (`nixpkgs#nix`) | **1712MB / 10s** | **3062MB / 29s** (swap 573MB)            | 10-55MB     |
+| Determinate Nix 3.21.7              | 2363MB / 12s     | 3063MB / 37s cold, 32s at `eval-cores 4` | 16-48MB     |
+| Lix 2.95.4 CLI                      | 2163MB / 11s     | 4204MB / 55s (swap 1699MB)               | 0-10MB      |
+
+Upstream won both axes on this flake: ~650MB less per config than Determinate and ~1.1GB less on a
+bulk eval, at the lowest wall time.
+
+### Per-host dry-run peaks
+
+Scoped at 2560MB (`MemoryHigh=2304MB`, `MemorySwapMax=1280MB`) through `tests/build-harness.sh`:
+
+| host                       | `nix build --dry-run` (what `njust` runs) | `nix-eval-jobs`, now removed |
+| -------------------------- | ----------------------------------------- | ---------------------------- |
+| methyl                     | **1698MB / 0MB swap / 22s**               | 2306MB / 1047MB swap / 18s   |
+| methyl-nixos               | 1556MB / 0MB / 15s                        | 2305MB / 680MB swap / 16s    |
+| propyl                     | 1488MB / 0MB / 9s                         | 2304MB / 783MB swap / 17s    |
+| josh@methyl-bazzite (home) | 980MB / 0MB / 6s                          | 1832MB / 0MB / 9s            |
+
+### GC_INITIAL_HEAP_SIZE
+
+`GC_INITIAL_HEAP_SIZE=2G` measured 2362MB against 2375MB without it, swap 0 both ways.

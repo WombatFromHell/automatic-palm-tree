@@ -1,5 +1,8 @@
 # TEST_DESIGN — eval-only suite
 
+Last grounded 2026-12-06 @ 6b1fd0d. Suite inventories re-checked then; assertion floors live in
+`tests/suite-ledger.txt` and are never restated here.
+
 ## Contents
 
 Live outline with line numbers: `grep -n '^#' TEST_DESIGN.md`.
@@ -207,18 +210,18 @@ derived with `SSH_TO_AGE_PASSPHRASE` exported (the variable ssh-to-age actually 
 absent, where the read must fail and nothing may be written — so the suite pins which input a unit
 has and a terminal does not.
 
-`tests/xilo.bats` runs `features/hm-xilo/xilo.sh` with `XILO_PROGRAM` standing in for the CLI, so the
-seam is asserted from the outside: the wrapper picks one file per key in priority order (`.sops.json`
-ahead of `.sops.yaml`, `.cred` last), adds the bundle record `XILO.sops.json`/`XILO.sops.yaml` in any
-case once, fills only the variables xilo did not already have, then execs `credsctl decrypt --env
-<names> -- <CLI>` so credsctl decrypts and the CLI inherits the variables — argv, the child's
-environment, and the CLI's exit status are asserted against a stub CLI, never inferred. The wrapper
-names no `systemd-creds`, KWallet, `SSH_ASKPASS` or `DISPLAY`, which is asserted by grepping the script
-itself; with no `credsctl` on PATH the environment passes through untouched, the fallback that keeps
-plain `xilo` unshadowed. The store path the _shipped_ form bakes in is `tests/shellwrap.nix`'s job: it
-builds hm-xilo's own wrapper over a placeholder CLI and asserts the `__XILO_PROGRAM__` marker was
-substituted, so a wrapper that execs a literal nothing can run fails the gate instead of a person's
-first `xilo push`.
+The wrapper's behaviour is specified in DESIGN.md's credential-records section; this paragraph
+lists only what the gate proves. `tests/xilo.bats` runs `features/hm-xilo/xilo.sh` with
+`XILO_PROGRAM` standing in for the CLI, so the seam is asserted from the outside: the wrapper picks
+one file per key in priority order (`.sops.json` ahead of `.sops.yaml`, `.cred` last), adds the
+bundle record `XILO.sops.json`/`XILO.sops.yaml` in any case once, fills only the variables xilo did
+not already have, then execs `credsctl decrypt --env <names> -- <CLI>` — argv, the child's
+environment, and the CLI's exit status asserted against a stub CLI, never inferred. The wrapper
+names no `systemd-creds`, KWallet, `SSH_ASKPASS` or `DISPLAY`, asserted by grepping the script
+itself; with no `credsctl` on PATH the environment passes through untouched. The store path the
+_shipped_ form bakes in is `tests/shellwrap.nix`'s job: it builds hm-xilo's own wrapper over a
+placeholder CLI and asserts the `__XILO_PROGRAM__` marker was substituted, so a wrapper that execs
+a literal nothing can run fails the gate instead of a person's first `xilo push`.
 
 The llama/strata cluster proves one inference host at three tiers: `llamaswap.nix`, `llama.nix`
 and `strata.nix` are value-tier attrs merged into `suite.nix` (the router's schema, the

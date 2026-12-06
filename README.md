@@ -26,11 +26,11 @@ features it wants; the loader discovers it and emits `nixosConfigurations.<host>
 
 `bootstrap.sh` passes the registry caches as `--option extra-substituters` and
 `--option extra-trusted-public-keys`, so a fresh machine fetches instead of compiling; `--option`
-survives `sudo` and needs no trusted user. The `--standalone` form installs Nix through the pinned
+survives `sudo` and needs no trusted user. The `--standalone` form installs Nix through the
 upstream installer, adds the invoking user to `extra-trusted-users`, and restarts `nix-daemon`.
 `--install` also installs Home Manager, from the release the flake pins. `--rebind <dir>` puts the
-store on a persistence volume, and is refused once `nix` is on PATH — clear an existing Determinate
-install first with `sh <(curl -s https://install.determinate.systems/nix) uninstall`. With no
+store on a persistence volume, and is refused once `nix` is on PATH — clear an existing Nix
+install first with `/nix/nix-installer uninstall`. With no
 target it prints one status line and stops; `--help` prints the usage.
 
 Day 2 onward, once Nix is installed:
