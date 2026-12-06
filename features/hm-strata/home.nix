@@ -27,6 +27,7 @@
 # (a full network clone, which fails under pure builds); ./_package.nix hands it over via
 # -DSTRATA_GGML_DIR so native experts compile offline. It is frozen with the strata pin: the
 # patchset and both engines are cut against these two revs.
+# Neither pin carries an updater script: a bump is a hand decision gated on all 5 patches applying.
 #
 # The tuning tables stay opt-in: STRATA_HIPBLASLT_TABLE=on (or the run config's hipblaslt_table) is
 # what uses them. Upstream leaves them off outside gfx1151 because a table chooses which hipBLASLt
