@@ -484,6 +484,7 @@ the suite is governed by five rules.
   module already covers gets deleted, not kept "for now" — coverage is counted once, in the suite
   that carries it. A hand-run tool survives only when it proves something no ledgered suite can (a
   host's real store, a measurement) and is named in a doc or ADR, so it cannot drift orphaned.
+
 ## The VM tier, outside the gate
 
 `tests/vm-lib.bash` holds the harness; `tests/vm-run.sh` is the gate that runs the VM suites, and it

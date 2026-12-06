@@ -68,7 +68,6 @@
 
   unitName = escapeSystemdPath;
 in {
-
   # -> attrset for `fileSystems`, read from a host's terraform.json recipe (ADR-62773e12d275).
   # The recipe is the layout terraform.sh reproduces, so the partition mounts come from it instead
   # of being hand-written beside it: the mount point is the key, the label names the device, `fs`
