@@ -136,10 +136,10 @@ fetch_mode = "build"
 frozen = "4eb6ed46cd9ab9f10ed80a97fde465c574bbb527"
 
 [inputs.strata]
-url = "github:nasone32/Strata-EXL3-fork?rev=00a620eed28bbb64bbbed9f1878141b609bd85f3"
+url = "github:nasone32/Strata-EXL3-fork?rev=0fb09d2d2a3cdb51287ccb5b60c102b7b13be0bc"
 type = "fetch"
 fetch_mode = "build"
-frozen = "00a620eed28bbb64bbbed9f1878141b609bd85f3"
+frozen = "0fb09d2d2a3cdb51287ccb5b60c102b7b13be0bc"
 
 [inputs.strata-ggml]
 url = "github:ggml-org/llama.cpp?rev=3cf03257f219afbe7334045ff7c6a06ac68c627d"
