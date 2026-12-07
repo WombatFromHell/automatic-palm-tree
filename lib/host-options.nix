@@ -14,6 +14,9 @@ let
   hostFacts = {
     system = lib.mkOption {
       type = lib.types.str;
+      # Every host here is x86_64-linux (DESIGN.md, Input boundary); a host targeting
+      # another system overrides this. One default instead of restating it per file.
+      default = "x86_64-linux";
       description = "System architecture (e.g., x86_64-linux).";
     };
     isNixOS = lib.mkOption {

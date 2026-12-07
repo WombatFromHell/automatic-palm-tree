@@ -17,7 +17,6 @@ in
     hostLib.profiles ./methyl-base ["standalone"]
     ++ [
       {
-        system = "x86_64-linux";
         features = [
           "hm-dsh"
           "hm-iets"

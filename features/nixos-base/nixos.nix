@@ -35,7 +35,7 @@
     # used -- upstream's module installs tack 1.x, whose CLI has no `tag`/`tags_from`.
     ++ lib.optionals
     (pkgs.stdenv.hostPlatform.isx86_64 && lib.elem "tack" config.flakeCache.enable)
-    [pkgs.flakePackages.tack.x86_64-linux.tack];
+    [pkgs.flakePackages.tack.${pkgs.stdenv.hostPlatform.system}.tack];
 
   # A host that turns the cache off gets the registry's warning, not a silent slow build.
   flakeCache.required.tack = pkgs.stdenv.hostPlatform.isx86_64;

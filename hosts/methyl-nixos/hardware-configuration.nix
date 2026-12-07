@@ -19,6 +19,4 @@
   # house convention is `nixos-generate-config --no-filesystems`: regenerating with filesystems
   # would name partitions by UUID, which terraform.sh refuses to format (ADR-e14303caba55).
   swapDevices = [];
-
-  nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
 }

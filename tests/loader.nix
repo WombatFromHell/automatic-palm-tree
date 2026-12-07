@@ -238,6 +238,14 @@ in {
     expr = fixtureHosts.discoveredHosts.flat.adminUsernames;
     expected = ["alice"];
   };
+
+  # A host record that omits `system` must inherit the schema default rather than
+  # failing validation: every host here is x86_64-linux, so restating it per file
+  # is noise the option schema owns once.
+  testHostRecordWithoutSystemDerivesDefault = {
+    expr = fixtureHosts.discoveredHosts.defaultsys.system;
+    expected = "x86_64-linux";
+  };
   testDirectoryHostAutoDiscoversItsModuleFiles = {
     expr = fixtureHosts.discoveredHosts.dirhost.nixosModules;
     expected = [./fixtures/hosts/dirhost/nixos.nix];

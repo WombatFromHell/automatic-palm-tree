@@ -34,5 +34,5 @@
     # side guards the arch only. `programs.tack.enable` is never used -- home-manager release-26.05
     # has no tack module, and nixpkgs' one installs tack 1.x, whose CLI has no `tag`/`tags_from`.
     ++ lib.optionals pkgs.stdenv.hostPlatform.isx86_64
-    [pkgs.flakePackages.tack.x86_64-linux.tack];
+    [pkgs.flakePackages.tack.${pkgs.stdenv.hostPlatform.system}.tack];
 }

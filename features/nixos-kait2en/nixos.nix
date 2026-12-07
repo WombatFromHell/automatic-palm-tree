@@ -16,6 +16,7 @@
   inputs,
   lib,
   config,
+  pkgs,
   ...
 }: let
   cfg = config.features.kait2en;
@@ -25,10 +26,10 @@
   # does not participate in any outPath, so the cached paths are the same as with plain
   # legacyPackages.
   kait2enPkgs = import inputs.kait2en.inputs.nixpkgs {
-    system = "x86_64-linux";
+    system = pkgs.stdenv.hostPlatform.system;
     config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) ["brcm-firmware"];
   };
-  kait2enLib = inputs.kait2en.lib.x86_64-linux;
+  kait2enLib = inputs.kait2en.lib.${pkgs.stdenv.hostPlatform.system};
   inherit (kait2enLib) kait2enKernel;
 in {
   # The model-agnostic baseline (boot params, cdc_mbim blacklist, redistributable firmware,

@@ -24,6 +24,4 @@
   # Generated with `nixos-generate-config --no-filesystems`.
 
   swapDevices = [];
-
-  nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
 }

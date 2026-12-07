@@ -96,6 +96,11 @@ hide behind a missing check.
 Host files are records, not modules. They are validated against the schema, so an unsupported
 field is an error naming the option, and a derived field cannot be authored.
 
+`system` defaults to `x86_64-linux` in the option schema, so host files do not restate it; a
+host targeting another system overrides the default. A regenerated `hardware-configuration.nix`
+may carry `nixpkgs.hostPlatform` again — it is `mkDefault` and redundant with the package set
+the builders import, so it cannot conflict.
+
 ```mermaid
 flowchart LR
   A["&lt;host&gt;.nix<br/>{system, isNixOS, users, features, modules}"] --> V["hostOptions validation"]
