@@ -110,7 +110,9 @@ tests/strata.nix attrs 17
 # 6 -> 4: contributed models stopped being eval data (backends write fragments from userspace files),
 # so the entry, null-drop and orphan-refusal attrs went; what remains is the unit, the scalars the
 # main config carries, the defaults, and the switch.
-tests/llamaswap.nix attrs 4
+# 4 -> 5: the router host ships llama-swap-unload (globalTTL is 0, so VRAM is only reclaimed on
+# demand): one guard proving the tool and that it points at the router's own address.
+tests/llamaswap.nix attrs 5
 # then 32 -> 34: the suite already counted 34 assert_* calls at HEAD with the floor left behind.
 # Floors ratchet up, so the ledger moves with the suite rather than the suite being trimmed.
 # 34 -> 36: the config dir became a runtime concern ($HOME/.config/strata, STRATA_CONFIG_DIR

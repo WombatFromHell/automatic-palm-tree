@@ -85,7 +85,14 @@ in {
     # shortcut: the Go build reads go.mod/go.sum from a fetched source (import from derivation),
     # so iets defers the whole eval to standard nix on router hosts; upgrade by vendoring it with
     # an explicit goModules path.
-    home.packages = lib.optionals cfg.active [pkgs.unstable.llama-swap];
+    # globalTTL defaults to 0, so nothing reclaims VRAM on its own: llama-swap-unload frees every
+    # loaded model gracefully (cmdStop + unloadTimeout) with the router staying up.
+    home.packages = lib.optionals cfg.active [
+      pkgs.unstable.llama-swap
+      (pkgs.writeShellScriptBin "llama-swap-unload" ''
+        exec ${lib.getExe pkgs.curl} -sfX POST http://${cfg.bindAddress}:${toString cfg.port}/api/models/unload
+      '')
+    ];
     systemd.user.services.llama-swap = lib.mkIf cfg.active {
       Unit.Description = "llama-swap model router";
       Install.WantedBy = ["default.target"];

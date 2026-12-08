@@ -69,4 +69,13 @@ in {
       && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-strata"] {})).home.packages "llama-swap";
     expected = true;
   };
+  # globalTTL is 0, so nothing reclaims VRAM on its own: the router host ships the unload tool,
+  # wired to this router's address.
+  testRouterHostShipsTheUnloadTool = {
+    expr =
+      lib.any
+      (p: s.pkgName p == "llama-swap-unload" && lib.hasInfix "http://127.0.0.1:9931/api/models/unload" p.drvAttrs.text)
+      cfg.home.packages;
+    expected = true;
+  };
 }
