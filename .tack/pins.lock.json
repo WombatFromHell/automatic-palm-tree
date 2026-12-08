@@ -21,7 +21,7 @@
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pi": "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
-    "strata": "github:nasone32/Strata-EXL3-fork?rev=0fb09d2d2a3cdb51287ccb5b60c102b7b13be0bc",
+    "strata": "github:nasone32/Strata-EXL3-fork?rev=b84fe266cb3299612befaf7c0ccc9f91b66a944c",
     "strata-ggml": "github:ggml-org/llama.cpp?rev=3cf03257f219afbe7334045ff7c6a06ac68c627d",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
@@ -221,12 +221,12 @@
     "type": "github",
     "owner": "nasone32",
     "repo": "Strata-EXL3-fork",
-    "rev": "0fb09d2d2a3cdb51287ccb5b60c102b7b13be0bc",
-    "narHash": "sha256-AfsTFrCyUIWxVA5I7L+mh6JtNAALU1X76bdCSsDqK1k=",
-    "lastModified": 1796645958,
+    "rev": "b84fe266cb3299612befaf7c0ccc9f91b66a944c",
+    "narHash": "sha256-ZL2rpf6E2w/UFVg9IkHue5+Tnmx4mDfXFnnEnZvzdyU=",
+    "lastModified": 1796667209,
     "archive": {
-      "hash": "sha256-1vwvn3gkK0XB9irXYT1TnCan1Sfs3AjKqgTUAzgIJZ8=",
-      "outHash": "sha256-Fsso5VVrznpGsw78dspbd1EcMNaRg1Jabpytw1sR+FM="
+      "hash": "sha256-cr/SQJUWbK+wS4hcP+MGgxpb4/w6CrocFAQ3VOvYEXM=",
+      "outHash": "sha256-zj9VPIyOCb6MOBozQAvZi5mWJLxLv//7Zdv1GvUWdPo="
     },
     "public": true
   },

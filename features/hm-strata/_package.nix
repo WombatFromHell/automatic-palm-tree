@@ -1,7 +1,8 @@
 # 'hm-strata's engine: both EXL3 engines built from the pinned Strata-EXL3-fork rev, the repo's
 # patchset applied fail-fast, ROCm from nixpkgs and ggml from its own pin, so the sandbox fetches
-# nothing. The two scripts that serve the engines (strata-exl3-run, strata-exl3-setup -- the fork
-# flake's apps, converted) ship in the same output, over the patched tree they run from.
+# nothing. The three wrappers -- strata-exl3-run and strata-exl3-setup (the fork flake's apps,
+# converted) plus strata-exl3-gguf-to-mtp-rt (patch 0006's extractor) -- ship in the same output,
+# over the patched tree they run from.
 {
   lib,
   stdenv,
@@ -14,8 +15,8 @@
   pythonEnv,
   gpuTargets,
 }: let
-  # The pin lives in .tack/pins.toml and pins.lock.json, frozen by rev; update.sh moves it only
-  # when the whole patchset still applies to the new upstream HEAD.
+  # The pin lives in .tack/pins.toml and pins.lock.json, frozen by rev; it moves only by a
+  # deliberate rev edit there plus `tack update strata`, once the whole patchset still applies.
   pin = tackPins._meta.strata;
 
   # nixpkgs ships ROCm as separate store paths, so the single root the flake's setup.py probe
@@ -83,8 +84,11 @@ in
       # the build instead of leaving a half-applied tree.
       patchPhase = ''
         runHook prePatch
-        for p in ${./patches/0001-nix-apps.patch} ${./patches/0002-chat-template.patch} ${./patches/0003-run-exl3-config-port.patch} ${./patches/0004-launcher-config-passthrough.patch} ${./patches/0005-readme.patch}; do
+        patches="${./patches/0001-nix-apps.patch} ${./patches/0002-chat-template.patch} ${./patches/0003-run-exl3-config-port.patch} ${./patches/0004-launcher-config-passthrough.patch} ${./patches/0005-readme.patch} ${./patches/0006-mtp-gguf-to-rt.patch}"
+        for p in $patches; do
           git apply --check "$p"
+        done
+        for p in $patches; do
           git apply "$p"
         done
         runHook postPatch
@@ -117,12 +121,19 @@ in
         cp build-hip-exl3/strata "$out/bin/strata"
         cp build-qwen4-exl3-hip/strata "$out/bin/strata-qwen4"
 
-        # The patched tree ships read-only: the two scripts run tools/ and serve/ from it at
+        # The patched tree ships read-only: the wrappers run tools/ and serve/ from it at
         # runtime. The build dirs stay out -- they are gigabytes of objects, not runtime.
         mkdir -p "$out/src"
         for f in *; do
           case "$f" in build-hip-exl3|build-qwen4-exl3-hip) ;; *) cp -R "$f" "$out/src/" ;; esac
         done
+
+        # tools/mtp_gguf_to_exl3_mtp_rt.py reads GGUFs through llama.cpp's gguf-py, which
+        # _paths.py looks for at <src>/third_party/llama.cpp/gguf-py. The build dirs (where CMake
+        # fetched it) stay out of $out/src, so the pinned tree's copy -- pure Python + numpy, and
+        # pythonEnv already carries numpy -- is placed where the tool looks for it.
+        mkdir -p "$out/src/third_party/llama.cpp"
+        cp -R ${tackPins.strata-ggml}/gguf-py "$out/src/third_party/llama.cpp/gguf-py"
 
         # server.py reads BUILD.json beside the engine for the version it shows (best-effort, and
         # the tree ships none), so the project's own CMake version is what goes in that file.
@@ -172,7 +183,16 @@ in
           "$py" "$root/src/tools/exl3/mtp_exl3_to_rt.py" --model-dir "$dir" --out "$dir/mtp-rt"
         fi
         STRATA-SETUP
-        chmod +x "$out/bin/strata-exl3-run" "$out/bin/strata-exl3-setup"
+
+        # Patch 0006's GGUF -> mtp-rt extractor, same root trick; the refuse-without---force
+        # policy is the tool's own, so every flag passes through. CPU-only, no ROCm env.
+        cat >"$out/bin/strata-exl3-gguf-to-mtp-rt" <<'STRATA-GGUF'
+        #!/bin/bash
+        set -eu
+        root="$(dirname "$(readlink -f "$0")")/.."
+        exec ${pythonEnv}/bin/python "$root/src/tools/mtp_gguf_to_exl3_mtp_rt.py" "$@"
+        STRATA-GGUF
+        chmod +x "$out/bin/strata-exl3-run" "$out/bin/strata-exl3-setup" "$out/bin/strata-exl3-gguf-to-mtp-rt"
         runHook postInstall
       '';
 
@@ -190,15 +210,20 @@ in
         done
         head -c4 "$out/bin/strata" | grep -q ELF
         head -c4 "$out/bin/strata-qwen4" | grep -q ELF
-        for f in tools/run_exl3.py tools/exl3/tokenizer_to_pack.py tools/exl3/mtp_exl3_to_rt.py setup.py serve/server.py; do
+        for f in tools/run_exl3.py tools/exl3/tokenizer_to_pack.py tools/exl3/mtp_exl3_to_rt.py tools/mtp_gguf_to_exl3_mtp_rt.py tools/test_mtp_gguf_to_exl3_mtp_rt.py setup.py serve/server.py; do
           [ -f "$out/src/$f" ] || { echo "strata: the src tree is missing $f" >&2; exit 1; }
         done
         # Patch 0003 is the one that gives run_exl3.py its --config reuse path; if it did not
         # land, the tree this ships cannot serve a run config.
         grep -q -- '--config' "$out/src/tools/run_exl3.py" || { echo "strata: patch 0003 did not land" >&2; exit 1; }
-        bash -n "$out/bin/strata-exl3-run"
-        bash -n "$out/bin/strata-exl3-setup"
+        for w in strata-exl3-run strata-exl3-setup strata-exl3-gguf-to-mtp-rt; do bash -n "$out/bin/$w"; done
         grep -q '"version"' "$out/bin/BUILD.json"
+        # Patch 0006's extractor ships with its tests: the unit cases are synthetic and run in
+        # the sandbox, the three integration cases skip themselves when no MTP GGUF / known-good
+        # mtp-rt is on disk. Running them also proves gguf-py resolved inside $out/src, because
+        # the test module imports it at load time.
+        ${pythonEnv}/bin/python "$out/src/tools/test_mtp_gguf_to_exl3_mtp_rt.py"
+
         runHook postInstallCheck
       '';
 
