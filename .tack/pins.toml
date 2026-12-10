@@ -135,14 +135,6 @@ type = "fetch"
 fetch_mode = "build"
 frozen = "4eb6ed46cd9ab9f10ed80a97fde465c574bbb527"
 
-[inputs.strata]
-url = "github:Niko1221/Strata?rev=3c18849d1ec6a9d737c05a691b0f339f502da6e5"
-type = "fetch"
-fetch_mode = "build"
-frozen = "3c18849d1ec6a9d737c05a691b0f339f502da6e5"   # base of the exl3-port series; never moves until the series is regenerated (A4)
-
-[inputs.strata-ggml]
-url = "github:ggml-org/llama.cpp?rev=3cf03257f219afbe7334045ff7c6a06ac68c627d"
-type = "fetch"
-fetch_mode = "build"
-frozen = "3cf03257f219afbe7334045ff7c6a06ac68c627d"
+[inputs.strata-exl3]
+url = "github:WombatFromHell/strata-exl3-rdna4-patches"
+frozen = "a20bd4b6f05fe11bca2d0fa6188773f563a08b00"

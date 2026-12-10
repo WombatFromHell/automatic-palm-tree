@@ -19,15 +19,13 @@
 # user's to make.
 #
 # Pin requirements (.tack/pins.toml): `strata` is the engine's SOURCE, not a release asset --
-# ./_package.nix compiles both EXL3 engines (generic `strata` + `strata-qwen4` with
-# -DSTRATA_QWEN4_35B=ON) from it. The five-patch series in ./patches/ (the --config reuse path) is
-# applied inside the derivation with plain `git apply` and is cut on top of 00a620e, so the pin is
-# frozen: `tack update` must never move the base under the series. `strata-ggml` is the exact
-# llama.cpp commit (3cf03257) the fork would otherwise FetchContents-clone inside the derivation
-# (a full network clone, which fails under pure builds); ./_package.nix hands it over via
-# -DSTRATA_GGML_DIR so native experts compile offline. It is frozen with the strata pin: the
-# patchset and both engines are cut against these two revs.
-# Neither pin carries an updater script: a bump is a hand decision gated on all 5 patches applying.
+# ./_package.nix compiles the engines (generic `strata`, `strata-exl3`, and `strata-exl3-qwen4`
+# with -DSTRATA_EXL3_QWEN4_35B=ON) from it. The exl3-port series in ./patches/ (see its README)
+# is applied inside the derivation with sequential plain `git apply` on top of base 3c18849d1
+# (Niko1221/Strata main), so the pin is frozen: `tack update` must never move the base under the
+# series -- it moves only when the series is regenerated against a new base. A release build links
+# no ggml at all (the vendored third_party tree is a test oracle), so there is no second pin.
+# Neither file carries an updater script: a bump is a hand decision gated on the whole series applying.
 #
 # The tuning tables stay opt-in: STRATA_HIPBLASLT_TABLE=on (or the run config's hipblaslt_table) is
 # what uses them. Upstream leaves them off outside gfx1151 because a table chooses which hipBLASLt
