@@ -18,14 +18,14 @@
 # settings.json, and only that root's own layout (Strata-data -> models/Strata-data) is the
 # user's to make.
 #
-# Pin requirements (.tack/pins.toml): `strata` is the engine's SOURCE, not a release asset --
-# ./_package.nix compiles the engines (generic `strata`, `strata-exl3`, and `strata-exl3-qwen4`
-# with -DSTRATA_EXL3_QWEN4_35B=ON) from it. The exl3-port series in ./patches/ (see its README)
-# is applied inside the derivation with sequential plain `git apply` on top of base 3c18849d1
-# (Niko1221/Strata main), so the pin is frozen: `tack update` must never move the base under the
-# series -- it moves only when the series is regenerated against a new base. A release build links
-# no ggml at all (the vendored third_party tree is a test oracle), so there is no second pin.
-# Neither file carries an updater script: a bump is a hand decision gated on the whole series applying.
+# Pin requirements (.tack/pins.toml): `strata-exl3` is the SOURCE of truth -- the patchset repo
+# (WombatFromHell/strata-exl3-rdna4-patches), which pins the upstream Strata base and carries the
+# exl3-port series in its own lock. ./_package.nix takes that repo flake's OWN outputs: engines.nix
+# compiles the three engines (generic `strata`, `strata-exl3`, `strata-exl3-qwen4`) from its
+# strata-src (base + series via apply.sh) on nixpkgs ROCm, plus the CLI wrapper. The pin is frozen: a bare
+# `tack update` never moves it; a bump is the hand act `tack update strata-exl3`, gated on the new
+# tip building here. A release build links no ggml at all (the vendored third_party tree is a test
+# oracle), so there is no second pin.
 #
 # The tuning tables stay opt-in: STRATA_HIPBLASLT_TABLE=on (or the run config's hipblaslt_table) is
 # what uses them. Upstream leaves them off outside gfx1151 because a table chooses which hipBLASLt

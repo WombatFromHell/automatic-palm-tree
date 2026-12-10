@@ -12,23 +12,9 @@
 
   # The engine compiles the EXL3 engines for the named cards: gpuTargets (./home.nix) is the whole
   # GPU interface the derivation takes. callPackage supplies the rest (tackPins, rocmPackages,
-  # cmake, ninja, git).
+  # cmake, ninja).
   inherit (cfg) gpuTargets;
-  engine = pkgs.callPackage ./_package.nix {inherit gpuTargets pythonEnv;};
-
-  # The scripts the engine ships run from the fork's tree: a word-scan of serve/ + tools/ says the
-  # tree imports exactly these (safetensors for the exl3 tools). pyyaml/tqdm are listed in
-  # requirements.txt but imported nowhere, so they are dropped; versions come from nixpkgs.
-  pythonEnv = pkgs.unstable.python3.withPackages (ps:
-    with ps; [
-      numpy
-      jinja2
-      regex
-      requests
-      pillow
-      psutil
-      safetensors
-    ]);
+  engine = pkgs.callPackage ./_package.nix {inherit gpuTargets;};
 
   # The unit's settings reach the script through Environment, so nothing is baked into its text.
   strataServer = pkgs.writeShellApplication {

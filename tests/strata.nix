@@ -63,17 +63,15 @@ let
   # so the pname is the second component and this does not rot with the version.
   runtimePnames = map (d: builtins.elemAt (lib.strings.splitString "-" (lib.baseNameOf (lib.strings.removeSuffix "/bin" d))) 1) pathDirs;
 
-  # The engine package itself: both EXL3 engines, the scripts that serve them, and the patched
-  # source tree they run from, all from the pinned fork rev.
+  # The engine package itself: the patchset flake's own outputs joined into one closure --
+  # engines.nix's ELFs over the patched tree, plus the runner the server unit invokes.
   enginePkg = lib.findFirst (p: s.pkgName p == "strata") (throw "no strata engine package") cfg.home.packages;
   # gpuTargets variants at the package level: production hands cfg.gpuTargets to callPackage
   # untransformed and enginePkg proves the option default's wiring, so these call _package.nix
-  # against the same package set instead of evaluating variant hosts. pythonEnv is never forced
-  # here -- only configurePhase and the eval-time refusal are -- so a lazy stand-in stands in.
+  # against the same package set instead of evaluating variant hosts.
   engineWithGpu = targets:
     pkgs.callPackage ../features/hm-strata/_package.nix {
       gpuTargets = targets;
-      pythonEnv = pkgs.python3;
     };
   gpu1100Pkg = engineWithGpu ["gfx1100"];
   offCfg = s.hmCfg (s.fixtureHost false ["hm-strata"] {});
@@ -232,51 +230,26 @@ in {
       && lib.any (e: lib.hasPrefix "STRATA_FALLBACK_DIR=" e) engineUnit.Service.Environment;
     expected = true;
   };
-  # The engine is built from the pinned fork rev: two cmake builds (generic + Qwen4), the patchset
-  # applied fail-fast, ggml from its own pin so nothing fetches in the sandbox. Assertions read the
-  # derivation's phase text -- substrings that survive drv escaping.
-  testEngineBuildsBothExl3EnginesFromPatchedSource = {
+  # The closure ships the contract strata-server.sh reads: $STRATA_ENGINE's bin/ beside
+  # $STRATA_RUN, over ../src (the patched tree). Binaries are proved upstream-side by engines.nix's
+  # own installCheck (ELF + loader trace + series marker), so this asserts presence, not phases.
+  testEngineClosureShipsEnginesRunnerAndTree = {
     expr =
-      lib.hasInfix "build-hip-exl3" enginePkg.drvAttrs.configurePhase
-      && lib.hasInfix "build-qwen4-exl3-hip" enginePkg.drvAttrs.configurePhase
-      && lib.hasInfix "STRATA_ENABLE_HIP=ON" enginePkg.drvAttrs.configurePhase
-      && lib.hasInfix "STRATA_ENABLE_CUDA=OFF" enginePkg.drvAttrs.configurePhase
-      && lib.hasInfix "STRATA_QWEN4_35B=ON" enginePkg.drvAttrs.configurePhase
-      && lib.hasInfix "STRATA_PREFILL_MMQ=ON" enginePkg.drvAttrs.configurePhase
-      && lib.hasInfix "STRATA_PORTABLE=ON" enginePkg.drvAttrs.configurePhase
-      && lib.hasInfix "STRATA_GGML_DIR=" enginePkg.drvAttrs.configurePhase
-      && lib.hasInfix "git apply --check" enginePkg.drvAttrs.patchPhase;
+      builtins.pathExists "${enginePkg}/bin/strata"
+      && builtins.pathExists "${enginePkg}/bin/strata-exl3"
+      && builtins.pathExists "${enginePkg}/bin/strata-exl3-qwen4"
+      && builtins.pathExists "${enginePkg}/bin/strata-exl3-run"
+      && builtins.pathExists "${enginePkg}/src/engine/src/exl3/run/serve.cpp";
     expected = true;
   };
-  # Both engines ship beside the scripts that serve them, over the patched tree the scripts run
-  # from; server.py reads BUILD.json next to the engine for its version (best-effort).
-  testEngineShipsTheEnginesAndTheScripts = {
-    expr =
-      lib.hasInfix "strata-exl3-run" enginePkg.drvAttrs.installPhase
-      && lib.hasInfix "strata-exl3-setup" enginePkg.drvAttrs.installPhase
-      && lib.hasInfix "out/src" enginePkg.drvAttrs.installPhase
-      && lib.hasInfix "BUILD.json" enginePkg.drvAttrs.installPhase;
-    expected = true;
-  };
-  # The offline proof: both engines load their libraries, both scripts parse, the tree the scripts
-  # run from ships, and the patchset demonstrably landed (run_exl3.py grew --config in 0003).
-  testEngineInstallCheckProvesTheShippedPieces = {
-    expr =
-      lib.hasInfix "bash -n" enginePkg.drvAttrs.installCheckPhase
-      && lib.hasInfix "run_exl3.py" enginePkg.drvAttrs.installCheckPhase
-      && lib.hasInfix "tokenizer_to_pack.py" enginePkg.drvAttrs.installCheckPhase
-      && lib.hasInfix "server.py" enginePkg.drvAttrs.installCheckPhase
-      && lib.hasInfix "--config" enginePkg.drvAttrs.installCheckPhase
-      && lib.hasInfix "BUILD.json" enginePkg.drvAttrs.installCheckPhase;
-    expected = true;
-  };
-  # The named archs reach the cmake flags, and a build with no arch named is refused at eval.
+  # gpuTargets is the whole GPU interface: it must reach engines.nix's cmake flags, and a build
+  # with no arch named is refused at eval. _package.nix rides the sub-derivations along for this.
   testEngineCompilesForTheConfiguredGpus = {
     expr =
-      lib.hasInfix "gfx1200;gfx1201" enginePkg.drvAttrs.configurePhase
-      && lib.hasInfix "gfx1100" gpu1100Pkg.drvAttrs.configurePhase
-      && ! lib.hasInfix "gfx1200" gpu1100Pkg.drvAttrs.configurePhase
-      && ! (builtins.tryEval (engineWithGpu [])).success;
+      lib.hasInfix "gfx1200;gfx1201" enginePkg.engines.drvAttrs.configurePhase
+      && lib.hasInfix "gfx1100" gpu1100Pkg.engines.drvAttrs.configurePhase
+      && ! lib.hasInfix "gfx1200" gpu1100Pkg.engines.drvAttrs.configurePhase
+      && ! (builtins.tryEval ((engineWithGpu []).engines)).success;
     expected = true;
   };
   # The wrapper rewrites the run config's exe with jq and hands the server line to the store
