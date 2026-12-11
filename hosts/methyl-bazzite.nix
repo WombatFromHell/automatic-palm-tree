@@ -9,7 +9,6 @@
     features = {
       iets.enable = true;
       strata.router.enable = true;
-      llama.router.enable = true;
     };
   };
 in
@@ -18,11 +17,10 @@ in
     ++ [
       {
         features = [
-          "hm-dsh"
           "hm-iets"
-          "hm-llama"
           "hm-llamaswap"
           "hm-pi"
+          "hm-piweb"
           "hm-strata"
           "hm-yazi"
         ];
