@@ -3,14 +3,14 @@
 # ($HOME/.config/strata/<model>.json, the engine's own JSON shape; STRATA_CONFIG_DIR overrides), or
 # model Strata never wrote a config for ($STRATA_FALLBACK_DIR/<model>.json). Two fields are
 # rewritten because both are store paths only Nix knows: `exe`, and any `terminal/` path, which
-# names the tree shipped beside the runner. A config may also name the engine variant to run with
-# `engine` -- a bin/ name beside the default, like "strata-qwen4": the wrapper resolves it next to
-# STRATA_ENGINE, drops the field, and leaves the store path in `exe`. Every other field -- args,
-# cwd, tokenizer, env -- is passed to the runner verbatim.
+# names the tree shipped beside the engine. A config may also name the engine variant to run with
+# `engine`, or carry a bare `exe` name -- what Strata's own Qwen4 configs do: the wrapper resolves
+# either beside STRATA_ENGINE, drops `engine`, and leaves the store path in `exe`. Every other field -- args,
+# cwd, tokenizer, env -- is passed to the CLI verbatim.
 #
-# The runner is the store one ($STRATA_RUN): it carries its own Python and ROCm env and reads the
-# config at startup, so the wrapper runs no interpreter itself and the rewritten config is deleted
-# only when the API exits.
+# $STRATA_RUN is the store CLI (the patchset flake's strata-cli): it carries its own Python and
+# ROCm env, is invoked here with `serve`, and reads the config at startup, so the wrapper runs no
+# interpreter itself and the rewritten config is deleted only when the API exits.
 #
 # The engine runs as a child so systemd's KillMode=control-group ends both when the unit stops, and
 # the engine resolves the config's relative paths against the process cwd, so the cwd is the data
@@ -21,7 +21,7 @@ model=${1:?usage: strata-server <model>}
 config_dir="${STRATA_CONFIG_DIR:-$HOME/.config/strata}"
 : "${STRATA_DATA_DIR:?STRATA_DATA_DIR must name the Strata data root}"
 : "${STRATA_ENGINE:?STRATA_ENGINE must name the strata binary}"
-: "${STRATA_RUN:?STRATA_RUN must name the store runner shipped with the engine}"
+: "${STRATA_RUN:?STRATA_RUN must name the store CLI shipped with the engine}"
 : "${STRATA_FALLBACK_DIR:?STRATA_FALLBACK_DIR must name the directory of configs Nix shipped}"
 host=${STRATA_HOST:-127.0.0.1}
 port=${STRATA_PORT:-9932}
@@ -38,19 +38,23 @@ config="$config_dir/$model.json"
 }
 
 # `engine` names a variant binary beside the default engine (e.g. strata-qwen4, the Qwen4-35B
-# build); a config without it runs the default. The engine only ever sees the resolved path.
-engine=$(jq -r '.engine // empty' "$config")
+# build); a bare `exe` name does the same, since the configs Strata writes carry the variant in
+# `exe` and no `engine` field -- handing those the default flash engine dies at load (it refuses
+# the 40-layer pack). A path in `exe` is stale (Strata writes it from its own tree), so the
+# default engine stands in. The engine only ever sees the resolved path.
+variant=$(jq -r '(.engine // (.exe | strings | select(test("/") | not)) // empty)' "$config")
 exe="$STRATA_ENGINE"
-if [ -n "$engine" ]; then
-  exe="$(dirname "$STRATA_ENGINE")/$engine"
+if [ -n "$variant" ]; then
+  exe="$(dirname "$STRATA_ENGINE")/$variant"
   [ -x "$exe" ] || {
-    echo "strata-server: run config names engine '$engine', not executable: $exe" >&2
+    echo "strata-server: run config names engine '$variant', not executable: $exe" >&2
     exit 1
   }
 fi
-# `terminal/` names the tree the runner ships: its own bin/../src, resolved through the symlink the
-# profile may point at, so the config holds the store path and not a leftover symlink target.
-tree="$(dirname "$(readlink -f "$STRATA_RUN")")/../src"
+# `terminal/` names the tree the engine ships: its own bin/../src. STRATA_ENGINE is a store path
+# from the unit's Environment, so the lexical dirname needs no symlink resolution; the runner's own
+# store path carries no src/ -- resolving the tree beside STRATA_RUN would point at nothing.
+tree="$(dirname "$STRATA_ENGINE")/../src"
 
 run=$(mktemp)
 # shortcut: a run config key the engine *writes* (expert_profile_save, log) must not start with
@@ -62,7 +66,7 @@ jq -c --arg exe "$exe" --arg tree "$tree" '
 ' "$config" >"$run"
 cd "$STRATA_DATA_DIR"
 
-"$STRATA_RUN" --config "$run" --host "$host" --port "$port" &
+"$STRATA_RUN" serve --config "$run" --host "$host" --port "$port" &
 pid=$!
 trap 'rm -f "$run"' EXIT
 # A stop is not a failure: llama-swap's cmdStop runs `systemctl --user stop`, and exiting 143 leaves

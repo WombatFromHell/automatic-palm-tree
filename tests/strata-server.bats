@@ -92,9 +92,9 @@ assert_deleted() { [ ! -e "$1" ]; }
 }
 
 # Nothing in the script can guess where the store tree lives either: `terminal/` resolves beside
-# the runner (bin/../src), not at whatever a leftover symlink points at.
+# the engine (bin/../src) -- the runner's own store path carries no src/.
 @test "strata-server rewrites a terminal/ path into the store's tree" {
-  run run_wrapper
+  run run_wrapper "$store/bin/strata"
   assert_status 0
   jq -e --arg t "$store/bin/../src" '.args | index($t + "/data/expert-profile.bin") != null' "$RUN" >/dev/null
   # A path that is not the tree's stays relative, so the data root is still the cwd's.
@@ -224,4 +224,39 @@ EOF
   run run_wrapper "$store/bin/strata" bogus
   assert_status 1
   assert_out "strata-bogus"
+}
+
+# The run configs Strata writes for Qwen4 name the variant in `exe` itself (a bare bin/ name,
+# no `engine` field): the wrapper must resolve it beside the default engine, never hand the
+# flash_next build a q4_lite model -- that engine refuses the 40-layer pack at load and the unit
+# dies with `the engine exited before it was ready`.
+@test "strata-server resolves a bare exe name as an engine variant beside the default" {
+  printf '#!/bin/sh\n' >"$store/bin/strata-qwen4"
+  chmod +x "$store/bin/strata-qwen4"
+  cat >"$cfgdir/gguf.json" <<'EOF'
+{"exe":"strata-qwen4","args":["--pack","p"]}
+EOF
+  run run_wrapper "$store/bin/strata" gguf
+  assert_status 0
+  jq -e --arg e "$store/bin/strata-qwen4" '.exe == $e' "$RUN" >/dev/null
+}
+
+@test "strata-server refuses a bare exe name that is not executable" {
+  cat >"$cfgdir/bare.json" <<'EOF'
+{"exe":"strata-bogus","args":[]}
+EOF
+  run run_wrapper "$store/bin/strata" bare
+  assert_status 1
+  assert_out "strata-bogus"
+}
+
+# A `exe` that is a path (what Strata writes from its own tree) is not a variant name: the
+# default engine stands in, so a stale relative path never reaches the engine.
+@test "strata-server treats a path-shaped exe as stale and runs the default engine" {
+  cat >"$cfgdir/pathexe.json" <<'EOF'
+{"exe":"build-exl3-hip/strata","args":[]}
+EOF
+  run run_wrapper /nix/store/abc-strata/bin/strata pathexe
+  assert_status 0
+  jq -e '.exe == "/nix/store/abc-strata/bin/strata"' "$RUN" >/dev/null
 }

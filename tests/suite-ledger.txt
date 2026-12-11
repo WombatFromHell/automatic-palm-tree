@@ -54,7 +54,8 @@ tests/caches.nix attrs 14
 tests/dsh.nix attrs 6
 tests/iets.nix attrs 8
 tests/filesystems.nix attrs 54
-tests/loader.nix attrs 52
+# 52 -> 53: c75077a added testHostRecordWithoutSystemDerivesDefault; the ledger never moved.
+tests/loader.nix attrs 53
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
 # 15 -> 14: testBraveDerivationReadsTheResolver was a value snapshot of the pinned version, already
@@ -106,7 +107,10 @@ tests/mdrender.bats assert 11
 # proving the fork build: both cmake engines from patched source, the engines/scripts/tree/BUILD.json
 # shipped beside them, the installCheck that proves the patchset landed, and the per-card archs
 # (gpuTargets reaches the derivation; an empty list is refused at eval).
-tests/strata.nix attrs 17
+# 17 -> 15: c335608 replaced the fork-build attrs (both engines from patched source, the shipped
+# scripts, the installCheck proof) with the closure-presence attr -- engines.nix carries its own
+# installCheck upstream now -- and the ledger never moved; recorded here.
+tests/strata.nix attrs 15
 # 6 -> 4: contributed models stopped being eval data (backends write fragments from userspace files),
 # so the entry, null-drop and orphan-refusal attrs went; what remains is the unit, the scalars the
 # main config carries, the defaults, and the switch.
@@ -120,7 +124,9 @@ tests/llamaswap.nix attrs 5
 # resolved dir -- two tests where one was, four asserts where two were.
 # 36 -> 40: engine selection -- a config names the engine variant by bin/ name (`engine`), the
 # wrapper resolves it beside the default and refuses an unexecutable one: two tests, four asserts.
-tests/strata-server.bats assert 40
+# 40 -> 44: the variant may also be named by a bare `exe` -- what Strata's Qwen4 configs write --
+# so the wrapper resolves that too and refuses an unexecutable one: three tests, four asserts.
+tests/strata-server.bats assert 44
 # hm-llama's llama.cpp wiring: the Vulkan cmake flags (Vulkan on, native off, CPU variants
 # dispatchable, backends dlopen()ed), the source -> the `llama` tack pin fetched at build time, the
 # build info naming that pin, the chat UI built from ui/apps/chat, the install check that replaces

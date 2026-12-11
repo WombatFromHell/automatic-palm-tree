@@ -64,7 +64,7 @@ let
   runtimePnames = map (d: builtins.elemAt (lib.strings.splitString "-" (lib.baseNameOf (lib.strings.removeSuffix "/bin" d))) 1) pathDirs;
 
   # The engine package itself: the patchset flake's own outputs joined into one closure --
-  # engines.nix's ELFs over the patched tree, plus the runner the server unit invokes.
+  # engines.nix's ELFs over the patched tree, plus strata-cli the wrapper invokes with `serve`.
   enginePkg = lib.findFirst (p: s.pkgName p == "strata") (throw "no strata engine package") cfg.home.packages;
   # gpuTargets variants at the package level: production hands cfg.gpuTargets to callPackage
   # untransformed and enginePkg proves the option default's wiring, so these call _package.nix
@@ -233,12 +233,12 @@ in {
   # The closure ships the contract strata-server.sh reads: $STRATA_ENGINE's bin/ beside
   # $STRATA_RUN, over ../src (the patched tree). Binaries are proved upstream-side by engines.nix's
   # own installCheck (ELF + loader trace + series marker), so this asserts presence, not phases.
-  testEngineClosureShipsEnginesRunnerAndTree = {
+  testEngineClosureShipsEnginesCliAndTree = {
     expr =
       builtins.pathExists "${enginePkg}/bin/strata"
       && builtins.pathExists "${enginePkg}/bin/strata-exl3"
       && builtins.pathExists "${enginePkg}/bin/strata-exl3-qwen4"
-      && builtins.pathExists "${enginePkg}/bin/strata-exl3-run"
+      && builtins.pathExists "${enginePkg}/bin/strata-cli"
       && builtins.pathExists "${enginePkg}/src/engine/src/exl3/run/serve.cpp";
     expected = true;
   };
@@ -252,10 +252,10 @@ in {
       && ! (builtins.tryEval ((engineWithGpu []).engines)).success;
     expected = true;
   };
-  # The wrapper rewrites the run config's exe with jq and hands the server line to the store
-  # runner (strata-exl3-run), which carries its own Python + ROCm env: jq is the wrapper's only
+  # The wrapper rewrites the run config's exe with jq and hands the serve line to the store
+  # CLI (strata-cli), which carries its own Python + ROCm env: jq is the wrapper's only
   # runtime input.
-  testWrapperRewritesExeAndHandsOffToTheStoreRunner = {
+  testWrapperRewritesExeAndHandsOffToTheStoreCli = {
     expr =
       lib.elem "jq" runtimePnames
       && ! lib.elem "python3" runtimePnames

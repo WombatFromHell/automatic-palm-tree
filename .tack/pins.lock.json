@@ -39,9 +39,9 @@
     "type": "github",
     "owner": "WombatFromHell",
     "repo": "beryl-gamemode",
-    "rev": "c197cd8773df8d0aef5a37fb2f79390cec46bd38",
-    "narHash": "sha256-h/lULWyULHSdIg3kv1YkC4naZPKBtb1EmvjOfwKa05M=",
-    "lastModified": 1791420064,
+    "rev": "cbb23e4f779b8d446453d150b354bcc5a928d5b7",
+    "narHash": "sha256-E1kZg0MK6LmvXmClSMtqHuSVrfPpyKJkfijNFrmBaIg=",
+    "lastModified": 1796691023,
     "public": true
   },
   "beryl-utils": {
@@ -55,27 +55,27 @@
   },
   "brave": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.62/brave-browser_1.100.62_amd64.deb",
-    "sha256": "sha256-4nkzEZy96h7/5VsDF3u4OQmkFKl3YUS9LdSi6MoTcVU=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.63/brave-browser_1.101.63_amd64.deb",
+    "sha256": "sha256-jbM7GhDiKXbR9f1fEN5DybnI3EWi3n/NJx4g5t5lA5Y=",
     "unpack": "file",
-    "tag": "v1.100.62",
-    "version": "1.100.62"
+    "tag": "v1.101.63",
+    "version": "1.101.63"
   },
   "brave-checksum": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.62/brave-browser_1.100.62_amd64.deb.sha256",
-    "sha256": "sha256-CA2zdJMGUCWjLSlBLk8gjLTX+Ah+d2Kao31EaOXguVo=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.63/brave-browser_1.101.63_amd64.deb.sha256",
+    "sha256": "sha256-arzT7sJqm3GPuVUCFmsADheCuM0j/4BQ8JQW3DQmhy0=",
     "unpack": "file",
-    "tag": "v1.100.62",
-    "version": "1.100.62"
+    "tag": "v1.101.63",
+    "version": "1.101.63"
   },
   "brave-checksum-asc": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.100.62/brave-browser_1.100.62_amd64.deb.sha256.asc",
-    "sha256": "sha256-TkdMne39YSoCs2agMxrAo6Tk3gcXaZBrvGSqjARcNKk=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.63/brave-browser_1.101.63_amd64.deb.sha256.asc",
+    "sha256": "sha256-Kag+cZe4akJjuXVcuN6uTtxPeGHgHXsqziGOWVUCF8Q=",
     "unpack": "file",
-    "tag": "v1.100.62",
-    "version": "1.100.62"
+    "tag": "v1.101.63",
+    "version": "1.101.63"
   },
   "dsh": {
     "type": "github",
@@ -109,19 +109,19 @@
   },
   "iets": {
     "type": "fixed",
-    "url": "https://github.com/numtide/iets/releases/download/v0.3.0/iets-0.3.0-x86_64-linux",
-    "sha256": "sha256-MMNnbMmY6PvIRnWWDGL46v2zLKh3/amt9go2KVhCJTg=",
+    "url": "https://github.com/numtide/iets/releases/download/v0.4.1/iets-0.4.1-x86_64-linux",
+    "sha256": "sha256-x+r/clD8dhpuhtvICJ8ubZpfyYyVhbNinZtNGG0n8ww=",
     "unpack": "file",
-    "tag": "v0.3.0",
-    "version": "0.3.0"
+    "tag": "v0.4.1",
+    "version": "0.4.1"
   },
   "kait2en": {
     "type": "github",
     "owner": "LukeChannings",
     "repo": "KaiT2en-NixOS",
-    "rev": "e1611044674673361a86f1ea21f2e465b4505feb",
-    "narHash": "sha256-cNcPsQv8jUdxpWjbh9PFR6RLjHKb4258lLWlBJXTMas=",
-    "lastModified": 1795800562,
+    "rev": "aec13b76907da3c966edb7ad7bddc70f18c73633",
+    "narHash": "sha256-8gy65LuYcKpjddUWwWd0xdecR8Q2BDe584QYmgd9+M8=",
+    "lastModified": 1796897442,
     "public": true
   },
   "llama": {
@@ -169,9 +169,9 @@
     "type": "github",
     "owner": "xddxdd",
     "repo": "nix-cachyos-kernel",
-    "rev": "f1f1afcb06e6b9bb4cbda17dc00450a29f74af2f",
-    "narHash": "sha256-9gLehG6zDSVmPszX+BZCTvOIrLkd9htHNTCQiqBMgPs=",
-    "lastModified": 1796626300,
+    "rev": "8f75e02b229d6989da52defc3906ff184a4d86cb",
+    "narHash": "sha256-JfFKAuh2HHpODI8FXany/+Gz+SHrrCNvFiWJAO6LV2o=",
+    "lastModified": 1796887118,
     "public": true
   },
   "nixgl": {
@@ -185,15 +185,15 @@
   },
   "nixpkgs": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1019370+rev-0dc498bfe49baeb18b0f9891e800b53bb2603193/01a2301e-e4b9-7e73-a1d3-edef507a3e1c/source.tar.gz?rev=0dc498bfe49baeb18b0f9891e800b53bb2603193&revCount=1019370",
-    "narHash": "sha256-s/0jq8usZtLVOolYBwmyUmd3JsfAu7w3FU+a0dgMqSY=",
-    "lastModified": 1796103662
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1019730+rev-9aa1957a97793db1ac0df0b9f6a9d1da286a24f9/01a25424-a8b6-7621-9009-348e52fe7636/source.tar.gz?rev=9aa1957a97793db1ac0df0b9f6a9d1da286a24f9&revCount=1019730",
+    "narHash": "sha256-n1a5xx+EsopmJXtW7iCKm/ZdWxndx4FJT8ZFpGbvkXo=",
+    "lastModified": 1796708019
   },
   "nixpkgs-unstable": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1133805+rev-c555305170f8bdcc9d420912c04cdf3d6d61d08c/01a23573-2b50-7ea0-a82e-dfd6fbc28342/source.tar.gz?rev=c555305170f8bdcc9d420912c04cdf3d6d61d08c&revCount=1133805",
-    "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
-    "lastModified": 1796193072
+    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1137158+rev-f13cc2263db2091fb4650f8029eb334455cbde33/01a25959-bb69-7be1-8381-5e025fe0ab28/source.tar.gz?rev=f13cc2263db2091fb4650f8029eb334455cbde33&revCount=1137158",
+    "narHash": "sha256-MUOpxIfAgUwK21CCfOOVW5fUuVQZp0NF0aIqd5iCPYA=",
+    "lastModified": 1796795384
   },
   "pi": {
     "type": "fixed",
@@ -220,9 +220,9 @@
     "type": "github",
     "owner": "WombatFromHell",
     "repo": "strata-exl3-rdna4-patches",
-    "rev": "a20bd4b6f05fe11bca2d0fa6188773f563a08b00",
-    "narHash": "sha256-yoUvpgYH8OWx9T6Jjk6fXVXuler8Wen05KCEL43VTYM=",
-    "lastModified": 1796942180,
+    "rev": "156aa6372051084f34b3d01a9d4d5a415e5bd83b",
+    "narHash": "sha256-eRc4RLyypW8Oc7iNkPvN2gPN0lZPCGkzmUlEpsshYNo=",
+    "lastModified": 1796967879,
     "public": true
   },
   "tack": {
@@ -257,10 +257,10 @@
   },
   "zed": {
     "type": "fixed",
-    "url": "https://github.com/zed-industries/zed/releases/download/v1.31.0/zed-linux-x86_64.tar.gz",
-    "sha256": "sha256-JMPn0AsGJx6fINcfS5v/mAnmoC2E9Nwowy+aqJwyK7c=",
+    "url": "https://github.com/zed-industries/zed/releases/download/v1.32.0/zed-linux-x86_64.tar.gz",
+    "sha256": "sha256-zhZLPx+SzJRzecbB2tNZ0NesBf4UOaXvOH9N28KoIhw=",
     "unpack": "tarball",
-    "tag": "v1.31.0",
-    "version": "1.31.0"
+    "tag": "v1.32.0",
+    "version": "1.32.0"
   }
 }

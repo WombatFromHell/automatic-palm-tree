@@ -1,9 +1,8 @@
 # 'hm-strata's engine package, thin on purpose: the patchset flake's own outputs do the work --
 # engines.nix compiles the three RDNA4 ELFs (strata, strata-exl3, strata-exl3-qwen4) from its
 # strata-src with nixpkgs ROCm, and cli wraps terminal/bin/strata on a nix python. This file only
-# joins them into one closure ($out/bin has the engines, the runner, and src/ -> the patched tree)
-# and names the runner the way strata-server.sh invokes it: `serve` subcommand included, because
-# the CLI requires one while $STRATA_RUN is called with bare --config/--host/--port.
+# joins them into one closure ($out/bin has the engines, strata-cli, and src/ -> the patched
+# tree). strata-server.sh passes `serve` itself, so the CLI needs no shim beside it.
 {
   lib,
   pkgs,
@@ -24,17 +23,12 @@
     src = outputs.packages.${system}.strata-src;
     inherit gpuTargets;
   };
-
-  runner = pkgs.writeShellApplication {
-    name = "strata-exl3-run";
-    text = ''exec "${outputs.packages.${system}.cli}/bin/strata-cli" serve "$@"'';
-  };
-# The join is the package; engines and runner ride along as attributes so tests can assert on
-# their phase text without re-deriving the wiring.
+# The join is the package; engines rides along as an attribute so tests can assert on
+# its phase text without re-deriving the wiring.
 in
   (pkgs.symlinkJoin {
     name = "strata";
-    paths = [engines runner];
+    paths = [engines outputs.packages.${system}.cli];
     meta = {
       description = "Strata inference engines (generic + EXL3 flash + Qwen4-35B-A3B) for RDNA4, from the strata-exl3-rdna4-patches flake";
       homepage = "https://github.com/WombatFromHell/strata-exl3-rdna4-patches";
@@ -45,5 +39,5 @@ in
     };
   })
   // {
-    inherit engines runner;
+    inherit engines;
   }

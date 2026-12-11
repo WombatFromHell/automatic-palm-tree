@@ -1,5 +1,5 @@
-# The inference-server half of hm-strata: the engine closure (engines + the CLI runner, which
-# carries its own Python), the wrapper that starts one model, and the unit llama-swap stops.
+# The inference-server half of hm-strata: the engine closure (engines + the flake's strata-cli,
+# which carries its own Python), the wrapper that starts one model, and the unit llama-swap stops.
 # Options are declared
 # in ./home.nix; a model's run config is userspace (<name>.json under ~/.config/strata) or runConfigs,
 # and the wrapper rewrites only what is a store path: exe and any terminal/ path.
@@ -47,7 +47,7 @@ in {
       Service = {
         Environment = [
           "STRATA_ENGINE=${engine}/bin/strata"
-          "STRATA_RUN=${engine}/bin/strata-exl3-run"
+          "STRATA_RUN=${engine}/bin/strata-cli"
           "STRATA_FALLBACK_DIR=${fallbackConfigs}"
           "STRATA_DATA_DIR=${cfg.dataDir}"
           "STRATA_HOST=${cfg.bindAddress}"
