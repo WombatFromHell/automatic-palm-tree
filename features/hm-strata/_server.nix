@@ -1,5 +1,6 @@
-# The inference-server half of hm-strata: the engine derivation, the Python its scripts need,
-# the wrapper that starts one model, and the unit llama-swap starts and stops. Options are declared
+# The inference-server half of hm-strata: the engine closure (engines + the CLI runner, which
+# carries its own Python), the wrapper that starts one model, and the unit llama-swap stops.
+# Options are declared
 # in ./home.nix; a model's run config is userspace (<name>.json under ~/.config/strata) or runConfigs,
 # and the wrapper rewrites only what is a store path: exe and any terminal/ path.
 {
