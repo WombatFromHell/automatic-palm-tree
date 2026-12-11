@@ -22,7 +22,7 @@ setup() {
   cat >"$cfgdir/gyro-s.json" <<'EOF'
 {"exe":"bin/strata","model_name":"gyro","cwd":".","args":["--pack","models/Strata-data/packs/gyro-gyro-s","terminal/data/expert-profile.bin"],"tokenizer":"/abs/tokenizer"}
 EOF
-  # The config Nix ships for a model PolyStrata never wrote a config for.
+  # The config Nix ships for a model Strata never wrote a config for.
   fallback="$stubs/fallback"
   mkdir -p "$fallback"
   cat >"$fallback/nix-only.json" <<'EOF'
@@ -81,7 +81,7 @@ assert_deleted() { [ ! -e "$1" ]; }
   assert_out "no run config for nope, in $cfgdir or $fallback"
 }
 
-# PolyStrata writes the run configs, but a model it never wrote one for gets the config Nix
+# Strata writes the run configs, but a model it never wrote one for gets the config Nix
 # shipped, so the store copy is a fallback rather than the source.
 @test "strata-server falls back to the config Nix shipped" {
   run run_wrapper /nix/store/abc-strata/bin/strata nix-only
@@ -145,7 +145,7 @@ assert_deleted() { [ ! -e "$1" ]; }
 }
 
 # `exe` and any `terminal/` path are rewritten because both are store paths only Nix knows.
-# Everything else survives, so PolyStrata's own JSON stays the source of truth.
+# Everything else survives, so Strata's own JSON stays the source of truth.
 @test "strata-server rewrites exe and leaves every other field alone" {
   run run_wrapper /nix/store/abc-strata/bin/strata
   assert_status 0
