@@ -1,10 +1,10 @@
-# 'hm-strata': PolyStrata's AMD inference engine, built from the .tack pin (see ./_package.nix).
+# 'hm-strata': Strata's AMD inference engine, built from the .tack pin (see ./_package.nix).
 #
 # Opt-in through the host feature list (hosts/<host>/default.nix or a profile -> "hm-strata"), like
 # every other feature -- the feature list is the gate, no extra enable flag.
 #
 # The engine is the whole install: `strata`, its card probe `strata-device`, the picture readers and
-# the hipBLASLt tuning tables, all beside one another because PolyStrata resolves its companions by
+# the hipBLASLt tuning tables, all beside one another because Strata resolves its companions by
 # path. Nothing is written outside the store, and the pin is frozen -- see the pin requirements below.
 #
 # This module is the options; ./_server.nix ships the engine and the per-model unit, ./_router.nix
@@ -12,9 +12,9 @@
 # listener. The Terminal -- the Python app that owns the models, settings and the
 # data folder -- ships inside that engine's output, so the wrapper points PYTHONPATH and any
 # `terminal/` path in a run config at it.
-# A run config stays userspace (<name>.json under ~/.config/strata, PolyStrata's own JSON shape): this
+# A run config stays userspace (<name>.json under ~/.config/strata, Strata's own JSON shape): this
 # feature names the file it reads, it never writes one -- except runConfigs, which ships a config
-# in the store for a model PolyStrata never wrote one for. Its data root is the Terminal's own
+# in the store for a model Strata never wrote one for. Its data root is the Terminal's own
 # settings.json, and only that root's own layout (Strata-data -> models/Strata-data) is the
 # user's to make.
 #
@@ -59,14 +59,14 @@
     bindAddress = lib.mkOption {
       type = lib.types.str;
       default = "127.0.0.1";
-      description = "Address PolyStrata's inference API binds on.";
+      description = "Address Strata's inference API binds on.";
     };
 
     serverPort = lib.mkOption {
       type = lib.types.port;
       default = 9932;
       description = ''
-        Port PolyStrata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
+        Port Strata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
         it, so clients never talk to this port.
       '';
     };
@@ -75,12 +75,12 @@
       type = lib.types.str;
       default = "/var/mnt/data0/strata";
       description = ''
-        PolyStrata's data root, the cwd a run config's relative paths resolve against.
+        Strata's data root, the cwd a run config's relative paths resolve against.
         STRATA_DATA_DIR overrides it for a shell run.
       '';
     };
 
-    # PolyStrata writes run configs; these are the models it has not written one for, so the
+    # Strata writes run configs; these are the models it has not written one for, so the
     # fields are its own config keys and the wrapper only adds `exe`.
     runConfigs = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
@@ -126,15 +126,15 @@
       });
       default = {};
       description = ''
-        Run configs this feature writes into the store, for models PolyStrata has not written one
-        for. Their names are routed too, alongside the ones found in ~/.config/strata. PolyStrata's own
+        Run configs this feature writes into the store, for models Strata has not written one
+        for. Their names are routed too, alongside the ones found in ~/.config/strata. Strata's own
         config keys; `exe` is always the store engine.
       '';
     };
 
     router = {
       enable = lib.mkEnableOption ''
-        llama-swap in front of PolyStrata, which loads a model on request and unloads it when idle.
+        llama-swap in front of Strata, which loads a model on request and unloads it when idle.
         Needs "hm-llamaswap" in the host's feature list: strata contributes models to that router,
         it does not own a listener.
       '';

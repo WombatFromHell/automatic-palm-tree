@@ -32,7 +32,7 @@ let
   genText = builtins.readFile (lib.getExe (genOf cfg));
   paths = cfg.systemd.user.paths;
   refresh = units.strata-router-refresh;
-  # A model PolyStrata never wrote a run config for gets the one this feature ships in the store.
+  # A model Strata never wrote a run config for gets the one this feature ships in the store.
   nixOnlyCfg = s.hmCfg (s.fixtureHost false ["hm-strata" "hm-llamaswap"] {
     strata = {
       router.enable = true;
@@ -131,7 +131,7 @@ in {
   };
 
   # A model is a file, not a Nix entry: the generator globs the config dir it resolves at run time
-  # ($HOME/.config/strata, STRATA_CONFIG_DIR overriding), skips PolyStrata's
+  # ($HOME/.config/strata, STRATA_CONFIG_DIR overriding), skips Strata's
   # shared-settings files, and adds only the names this feature ships in runConfigs.
   testModelsComeFromTheRunConfigDirs = {
     expr =
@@ -219,7 +219,7 @@ in {
     expected = true;
   };
 
-  # The fallback config is a file the wrapper can open, carrying PolyStrata's own keys, and the
+  # The fallback config is a file the wrapper can open, carrying Strata's own keys, and the
   # unit names it even for a host that declared no runConfigs.
   testRunConfigsShipTheStoreFallbackConfig = {
     expr =

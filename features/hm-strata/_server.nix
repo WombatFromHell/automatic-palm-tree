@@ -23,7 +23,7 @@
     runtimeInputs = [pkgs.jq];
     text = builtins.readFile ./strata-server.sh;
   };
-  # PolyStrata writes run configs; runConfigs is the model it has not written one for, shipped as
+  # Strata writes run configs; runConfigs is the model it has not written one for, shipped as
   # a directory of configs the wrapper falls back to. Nulls are dropped, so an unset field is
   # absent from the JSON rather than null in it.
   fallbackConfigs =
@@ -43,7 +43,7 @@ in {
     # One instance per model, started and stopped by llama-swap. No Install: enabling a template
     # on default.target would run it with an empty %i.
     "strata-server@" = {
-      Unit.Description = "PolyStrata inference server (%i)";
+      Unit.Description = "Strata inference server (%i)";
       Service = {
         Environment = [
           "STRATA_ENGINE=${engine}/bin/strata"

@@ -9,7 +9,7 @@
 # A model is a userspace file, not a Nix entry: ~/.config/llama/models.json names every GGUF this
 # host routes. The writer below reads it and drops `models` into the router's fragment dir, so
 # adding a model is a file and no rebuild -- the same shape hm-strata's router half uses for
-# PolyStrata's run configs. Only `models` is contributed: two sources setting the same top-level
+# Strata's run configs. Only `models` is contributed: two sources setting the same top-level
 # scalar is a llama-swap merge error, so healthCheckTimeout and globalTTL stay the router's.
 #
 # An entry carries llama.cpp's serve arguments, not a command line: the writer prepends the server's

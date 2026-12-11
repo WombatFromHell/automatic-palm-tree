@@ -41,7 +41,7 @@
     '';
   };
 
-  # PolyStrata's *.shared-settings.json sit beside the run configs and are not models, and the name
+  # Strata's *.shared-settings.json sit beside the run configs and are not models, and the name
   # is the file stem, so it is also the unit instance and the config the wrapper opens.
   fragmentWriter = pkgs.writeShellApplication {
     name = "strata-router-config";
@@ -92,7 +92,7 @@
          } + ctx($fileargs[$name] // $nixargs[$name] // []))}) | from_entries)}' > "$tmp" --args "''${names[@]}"
       # Only rewrite when the list changed. llama-swap reloads on every modify of a file it watches,
       # and a reload unloads the model that is serving, so rewriting the same list would kill an
-      # in-flight request -- PolyStrata rewrites run configs while a model is loaded.
+      # in-flight request -- Strata rewrites run configs while a model is loaded.
       if ! cmp -s "$tmp" "$out"; then
         mv -f "$tmp" "$out"
       else
@@ -109,7 +109,7 @@ in {
 
     systemd.user.services.strata-router-refresh = lib.mkIf cfg.router.enable {
       Unit.Description = "Regenerate strata's llama-swap fragment from the run configs";
-      # Fragments persist under the config dir, but they go stale while the router is down (PolyStrata
+      # Fragments persist under the config dir, but they go stale while the router is down (Strata
       # rewrites run configs): the refresh must run before llama-swap reads the merge,
       # and it comes back whenever the router does.
       Install.WantedBy = ["llama-swap.service"];
@@ -121,7 +121,7 @@ in {
     };
 
     systemd.user.paths.strata-router-config = lib.mkIf cfg.router.enable {
-      Unit.Description = "Watch PolyStrata's run configs for new models";
+      Unit.Description = "Watch Strata's run configs for new models";
       Install.WantedBy = ["default.target"];
       Path = {
         # The directory, not a glob: PathExistsGlob re-checks the glob after every trigger, so a

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Serve PolyStrata's Terminal API for one model. The run config is userspace
+# Serve Strata's Terminal API for one model. The run config is userspace
 # ($HOME/.config/strata/<model>.json, the engine's own JSON shape; STRATA_CONFIG_DIR overrides), or
-# model PolyStrata never wrote a config for ($STRATA_FALLBACK_DIR/<model>.json). Two fields are
+# model Strata never wrote a config for ($STRATA_FALLBACK_DIR/<model>.json). Two fields are
 # rewritten because both are store paths only Nix knows: `exe`, and any `terminal/` path, which
 # names the tree shipped beside the runner. A config may also name the engine variant to run with
 # `engine` -- a bin/ name beside the default, like "strata-qwen4": the wrapper resolves it next to
@@ -19,7 +19,7 @@ set -eu
 
 model=${1:?usage: strata-server <model>}
 config_dir="${STRATA_CONFIG_DIR:-$HOME/.config/strata}"
-: "${STRATA_DATA_DIR:?STRATA_DATA_DIR must name the PolyStrata data root}"
+: "${STRATA_DATA_DIR:?STRATA_DATA_DIR must name the Strata data root}"
 : "${STRATA_ENGINE:?STRATA_ENGINE must name the strata binary}"
 : "${STRATA_RUN:?STRATA_RUN must name the store runner shipped with the engine}"
 : "${STRATA_FALLBACK_DIR:?STRATA_FALLBACK_DIR must name the directory of configs Nix shipped}"
