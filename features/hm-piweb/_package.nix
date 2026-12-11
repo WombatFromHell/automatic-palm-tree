@@ -32,6 +32,14 @@ in
     # launchers, the plugin API, the plugins, and the vite client bundle.
     npmBuildScript = "build";
 
+    # npm 11 (node 24) warns "Unknown env config" about the vars nixpkgs' npm-config-hook exports
+    # for node-gyp (npm_config_nodedir/arch/platform). They are load-bearing for the native build
+    # (node-gyp reads them straight from the environment), so the vars stay and npm is quieted:
+    # --loglevel=error hides the warns, keeps errors, and propagates to the nested `npm run`
+    # invocations of the build script. shortcut: nixpkgs may stop exporting the unknown vars --
+    # then drop this line.
+    npmFlags = [ "--loglevel=error" ];
+
     # Upstream's suite is vitest plus playwright browser tests; the tagged commit is what upstream
     # CI already verified. shortcut: unchecked; upgrade by setting doCheck = true if the suite ever
     # runs headless.
