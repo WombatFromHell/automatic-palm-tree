@@ -19,12 +19,9 @@
 
   # Their engines.nix, on OUR nixpkgs: gpuTargets is the feature's whole GPU interface and must
   # reach the code objects. An empty list is refused there (HIP is the only backend shipped).
-  engines = pkgs.callPackage "${patchset}/engines.nix" {
-    src = outputs.packages.${system}.strata-src;
-    inherit gpuTargets;
-  };
-# The join is the package; engines rides along as an attribute so tests can assert on
-# its phase text without re-deriving the wiring.
+  engines = outputs.lib.mkEngines {inherit pkgs gpuTargets;};
+  # The join is the package; engines rides along as an attribute so tests can assert on
+  # its phase text without re-deriving the wiring.
 in
   (pkgs.symlinkJoin {
     name = "strata";

@@ -39,10 +39,11 @@
     # (Tuning tables are not copied -- they ship in the src tree, opt-in via a run config's env.)
     gpuTargets = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = ["gfx1200" "gfx1201"];
+      default = ["gfx1201"];
       description = ''
-        gfx architectures Strata is compiled for. The RX 9070 names both RDNA4 architectures; an
-        empty list is refused, because HIP is the only backend this feature ships.
+        gfx architectures Strata is compiled for. One entry here, the RX 9070 XT's gfx1201;
+        name more only when the box carries another card. An empty list is refused, because
+        HIP is the only backend this feature ships.
       '';
     };
 

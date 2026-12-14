@@ -246,10 +246,11 @@ in {
   # with no arch named is refused at eval. _package.nix rides the sub-derivations along for this.
   testEngineCompilesForTheConfiguredGpus = {
     expr =
-      lib.hasInfix "gfx1200;gfx1201" enginePkg.engines.drvAttrs.configurePhase
+      lib.hasInfix "gfx1201" enginePkg.engines.drvAttrs.configurePhase
+      && ! lib.hasInfix "gfx1200" enginePkg.engines.drvAttrs.configurePhase
       && lib.hasInfix "gfx1100" gpu1100Pkg.engines.drvAttrs.configurePhase
       && ! lib.hasInfix "gfx1200" gpu1100Pkg.engines.drvAttrs.configurePhase
-      && ! (builtins.tryEval ((engineWithGpu []).engines)).success;
+      && ! (builtins.tryEval (engineWithGpu []).engines).success;
     expected = true;
   };
   # The wrapper rewrites the run config's exe with jq and hands the serve line to the store

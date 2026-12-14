@@ -43,7 +43,18 @@ in {
     # One instance per model, started and stopped by llama-swap. No Install: enabling a template
     # on default.target would run it with an empty %i.
     "strata-server@" = {
-      Unit.Description = "Strata inference server (%i)";
+      Unit = {
+        Description = "Strata inference server (%i)";
+        # llama-swap does not run cmdStop on SIGTERM (verified against the pinned binary), so any
+        # router stop, restart, home-manager switch, or crash would otherwise leave this engine
+        # holding VRAM. BindsTo stops this unit whenever llama-swap leaves the active state for
+        # any reason (PartOf would miss a crash or a clean self-exit), and propagates restarts
+        # too. After orders startup so the bind does not see the router as not-yet-active, and
+        # makes this unit stop first on shutdown. Only when the router is on this host:
+        # standalone strata has no such unit.
+        BindsTo = lib.mkIf config.features.llamaswap.active ["llama-swap.service"];
+        After = lib.mkIf config.features.llamaswap.active ["llama-swap.service"];
+      };
       Service = {
         Environment = [
           "STRATA_ENGINE=${engine}/bin/strata"
@@ -62,10 +73,6 @@ in {
         # llama-swap knowing anything: the unit keeps serving, or the next request reloads it.
         TimeoutStopSec = 20;
         KillMode = "control-group";
-        # llama-swap does not run cmdStop on SIGTERM (verified against the pinned binary), so a
-        # router stop or a home-manager switch that restarts it would otherwise leave this engine
-        # holding VRAM. Only when the router is on this host: standalone strata has no such unit.
-        PartOf = lib.mkIf config.features.llamaswap.active ["llama-swap.service"];
       };
     };
   };
