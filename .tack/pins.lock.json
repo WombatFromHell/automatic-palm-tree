@@ -197,11 +197,11 @@
   },
   "pi": {
     "type": "fixed",
-    "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.9.0/pig-0.9.0-linux-amd64.tar.gz",
-    "sha256": "sha256-0suV9ifuAMuNdbQawuiiT5f2a44ILS5OCiMu7xMpHKw=",
+    "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.9.5/pig-0.9.5-linux-amd64.tar.gz",
+    "sha256": "sha256-BSmm3fcqINE8gT34zfyvtmZAI4w78i0cR5zw8wKpdf0=",
     "unpack": "tarball",
-    "tag": "v0.9.0",
-    "version": "0.9.0"
+    "tag": "v0.9.5",
+    "version": "0.9.5"
   },
   "piweb": {
     "type": "github",
@@ -220,9 +220,9 @@
     "type": "github",
     "owner": "WombatFromHell",
     "repo": "strata-exl3-rdna4-patches",
-    "rev": "156aa6372051084f34b3d01a9d4d5a415e5bd83b",
-    "narHash": "sha256-eRc4RLyypW8Oc7iNkPvN2gPN0lZPCGkzmUlEpsshYNo=",
-    "lastModified": 1796967879,
+    "rev": "1dd3f886358e013df6d8631b211111eaa73d1f8f",
+    "narHash": "sha256-M6RpfSPG+heOfDwAh9QAX0xdUEq2vinpmkeh5upbiV4=",
+    "lastModified": 1797220095,
     "public": true
   },
   "tack": {
