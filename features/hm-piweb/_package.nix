@@ -38,7 +38,7 @@ in
     # --loglevel=error hides the warns, keeps errors, and propagates to the nested `npm run`
     # invocations of the build script. shortcut: nixpkgs may stop exporting the unknown vars --
     # then drop this line.
-    npmFlags = [ "--loglevel=error" ];
+    npmFlags = ["--loglevel=error"];
 
     # Upstream's suite is vitest plus playwright browser tests; the tagged commit is what upstream
     # CI already verified. shortcut: unchecked; upgrade by setting doCheck = true if the suite ever
