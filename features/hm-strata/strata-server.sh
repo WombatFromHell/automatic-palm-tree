@@ -2,13 +2,13 @@
 # Serve Strata's Terminal API for one model. The run config is userspace
 # ($HOME/.config/strata/<model>.json, the engine's own JSON shape; STRATA_CONFIG_DIR overrides), or
 # model Strata never wrote a config for ($STRATA_FALLBACK_DIR/<model>.json). Two fields are
-# rewritten because both are store paths only Nix knows: `exe`, and any `terminal/` path, which
+# rewritten because both are store paths only Nix knows: `exe`, and any `data/` path, which
 # names the tree shipped beside the engine. A config may also name the engine variant to run with
 # `engine`, or carry a bare `exe` name -- what Strata's own Qwen4 configs do: the wrapper resolves
 # either beside STRATA_ENGINE, drops `engine`, and leaves the store path in `exe`. Every other field -- args,
 # cwd, tokenizer, env -- is passed to the CLI verbatim.
 #
-# $STRATA_RUN is the store CLI (the patchset flake's strata-cli): it carries its own Python and
+# $STRATA_RUN is the store CLI (the fork flake's strata-cli): it carries its own Python and
 # ROCm env, is invoked here with `serve`, and reads the config at startup, so the wrapper runs no
 # interpreter itself and the rewritten config is deleted only when the API exits.
 #
@@ -51,22 +51,24 @@ if [ -n "$variant" ]; then
     exit 1
   }
 fi
-# `terminal/` names the tree the engine ships: its own bin/../src. STRATA_ENGINE is a store path
+# `data/` names a file inside the tree the engine ships: its own bin/../src. STRATA_ENGINE is a store path
 # from the unit's Environment, so the lexical dirname needs no symlink resolution; the runner's own
 # store path carries no src/ -- resolving the tree beside STRATA_RUN would point at nothing.
 tree="$(dirname "$STRATA_ENGINE")/../src"
 
 run=$(mktemp)
 # shortcut: a run config key the engine *writes* (expert_profile_save, log) must not start with
-# terminal/, since this puts it in the read-only store; upgrade if a shipped config ever names one.
+# data/, since this puts it in the read-only store; upgrade if a shipped config ever names one.
 jq -c --arg exe "$exe" --arg tree "$tree" '
   del(.engine)
   | .exe = $exe
-  | walk(if type == "string" then sub("^terminal/"; $tree + "/") else . end)
+  | walk(if type == "string" then sub("^data/"; $tree + "/data/") else . end)
 ' "$config" >"$run"
 cd "$STRATA_DATA_DIR"
 
-"$STRATA_RUN" serve --config "$run" --host "$host" --port "$port" &
+# --engine strata is required: serve/server.py's --engine defaults to mock, which answers from
+# MockEngine at its own default context (32768) instead of starting the engine at --max-context.
+"$STRATA_RUN" serve --engine strata --config "$run" --host "$host" --port "$port" &
 pid=$!
 trap 'rm -f "$run"' EXIT
 # A stop is not a failure: llama-swap's cmdStop runs `systemctl --user stop`, and exiting 143 leaves

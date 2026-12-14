@@ -135,6 +135,6 @@ type = "fetch"
 fetch_mode = "build"
 frozen = "4eb6ed46cd9ab9f10ed80a97fde465c574bbb527"
 
-[inputs.strata-exl3]
-url = "github:WombatFromHell/strata-exl3-rdna4-patches"
-frozen = "1dd3f886358e013df6d8631b211111eaa73d1f8f"
+[inputs.strata]
+url = "github:WombatFromHell/Strata/amd-exl3-community"
+frozen = "6c7e7a8457fcea7f4bcc1216fbecf8678a28ec1f"

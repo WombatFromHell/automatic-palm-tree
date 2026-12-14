@@ -3,29 +3,29 @@
 # Opt-in through the host feature list (hosts/<host>/default.nix or a profile -> "hm-strata"), like
 # every other feature -- the feature list is the gate, no extra enable flag.
 #
-# The engine is the whole install: `strata`, its card probe `strata-device`, the picture readers and
-# the hipBLASLt tuning tables, all beside one another because Strata resolves its companions by
-# path. Nothing is written outside the store, and the pin is frozen -- see the pin requirements below.
+# The engine is the whole install: `strata` (the flash shape) and `strata-qwen4` (Qwen4-35B-A3B)
+# beside one another, with the expert profiles and hipBLASLt tuning tables in the src tree beside
+# them, because Strata resolves its companions by path. Nothing is written outside the store, and
+# the pin is frozen -- see the pin requirements below.
 #
 # This module is the options; ./_server.nix ships the engine and the per-model unit, ./_router.nix
 # contributes the models to the shared llama-swap router (features/hm-llamaswap), which owns the
-# listener. The Terminal -- the Python app that owns the models, settings and the
-# data folder -- ships inside that engine's output, so the wrapper points PYTHONPATH and any
-# `terminal/` path in a run config at it.
+# listener. The serving app (serve/server.py) ships inside the store CLI that rides along with
+# the engines -- it carries its own Python -- so the wrapper runs no interpreter and only rewrites
+# a `data/` path in a run config into the src tree beside the engine.
 # A run config stays userspace (<name>.json under ~/.config/strata, Strata's own JSON shape): this
 # feature names the file it reads, it never writes one -- except runConfigs, which ships a config
 # in the store for a model Strata never wrote one for. Its data root is the Terminal's own
 # settings.json, and only that root's own layout (Strata-data -> models/Strata-data) is the
 # user's to make.
 #
-# Pin requirements (.tack/pins.toml): `strata-exl3` is the SOURCE of truth -- the patchset repo
-# (WombatFromHell/strata-exl3-rdna4-patches), which pins the upstream Strata base and carries the
-# exl3-port series in its own lock. ./_package.nix takes that repo flake's OWN outputs: engines.nix
-# compiles the three engines (generic `strata`, `strata-exl3`, `strata-exl3-qwen4`) from its
-# strata-src (base + series via apply.sh) on nixpkgs ROCm, plus the CLI wrapper. The pin is frozen: a bare
-# `tack update` never moves it; a bump is the hand act `tack update strata-exl3`, gated on the new
-# tip building here. A release build links no ggml at all (the vendored third_party tree is a test
-# oracle), so there is no second pin.
+# Pin requirements (.tack/pins.toml): `strata` is the SOURCE of truth -- the fork
+# (WombatFromHell/Strata, branch amd-exl3-community), whose own .tack lock pins the Strata base,
+# nixpkgs, TheRock and llama.cpp. ./_package.nix takes that flake's OWN outputs: `lib.mkEngines`
+# compiles the two engines on OUR nixpkgs for the GPU set below, and `packages.<system>.cli` is
+# the serve frontend. The pin is frozen: a bare `tack update` never moves it; a bump is the hand
+# act `tack update strata`, gated on the new tip building here. ggml comes from the fork's own
+# pin, so there is no second pin here.
 #
 # The tuning tables stay opt-in: STRATA_HIPBLASLT_TABLE=on (or the run config's hipblaslt_table) is
 # what uses them. Upstream leaves them off outside gfx1151 because a table chooses which hipBLASLt

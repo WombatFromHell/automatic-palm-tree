@@ -2,7 +2,7 @@
 # which carries its own Python), the wrapper that starts one model, and the unit llama-swap stops.
 # Options are declared
 # in ./home.nix; a model's run config is userspace (<name>.json under ~/.config/strata) or runConfigs,
-# and the wrapper rewrites only what is a store path: exe and any terminal/ path.
+# and the wrapper rewrites only what is a store path: exe and any data/ path.
 {
   lib,
   config,
@@ -12,8 +12,8 @@
   cfg = config.features.strata;
 
   # The engine compiles the EXL3 engines for the named cards: gpuTargets (./home.nix) is the whole
-  # GPU interface the derivation takes. callPackage supplies the rest (tackPins, rocmPackages,
-  # cmake, ninja).
+  # GPU interface the derivation takes. callPackage supplies the rest (tackPins, stdenv); the
+  # fork's engines.nix brings cmake, ninja, patchelf, ccache and TheRock's ROCm SDK.
   inherit (cfg) gpuTargets;
   engine = pkgs.callPackage ./_package.nix {inherit gpuTargets;};
 

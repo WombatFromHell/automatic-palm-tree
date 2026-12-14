@@ -21,7 +21,7 @@
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pi": "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
-    "strata-exl3": "github:WombatFromHell/strata-exl3-rdna4-patches",
+    "strata": "github:WombatFromHell/Strata/amd-exl3-community",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
     "yazi": "github:rylos/yazi?rev=5d3800e6abcc0b924daaca0cf0c33ebab26fc97c",
@@ -216,13 +216,13 @@
     },
     "public": true
   },
-  "strata-exl3": {
+  "strata": {
     "type": "github",
     "owner": "WombatFromHell",
-    "repo": "strata-exl3-rdna4-patches",
-    "rev": "1dd3f886358e013df6d8631b211111eaa73d1f8f",
-    "narHash": "sha256-M6RpfSPG+heOfDwAh9QAX0xdUEq2vinpmkeh5upbiV4=",
-    "lastModified": 1797220095,
+    "repo": "Strata",
+    "rev": "6c7e7a8457fcea7f4bcc1216fbecf8678a28ec1f",
+    "narHash": "sha256-5MDS4TTFReI1/qcr09VyJIhK8P6d2zBXJEhELT3U9Rk=",
+    "lastModified": 1797231139,
     "public": true
   },
   "tack": {

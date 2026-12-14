@@ -14,13 +14,13 @@ setup() {
   data="$stubs/data"
   cfgdir="$stubs/config"
   # The runner and the tree ship inside the engine's own output, beside each other. Nothing in the
-  # data root points at them: a `terminal/...` path in a run config is rewritten to the store path here.
+  # data root points at them: a `data/...` path in a run config is rewritten to the store path here.
   store="$stubs/store"
   mkdir -p "$store/bin" "$store/src" "$cfgdir" "$data"
-  export STRATA_RUN="$store/bin/strata-exl3-run"
+  export STRATA_RUN="$store/bin/strata-cli"
   # The engine's own shape, with both kinds of relative path: one into the repo, one into the data root.
   cat >"$cfgdir/gyro-s.json" <<'EOF'
-{"exe":"bin/strata","model_name":"gyro","cwd":".","args":["--pack","models/Strata-data/packs/gyro-gyro-s","terminal/data/expert-profile.bin"],"tokenizer":"/abs/tokenizer"}
+{"exe":"bin/strata","model_name":"gyro","cwd":".","args":["--pack","models/Strata-data/packs/gyro-gyro-s","data/expert-profile.bin"],"tokenizer":"/abs/tokenizer"}
 EOF
   # The config Nix ships for a model Strata never wrote a config for.
   fallback="$stubs/fallback"
@@ -91,9 +91,9 @@ assert_deleted() { [ ! -e "$1" ]; }
   assert_same "$(jq -c '.env' "$RUN")" "$(jq -c '.env' "$fallback/nix-only.json")"
 }
 
-# Nothing in the script can guess where the store tree lives either: `terminal/` resolves beside
+# Nothing in the script can guess where the store tree lives either: `data/` resolves beside
 # the engine (bin/../src) -- the runner's own store path carries no src/.
-@test "strata-server rewrites a terminal/ path into the store's tree" {
+@test "strata-server rewrites a data/ path into the store's tree" {
   run run_wrapper "$store/bin/strata"
   assert_status 0
   jq -e --arg t "$store/bin/../src" '.args | index($t + "/data/expert-profile.bin") != null' "$RUN" >/dev/null
@@ -123,6 +123,9 @@ assert_deleted() { [ ! -e "$1" ]; }
   assert_status 0
   assert_call "cwd=$data"
   assert_call "runner .*--config"
+  # serve/server.py's --engine defaults to mock, so the real engine has to be named: without it
+  # the unit answers from MockEngine at the default 32768-token context.
+  assert_call "runner serve --engine strata"
   # The default host and port reach the runner too, so the unit's Environment is not the only source.
   assert_call "runner .*--host 127.0.0.1 --port 9932"
 }
@@ -144,7 +147,7 @@ assert_deleted() { [ ! -e "$1" ]; }
   assert_call "--port 9933"
 }
 
-# `exe` and any `terminal/` path are rewritten because both are store paths only Nix knows.
+# `exe` and any `data/` path are rewritten because both are store paths only Nix knows.
 # Everything else survives, so Strata's own JSON stays the source of truth.
 @test "strata-server rewrites exe and leaves every other field alone" {
   run run_wrapper /nix/store/abc-strata/bin/strata

@@ -126,7 +126,8 @@ tests/llamaswap.nix attrs 5
 # wrapper resolves it beside the default and refuses an unexecutable one: two tests, four asserts.
 # 40 -> 44: the variant may also be named by a bare `exe` -- what Strata's Qwen4 configs write --
 # so the wrapper resolves that too and refuses an unexecutable one: three tests, four asserts.
-tests/strata-server.bats assert 44
+# 44 -> 45: serve/server.py's --engine defaults to mock, so the handoff must name the real engine.
+tests/strata-server.bats assert 45
 # hm-llama's llama.cpp wiring: the Vulkan cmake flags (Vulkan on, native off, CPU variants
 # dispatchable, backends dlopen()ed), the source -> the `llama` tack pin fetched at build time, the
 # build info naming that pin, the chat UI built from ui/apps/chat, the install check that replaces

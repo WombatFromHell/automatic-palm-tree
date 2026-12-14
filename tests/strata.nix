@@ -63,8 +63,8 @@ let
   # so the pname is the second component and this does not rot with the version.
   runtimePnames = map (d: builtins.elemAt (lib.strings.splitString "-" (lib.baseNameOf (lib.strings.removeSuffix "/bin" d))) 1) pathDirs;
 
-  # The engine package itself: the patchset flake's own outputs joined into one closure --
-  # engines.nix's ELFs over the patched tree, plus strata-cli the wrapper invokes with `serve`.
+  # The engine package itself: the fork flake's own outputs joined into one closure --
+  # engines.nix's ELFs over its build tree, plus strata-cli the wrapper invokes with `serve`.
   enginePkg = lib.findFirst (p: s.pkgName p == "strata") (throw "no strata engine package") cfg.home.packages;
   # gpuTargets variants at the package level: production hands cfg.gpuTargets to callPackage
   # untransformed and enginePkg proves the option default's wiring, so these call _package.nix
@@ -196,8 +196,11 @@ in {
       && engineUnit.Service.TimeoutStopSec == 20
       && engineUnit.Service.KillMode == "control-group"
       # llama-swap does not run cmdStop on SIGTERM (verified against the pinned binary), so the
-      # engine is stopped by the router's own control group, not by a stop command it never calls.
-      && engineUnit.Service.PartOf == ["llama-swap.service"];
+      # engine is stopped by its bind to the router, not by a stop command llama-swap never calls:
+      # BindsTo also catches a crash or a clean self-exit, which PartOf would miss, and After keeps
+      # the bind from seeing the router as not-yet-active.
+      && engineUnit.Unit.BindsTo == ["llama-swap.service"]
+      && engineUnit.Unit.After == ["llama-swap.service"];
     expected = true;
   };
 
@@ -231,15 +234,16 @@ in {
     expected = true;
   };
   # The closure ships the contract strata-server.sh reads: $STRATA_ENGINE's bin/ beside
-  # $STRATA_RUN, over ../src (the patched tree). Binaries are proved upstream-side by engines.nix's
-  # own installCheck (ELF + loader trace + series marker), so this asserts presence, not phases.
+  # $STRATA_RUN, over ../src -- the fork's build tree, which carries the data/ files a run config
+  # names. Binaries are proved upstream-side by engines.nix's own installCheck (ELF + loader
+  # trace), so this asserts presence, not phases.
   testEngineClosureShipsEnginesCliAndTree = {
     expr =
       builtins.pathExists "${enginePkg}/bin/strata"
-      && builtins.pathExists "${enginePkg}/bin/strata-exl3"
-      && builtins.pathExists "${enginePkg}/bin/strata-exl3-qwen4"
+      && builtins.pathExists "${enginePkg}/bin/strata-qwen4"
       && builtins.pathExists "${enginePkg}/bin/strata-cli"
-      && builtins.pathExists "${enginePkg}/src/engine/src/exl3/run/serve.cpp";
+      && builtins.pathExists "${enginePkg}/src/CMakeLists.txt"
+      && builtins.pathExists "${enginePkg}/src/data/expert-profile.bin";
     expected = true;
   };
   # gpuTargets is the whole GPU interface: it must reach engines.nix's cmake flags, and a build
@@ -263,6 +267,7 @@ in {
       && lib.hasInfix "jq -c" wrapper.drvAttrs.text
       && lib.hasInfix "STRATA_RUN" wrapper.drvAttrs.text
       && lib.hasInfix "--config" wrapper.drvAttrs.text
+      && lib.hasInfix "--engine strata" wrapper.drvAttrs.text
       && ! lib.hasInfix "serve.server" wrapper.drvAttrs.text;
     expected = true;
   };
@@ -276,9 +281,6 @@ in {
       && (offCfg.systemd.user.services.llama-swap or null) == null
       && (offCfg.systemd.user.services."strata-server@" or null) == null
       && (offCfg.systemd.user.paths.strata-router-config or null)
-      == null
-      && offCfg.systemd.user.services."strata-server@".Service.PartOf
-      or null
       == null
       && !s.hasPkg offCfg.home.packages "llama-swap"
       && s.hasPkg offCfg.home.packages "strata";
