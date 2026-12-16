@@ -234,27 +234,28 @@ in {
     expected = true;
   };
   # The closure ships the contract strata-server.sh reads: $STRATA_ENGINE's bin/ beside
-  # $STRATA_RUN, over ../src -- the fork's build tree, which carries the data/ files a run config
-  # names. Binaries are proved upstream-side by engines.nix's own installCheck (ELF + loader
-  # trace), so this asserts presence, not phases.
+  # $STRATA_RUN, over ../src -- the Terminal tree, which carries the data/ files a run config names.
+  # Binaries are proved by the derivation's own installCheck (ELF + loader trace), so this
+  # asserts presence, not phases.
   testEngineClosureShipsEnginesCliAndTree = {
     expr =
       builtins.pathExists "${enginePkg}/bin/strata"
       && builtins.pathExists "${enginePkg}/bin/strata-qwen4"
       && builtins.pathExists "${enginePkg}/bin/strata-cli"
-      && builtins.pathExists "${enginePkg}/src/CMakeLists.txt"
-      && builtins.pathExists "${enginePkg}/src/data/expert-profile.bin";
+      # engine/ is cmake's build input, not a runtime file, so it is not copied into src/.
+      && builtins.pathExists "${enginePkg}/src/terminal/setup.py"
+      && builtins.pathExists "${enginePkg}/src/terminal/data/qwen4_strp_ranks.bin";
     expected = true;
   };
-  # gpuTargets is the whole GPU interface: it must reach engines.nix's cmake flags, and a build
-  # with no arch named is refused at eval. _package.nix rides the sub-derivations along for this.
+  # gpuTargets is the whole GPU interface: it must reach the cmake arch flags, and a build with
+  # no arch named is refused at eval.
   testEngineCompilesForTheConfiguredGpus = {
     expr =
-      lib.hasInfix "gfx1201" enginePkg.engines.drvAttrs.configurePhase
-      && ! lib.hasInfix "gfx1200" enginePkg.engines.drvAttrs.configurePhase
-      && lib.hasInfix "gfx1100" gpu1100Pkg.engines.drvAttrs.configurePhase
-      && ! lib.hasInfix "gfx1200" gpu1100Pkg.engines.drvAttrs.configurePhase
-      && ! (builtins.tryEval (engineWithGpu []).engines).success;
+      lib.hasInfix "gfx1201" enginePkg.drvAttrs.configurePhase
+      && ! lib.hasInfix "gfx1200" enginePkg.drvAttrs.configurePhase
+      && lib.hasInfix "gfx1100" gpu1100Pkg.drvAttrs.configurePhase
+      && ! lib.hasInfix "gfx1200" gpu1100Pkg.drvAttrs.configurePhase
+      && ! (builtins.tryEval (engineWithGpu [])).success;
     expected = true;
   };
   # The wrapper rewrites the run config's exe with jq and hands the serve line to the store
@@ -268,7 +269,12 @@ in {
       && lib.hasInfix "STRATA_RUN" wrapper.drvAttrs.text
       && lib.hasInfix "--config" wrapper.drvAttrs.text
       && lib.hasInfix "--engine strata" wrapper.drvAttrs.text
-      && ! lib.hasInfix "serve.server" wrapper.drvAttrs.text;
+      && ! lib.hasInfix "serve.server" wrapper.drvAttrs.text
+      # A profile is resolved too: `data/…` and `terminal/data/…` both name the tree's own file.
+      && lib.hasInfix "(terminal/)?data/" wrapper.drvAttrs.text
+      # The shim's absolute script path is proved by the derivation's own installCheck: a literal
+      # `$out` passes inside the build and fails everywhere else.
+      && lib.hasInfix "src/terminal/strata.py" enginePkg.drvAttrs.installCheckPhase;
     expected = true;
   };
 

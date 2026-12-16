@@ -11,21 +11,31 @@
 # This module is the options; ./_server.nix ships the engine and the per-model unit, ./_router.nix
 # contributes the models to the shared llama-swap router (features/hm-llamaswap), which owns the
 # listener. The serving app (serve/server.py) ships inside the store CLI that rides along with
-# the engines -- it carries its own Python -- so the wrapper runs no interpreter and only rewrites
-# a `data/` path in a run config into the src tree beside the engine.
+# the engines -- it carries its own Python -- so the wrapper runs no interpreter. It rewrites two
+# fields: `exe`, which may name an engine variant built beside the default, and a profile path
+# (`data/…` or `terminal/data/…`) into the src tree beside the engine, unless the data root holds
+# that file itself.
 # A run config stays userspace (<name>.json under ~/.config/strata, Strata's own JSON shape): this
 # feature names the file it reads, it never writes one -- except runConfigs, which ships a config
 # in the store for a model Strata never wrote one for. Its data root is the Terminal's own
 # settings.json, and only that root's own layout (Strata-data -> models/Strata-data) is the
 # user's to make.
 #
-# Pin requirements (.tack/pins.toml): `strata` is the SOURCE of truth -- the fork
-# (WombatFromHell/Strata, branch amd-exl3-community), whose own .tack lock pins the Strata base,
-# nixpkgs, TheRock and llama.cpp. ./_package.nix takes that flake's OWN outputs: `lib.mkEngines`
-# compiles the two engines on OUR nixpkgs for the GPU set below, and `packages.<system>.cli` is
-# the serve frontend. The pin is frozen: a bare `tack update` never moves it; a bump is the hand
-# act `tack update strata`, gated on the new tip building here. ggml comes from the fork's own
-# pin, so there is no second pin here.
+# Pin requirements (.tack/pins.toml): two pins, both frozen -- a bare `tack update` never moves
+# them; a bump is the hand act `tack update strata`, gated on the new tip building here.
+#   `strata`          github:WombatFromHell/Strata (ref staging): the tree the engines are
+#                     compiled from, and the src tree a run config resolves in.
+#   `therock-nixos` TheRock's ROCm 10.2 SDK, whose lib hands the SDK with a hash per gfx arch.
+# ./_package.nix builds both itself; no pin flake is imported. A repo-side fix would go through
+# `tack patch add strata <file>` (tack vendors it under .tack/patches/ and hands the patched
+# tree back under the same pin name); none is needed today, so the pin's tree is used raw.
+#
+# Two RDNA4 quirks a run config has to carry, both from the fork's README.md on the RX 9070 XT:
+#   Qwen4-35B-A3B needs STRATA_HIP_WMMA=0. Its matrix-core prompt-attention path returns
+#   non-finite logits past about 63 tokens at 16 query heads over 2 K/V heads, which the server
+#   answers as HTTP 503; the fork measures no speed lost by turning it off.
+#   The 20 GiB n-gram table (--ple-gguf) has to be lockable in RAM, so the unit sets
+#   LimitMEMLOCK=infinity -- up to 6% faster in decode than a run that cannot lock it.
 #
 # The tuning tables stay opt-in: STRATA_HIPBLASLT_TABLE=on (or the run config's hipblaslt_table) is
 # what uses them. Upstream leaves them off outside gfx1151 because a table chooses which hipBLASLt
@@ -130,6 +140,15 @@
         Run configs this feature writes into the store, for models Strata has not written one
         for. Their names are routed too, alongside the ones found in ~/.config/strata. Strata's own
         config keys; `exe` is always the store engine.
+
+        A fragment that runs well on this card, in Strata's own JSON shape:
+        `exe` picks the geometry (`strata` for Flash-Next, `strata-qwen4` for Qwen4-35B-A3B);
+        `args` carries --pack, --native, --ple-gguf, --expert-profile, --max-context with
+        --kv-resident, and --spec for the drafter; weights are absolute under dataDir, and the
+        profile is relative (`data/expert-profile*.bin`) so one tuned by a routing trace in the
+        data root wins over the store's neutral one; `tokenizer` is the pack's own tokenizer
+        directory; `env` carries STRATA_HIP_WMMA=0 for Qwen4 (README.md: non-finite logits past
+        about 63 tokens otherwise) and STRATA_RESIDENT_PIN=0 when the RAM budget is tight.
       '';
     };
 

@@ -21,8 +21,9 @@
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pi": "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
-    "strata": "github:WombatFromHell/Strata/amd-exl3-community",
+    "strata": "github:WombatFromHell/Strata?ref=staging",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
+    "therock-nixos": "github:lithinnon/therock-nixos/2b58843114047c298284b21a738a7dcdf6317851",
     "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
     "yazi": "github:rylos/yazi?rev=5d3800e6abcc0b924daaca0cf0c33ebab26fc97c",
     "zed": "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
@@ -55,27 +56,27 @@
   },
   "brave": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.63/brave-browser_1.101.63_amd64.deb",
-    "sha256": "sha256-jbM7GhDiKXbR9f1fEN5DybnI3EWi3n/NJx4g5t5lA5Y=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.66/brave-browser_1.101.66_amd64.deb",
+    "sha256": "sha256-Owxqzrcw9tyTRaWybRP7aHWdxofKQt2jr1L+J/dnWwQ=",
     "unpack": "file",
-    "tag": "v1.101.63",
-    "version": "1.101.63"
+    "tag": "v1.101.66",
+    "version": "1.101.66"
   },
   "brave-checksum": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.63/brave-browser_1.101.63_amd64.deb.sha256",
-    "sha256": "sha256-arzT7sJqm3GPuVUCFmsADheCuM0j/4BQ8JQW3DQmhy0=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.66/brave-browser_1.101.66_amd64.deb.sha256",
+    "sha256": "sha256-i4+xfXLxa+ge9yNntN75EFPljKxSEOrqYpbYQX0Aj40=",
     "unpack": "file",
-    "tag": "v1.101.63",
-    "version": "1.101.63"
+    "tag": "v1.101.66",
+    "version": "1.101.66"
   },
   "brave-checksum-asc": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.63/brave-browser_1.101.63_amd64.deb.sha256.asc",
-    "sha256": "sha256-Kag+cZe4akJjuXVcuN6uTtxPeGHgHXsqziGOWVUCF8Q=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.66/brave-browser_1.101.66_amd64.deb.sha256.asc",
+    "sha256": "sha256-yqwJGGcN3PXnYVw8AtJwRNapj4Rr7iSpr8YmnbIW8Mw=",
     "unpack": "file",
-    "tag": "v1.101.63",
-    "version": "1.101.63"
+    "tag": "v1.101.66",
+    "version": "1.101.66"
   },
   "dsh": {
     "type": "github",
@@ -119,9 +120,9 @@
     "type": "github",
     "owner": "LukeChannings",
     "repo": "KaiT2en-NixOS",
-    "rev": "aec13b76907da3c966edb7ad7bddc70f18c73633",
-    "narHash": "sha256-8gy65LuYcKpjddUWwWd0xdecR8Q2BDe584QYmgd9+M8=",
-    "lastModified": 1796897442,
+    "rev": "18016d5114bd40d0e7531798d3306424d0f53826",
+    "narHash": "sha256-rRjsNNHCU/V1ZZS/Fk+s180T4lCgsBIYoAr8mmER8Lo=",
+    "lastModified": 1797289927,
     "public": true
   },
   "llama": {
@@ -169,9 +170,9 @@
     "type": "github",
     "owner": "xddxdd",
     "repo": "nix-cachyos-kernel",
-    "rev": "8f75e02b229d6989da52defc3906ff184a4d86cb",
-    "narHash": "sha256-JfFKAuh2HHpODI8FXany/+Gz+SHrrCNvFiWJAO6LV2o=",
-    "lastModified": 1796887118,
+    "rev": "de6ee922814c9708c446f0f8849f4df16917463d",
+    "narHash": "sha256-ZirLEj2iqVsiz/ZiS8iwB35htdojlofaQ7oFRF3Q1ik=",
+    "lastModified": 1797464665,
     "public": true
   },
   "nixgl": {
@@ -185,15 +186,15 @@
   },
   "nixpkgs": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1019730+rev-9aa1957a97793db1ac0df0b9f6a9d1da286a24f9/01a25424-a8b6-7621-9009-348e52fe7636/source.tar.gz?rev=9aa1957a97793db1ac0df0b9f6a9d1da286a24f9&revCount=1019730",
-    "narHash": "sha256-n1a5xx+EsopmJXtW7iCKm/ZdWxndx4FJT8ZFpGbvkXo=",
-    "lastModified": 1796708019
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1019966+rev-3c1b4aef12b6d7161428c0a4caf721a9ebc69277/01a27836-09a3-7c92-802e-8d8c86c5be32/source.tar.gz?rev=3c1b4aef12b6d7161428c0a4caf721a9ebc69277&revCount=1019966",
+    "narHash": "sha256-OLXAYm7X3o5DT6GcQrD/RzZ5EzR1gPrAja/KVTvVoYI=",
+    "lastModified": 1797313139
   },
   "nixpkgs-unstable": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1137158+rev-f13cc2263db2091fb4650f8029eb334455cbde33/01a25959-bb69-7be1-8381-5e025fe0ab28/source.tar.gz?rev=f13cc2263db2091fb4650f8029eb334455cbde33&revCount=1137158",
-    "narHash": "sha256-MUOpxIfAgUwK21CCfOOVW5fUuVQZp0NF0aIqd5iCPYA=",
-    "lastModified": 1796795384
+    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1143173+rev-0e38b80e89954d74990f056730ca713b6d95cdd6/01a27e72-abe1-7922-b45b-80b7a856c34b/source.tar.gz?rev=0e38b80e89954d74990f056730ca713b6d95cdd6&revCount=1143173",
+    "narHash": "sha256-9v7b6pvlx1WyNgmmyRbquy/NZUev21epOQBK3x6jFUM=",
+    "lastModified": 1797417776
   },
   "pi": {
     "type": "fixed",
@@ -220,9 +221,13 @@
     "type": "github",
     "owner": "WombatFromHell",
     "repo": "Strata",
-    "rev": "6c7e7a8457fcea7f4bcc1216fbecf8678a28ec1f",
-    "narHash": "sha256-5MDS4TTFReI1/qcr09VyJIhK8P6d2zBXJEhELT3U9Rk=",
-    "lastModified": 1797231139,
+    "rev": "cd983510a4617bdcb7ac01cf4a10e2a98d111def",
+    "narHash": "sha256-oGJKD/F8s9M4EXp6y9ueKOSyCwzo4zNenwAZ9sEqvHw=",
+    "lastModified": 1797478387,
+    "archive": {
+      "hash": "sha256-10nrHYvRZlYHZOB8r5747EQyU3iUaBy7YsaHh5J/KyQ=",
+      "outHash": "sha256-ShjNosM/pkaEP/kLhoHs+mECWa4+eGXrAKMpnboOW6A="
+    },
     "public": true
   },
   "tack": {
@@ -234,13 +239,26 @@
     "lastModified": 1795730888,
     "public": true
   },
+  "therock-nixos": {
+    "type": "github",
+    "owner": "lithinnon",
+    "repo": "therock-nixos",
+    "rev": "2b58843114047c298284b21a738a7dcdf6317851",
+    "narHash": "sha256-SreBUSv6YXxdbvpCYrPQCvSRPrMy8gzIZDHSuMxCgC0=",
+    "lastModified": 1796292876,
+    "archive": {
+      "hash": "sha256-hLM4P7K/kDh7CP5UrQenU04IHuGFHz9gmQaW15WdjqQ=",
+      "outHash": "sha256-VCP9YWqRkymLqehOXT1PP++2R+KaINyzJL7fKFSlgN0="
+    },
+    "public": true
+  },
   "xilo": {
     "type": "fixed",
-    "url": "https://github.com/stubbedev/xilo/releases/download/v2.0.2/xilo-linux-amd64.tar.gz",
-    "sha256": "sha256-WxjJfevjnWZOVCxub3hmSC30UtRegVkG4zBphKXWob0=",
+    "url": "https://github.com/stubbedev/xilo/releases/download/v2.0.5/xilo-linux-amd64.tar.gz",
+    "sha256": "sha256-M+H0lxitNowuDJ9uF90AjBe8wiISPNJ8vM6GX3uO2Lg=",
     "unpack": "tarball",
-    "tag": "v2.0.2",
-    "version": "2.0.2"
+    "tag": "v2.0.5",
+    "version": "2.0.5"
   },
   "yazi": {
     "type": "github",
@@ -257,10 +275,10 @@
   },
   "zed": {
     "type": "fixed",
-    "url": "https://github.com/zed-industries/zed/releases/download/v1.32.0/zed-linux-x86_64.tar.gz",
-    "sha256": "sha256-zhZLPx+SzJRzecbB2tNZ0NesBf4UOaXvOH9N28KoIhw=",
+    "url": "https://github.com/zed-industries/zed/releases/download/v1.33.0/zed-linux-x86_64.tar.gz",
+    "sha256": "sha256-b68UWNa3cxW5240eXSzo04vwsO0xtw1UarwEB2DaPro=",
     "unpack": "tarball",
-    "tag": "v1.32.0",
-    "version": "1.32.0"
+    "tag": "v1.33.0",
+    "version": "1.33.0"
   }
 }

@@ -91,14 +91,36 @@ assert_deleted() { [ ! -e "$1" ]; }
   assert_same "$(jq -c '.env' "$RUN")" "$(jq -c '.env' "$fallback/nix-only.json")"
 }
 
-# Nothing in the script can guess where the store tree lives either: `data/` resolves beside
-# the engine (bin/../src) -- the runner's own store path carries no src/.
+# Nothing in the script can guess where the store tree lives either: a profile (`data/…` or
+# `terminal/data/…`) resolves beside the engine (bin/../src) -- the runner's own store path carries no src/.
 @test "strata-server rewrites a data/ path into the store's tree" {
   run run_wrapper "$store/bin/strata"
   assert_status 0
-  jq -e --arg t "$store/bin/../src" '.args | index($t + "/data/expert-profile.bin") != null' "$RUN" >/dev/null
+  jq -e --arg t "$store/bin/../src" '.args | index($t + "/terminal/data/expert-profile.bin") != null' "$RUN" >/dev/null
   # A path that is not the tree's stays relative, so the data root is still the cwd's.
   jq -e '.args | index("models/Strata-data/packs/gyro-gyro-s") != null' "$RUN" >/dev/null
+  jq -e --arg t "$store/bin/../src" '.args | index($t + "/terminal/data/expert-profile.bin") != null' "$RUN" >/dev/null
+}
+
+# A profile the data root holds wins over the store's neutral one, so a profile tuned by a routing
+# trace is used rather than the one the store ships.
+@test "strata-server leaves a profile the data root holds relative" {
+  mkdir -p "$data/data"
+  touch "$data/data/expert-profile.bin"
+  run run_wrapper "$store/bin/strata"
+  assert_status 0
+  jq -e '.args | index("data/expert-profile.bin") != null' "$RUN" >/dev/null
+  jq -e --arg t "$store/bin/../src" '.args | index($t + "/terminal/data/expert-profile.bin") == null' "$RUN" >/dev/null
+}
+
+# The path a repo-rooted server config writes is the same file from the terminal's cwd.
+@test "strata-server rewrites a terminal/data profile into the store's tree" {
+  cat >"$cfgdir/term-s.json" <<'EOF'
+{"exe":"bin/strata","args":["--pack","models/Strata-data/packs/gyro-gyro-s","terminal/data/expert-profile.bin"]}
+EOF
+  run run_wrapper "$store/bin/strata" term-s
+  assert_status 0
+  jq -e --arg t "$store/bin/../src" '.args | index($t + "/terminal/data/expert-profile.bin") != null' "$RUN" >/dev/null
 }
 
 # Nothing in the script can guess where the store configs live either.

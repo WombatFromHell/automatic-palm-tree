@@ -136,5 +136,11 @@ fetch_mode = "build"
 frozen = "4eb6ed46cd9ab9f10ed80a97fde465c574bbb527"
 
 [inputs.strata]
-url = "github:WombatFromHell/Strata/amd-exl3-community"
-frozen = "6c7e7a8457fcea7f4bcc1216fbecf8678a28ec1f"
+url = "github:WombatFromHell/Strata?ref=staging"
+type = "fetch"
+frozen = "cd983510a4617bdcb7ac01cf4a10e2a98d111def"
+
+[inputs.therock-nixos]
+url = "github:lithinnon/therock-nixos/2b58843114047c298284b21a738a7dcdf6317851"
+type = "fetch"
+frozen = "2b58843114047c298284b21a738a7dcdf6317851"

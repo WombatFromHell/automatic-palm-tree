@@ -65,6 +65,9 @@ in {
           "STRATA_PORT=${toString cfg.serverPort}"
         ];
         ExecStart = "${lib.getExe strataServer} %i";
+        # The pin holds resident weights past the ulimit, and this root has none; without this a
+        # pinned 24 GB pack fails to lock and the engine falls back to CPU weights.
+        LimitMEMLOCK = "infinity";
         # Type=simple, so systemd times nothing between start and active: a model read that takes
         # minutes is not killed by the 90 s start timeout. Kept explicit rather than inherited.
         TimeoutStartSec = 0;

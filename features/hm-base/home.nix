@@ -8,9 +8,11 @@
       # CLI utilities
       pkgs.unstable.atuin
       bat
+      duf
       eza
       fd
       fzf
+      pkgs.unstable.neovim
       nvd
       pv
       rdfind

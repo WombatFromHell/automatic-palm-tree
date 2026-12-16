@@ -2,7 +2,7 @@
 # Serve Strata's Terminal API for one model. The run config is userspace
 # ($HOME/.config/strata/<model>.json, the engine's own JSON shape; STRATA_CONFIG_DIR overrides), or
 # model Strata never wrote a config for ($STRATA_FALLBACK_DIR/<model>.json). Two fields are
-# rewritten because both are store paths only Nix knows: `exe`, and any `data/` path, which
+# rewritten because both are store paths only Nix knows: `exe`, and a profile path (`data/…` or
 # names the tree shipped beside the engine. A config may also name the engine variant to run with
 # `engine`, or carry a bare `exe` name -- what Strata's own Qwen4 configs do: the wrapper resolves
 # either beside STRATA_ENGINE, drops `engine`, and leaves the store path in `exe`. Every other field -- args,
@@ -51,18 +51,24 @@ if [ -n "$variant" ]; then
     exit 1
   }
 fi
-# `data/` names a file inside the tree the engine ships: its own bin/../src. STRATA_ENGINE is a store path
-# from the unit's Environment, so the lexical dirname needs no symlink resolution; the runner's own
-# store path carries no src/ -- resolving the tree beside STRATA_RUN would point at nothing.
+# A profile is the tree's own file, inside the tree the engine ships: its own bin/../src. STRATA_ENGINE
+# is a store path from the unit's Environment, so the lexical dirname needs no symlink resolution;
+# the runner's own store path carries no src/ -- resolving the tree beside STRATA_RUN would point at
+# nothing. A profile the data root holds stays relative (the cwd is that root), so one tuned by a
+# routing trace still wins over the store's neutral one.
 tree="$(dirname "$STRATA_ENGINE")/../src"
+missing=$(jq -r '.args[]? | select(test("^(terminal/)?data/"))' "$config" | sort -u |
+  while read -r p; do [ -e "$STRATA_DATA_DIR/$p" ] || printf '%s\n' "$p"; done)
 
 run=$(mktemp)
 # shortcut: a run config key the engine *writes* (expert_profile_save, log) must not start with
 # data/, since this puts it in the read-only store; upgrade if a shipped config ever names one.
-jq -c --arg exe "$exe" --arg tree "$tree" '
-  del(.engine)
+jq -c --arg exe "$exe" --arg tree "$tree" --arg missing "$missing" '
+  ($missing | split("\n") | map(select(. != ""))) as $names
+  | del(.engine)
   | .exe = $exe
-  | walk(if type == "string" then sub("^data/"; $tree + "/data/") else . end)
+  | walk(. as $x | if type == "string" and ($names | index($x)) != null
+         then $tree + "/terminal/" + ($x | sub("^terminal/"; "")) else $x end)
 ' "$config" >"$run"
 cd "$STRATA_DATA_DIR"
 
