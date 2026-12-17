@@ -250,12 +250,13 @@ rm -rf "$serial"
 # yazi-install unpacks the real pinned sources and re-runs hm-yazi's real postInstall;
 # pinned-release builds modules/packages/pinned-release.nix over a stub asset it writes itself;
 # iets-classic builds features/hm-iets/_classic.nix over a stub nix and asserts the PATH layout.
+# polystrata-router runs hm-polystrata's shipped fragment writer over stub run configs and checks the YAML it lands: text assertions cannot see a jq syntax error inside the quoted program.
 # configs.nix evaluates one host per process (see its header): forcing the hosts into one eval
 # needs ~4GB, which is over the cap, so they are separate jobs here. support.nix is a fixture library
 # and asserts nothing, so it is not run. methyl-test joins as its own job: it ships no Home Manager
 # generation, so its checks read a config none of the other hosts' checks can share.
 #
-# The lane is split by what the command does. The seven fixture builds are the smallest jobs
+# The lane is split by what the command does. The eight fixture builds are the smallest jobs
 # (0.3-1.65s, <=423MB) and were holding slots behind 736-1004MB evals, so they go first, inside
 # their own subshell: `jobs -r` cannot see a subshell's jobs, so the heavy lane's throttle never
 # counts them, and each build still gets its own scope and its own verdict line. The heavy eval
@@ -275,6 +276,7 @@ wave_jobs=(
   "brave-layout|tests/brave-layout.nix [deb fixture build]|nix build --no-link -f tests/brave-layout.nix"
   "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link -f tests/brave-pin.nix"
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link -f tests/shellwrap.nix"
+  "polystrata-router|tests/polystrata-router.nix [fragment writer smoke]|nix build --no-link -f tests/polystrata-router.nix"
   "yazi-install|tests/yazi-install.nix [postInstall fixture]|nix build --no-link -f tests/yazi-install.nix"
   "configs-methyl|tests/configs.nix [methyl]|env TEST_HOST=methyl nix eval --impure --file tests/configs.nix"
   "configs-methyl-nixos|tests/configs.nix [methyl-nixos]|env TEST_HOST=methyl-nixos nix eval --impure --file tests/configs.nix"

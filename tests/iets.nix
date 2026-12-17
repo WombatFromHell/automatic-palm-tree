@@ -43,11 +43,11 @@ in {
   # fetchFixed sets outputHash). A well-formed hash alone would pass a rotated asset.
   testIetsLockCarriesThePublishedHash = {
     expr = lock.iets.sha256;
-    expected = "sha256-MMNnbMmY6PvIRnWWDGL46v2zLKh3/amt9go2KVhCJTg=";
+    expected = "sha256-x+r/clD8dhpuhtvICJ8ubZpfyYyVhbNinZtNGG0n8ww=";
   };
 
   # The derivation is named for the pin's version and checked at install: pinned-release.nix runs
-  # `iets --version`, which stamps "iets 0.3.0", so an asset labelled another way fails the build.
+  # `iets --version`, which stamps "iets 0.4.1", so an asset labelled another way fails the build.
   testIetsIsNamedForItsPinAndInstallChecked = {
     expr = {
       version = package.drvAttrs.version;
@@ -56,7 +56,7 @@ in {
       doInstallCheck = package.drvAttrs.doInstallCheck;
     };
     expected = {
-      version = "0.3.0";
+      version = "0.4.1";
       mainProgram = "iets";
       systems = ["x86_64-linux"];
       doInstallCheck = true;
