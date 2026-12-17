@@ -126,9 +126,11 @@
 
       # The server tree and the expert profiles, at the layout `basalt serve` expects: it cds to
       # the directory above its own binary ($out) and runs `python -m serve.server`, so serve/
-      # must be importable from there. Only what a run reads: tools/, docs/ and the engine's own
-      # sources are never opened at run time.
+      # must be importable from there. serve/ also imports tools/model_file.py and tools/tokenizer.py
+      # through a repo-root-relative sys.path insert, so those two land at $out/tools/. docs/ and
+      # the engine's own sources are never opened at run time.
       cp -R "$src/serve" "$src/data" "$out/"
+      install -Dm644 "$src/tools/model_file.py" "$src/tools/tokenizer.py" -t "$out/tools/"
 
       # The entry point: basalt serve takes --python, so the interpreter is baked here and the
       # binary stays a plain ELF. `$out` exists only inside a build, so the path must be literal.
@@ -170,6 +172,10 @@
         *) echo "caldera-serve: no usage line (binary broken?)" >&2; echo "$usage" >&2; exit 1 ;;
       esac
       [ -e "$out/serve/server.py" ] || { echo "serve/server.py missing from the output" >&2; exit 1; }
+      # The server's model checks import these at run time; prove the tools/ lookups resolve from
+      # the shipped layout (they crashed on a live host when tools/ was not shipped).
+      "${python}/bin/python3" -c "import sys; sys.path.insert(0, '$out'); from serve.engine import modelfile; import tokenizer" \
+        || { echo "serve runtime imports failed (tools/model_file.py or tools/tokenizer.py misplaced?)" >&2; exit 1; }
       runHook postInstallCheck
     '';
 
