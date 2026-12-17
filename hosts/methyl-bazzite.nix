@@ -8,8 +8,6 @@
 
     features = {
       iets.enable = true;
-      strata.router.enable = true;
-      polystrata.router.enable = true;
       caldera.router.enable = true;
     };
   };
@@ -23,8 +21,6 @@ in
           "hm-llamaswap"
           "hm-pi"
           "hm-piweb"
-          "hm-strata"
-          "hm-polystrata"
           "hm-caldera"
           "hm-yazi"
         ];
