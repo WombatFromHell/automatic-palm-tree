@@ -33,6 +33,10 @@ let
   installedIn = ps: pkg: s.pkgNamed ps (s.pkgName pkg);
   fxInstalled = installedIn fx.home.packages;
 
+  # The router prunes stale fragments at activation, so two fixtures list the same backend with
+  # its router on and off: the allowlist is the only thing that differs between them.
+  routed = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-strata"] {strata.router.enable = true;});
+  unrouted = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-strata"] {});
   # hm-ank is the pinned release binary, handed straight to home.packages: it is a CLI with
   # no GPU, so there is no nixGL wrapper to look for. Identity is name + version, never outPath —
   # forcing that would download the asset behind the pin, exactly as the yazi check below.
@@ -167,6 +171,18 @@ let
 
     # Its must-throw side lives in tests/loader.nix, since this suite forces a real host
     # config and so stays outside the nix-unit process.
+
+    # A backend that leaves the host's feature list leaves its fragment in the config dir and
+    # nothing live is left to rewrite it, so the router prunes at activation. The allowlist is
+    # inferred from config.features, never declared per feature: a fragment survives while its
+    # feature is listed and routing, and dies when either stops being true.
+    (ck "the router prunes fragments no routing feature owns"
+      (lib.hasAttr "pruneStaleFragments" cfg.home.activation
+        && lib.hasInfix " caldera " cfg.home.activation.pruneStaleFragments.data
+        && !(lib.hasInfix " strata " cfg.home.activation.pruneStaleFragments.data)))
+    (ck "a listed backend with its router off is pruned too"
+      (lib.hasInfix " strata " routed.home.activation.pruneStaleFragments.data
+        && !(lib.hasInfix " strata " unrouted.home.activation.pruneStaleFragments.data)))
   ];
 in
   suite "home" checks

@@ -45,7 +45,9 @@ tests/xilo.bats assert 42
 tests/configs.nix checks 33
 # 21 -> 22: hm-pi (the PiG asset) is checked at eval too -- the wrapper and the subcommand stamp are
 # read off the derivation's shell, since forcing outPath would download the asset.
-tests/home.nix checks 22
+# 22 -> 24: the router's prune is checked on a real host and on two fixtures differing only in
+# router.enable, so an inferred allowlist cannot silently stop covering a listed backend.
+tests/home.nix checks 24
 tests/mounts.nix checks 8
 tests/outputs.nix checks 15
 tests/wrap.nix checks 15
