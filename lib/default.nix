@@ -6,8 +6,13 @@
   inputs,
   ...
 }: let
+  # ── option constructors (lib/option-constructors.nix) ──
+  # Imported here rather than in builders because the host schema below is built before
+  # builders runs; builders takes it as an argument instead of re-importing it.
+  optLib = import ./option-constructors.nix {inherit lib;};
+
   # ── host option schema (lib/host-options.nix) ──
-  inherit (import ./host-options.nix {inherit lib;}) hostOptions flakeHostOptions;
+  inherit (import ./host-options.nix {inherit lib optLib;}) hostOptions flakeHostOptions;
 
   # ── feature machinery (lib/features.nix) ──
   features = import ./features.nix {inherit lib self;};
@@ -20,7 +25,7 @@
   tackPins = import ./../.tack;
 
   # ── config builders (lib/builders.nix) ──
-  builders = import ./builders.nix {inherit lib self inputs features flakeHostOptions;};
+  builders = import ./builders.nix {inherit lib self inputs features flakeHostOptions optLib;};
   inherit (builders) buildNixosConfigurations buildHomeConfigurations;
 
   # ── host helpers (lib/host-lib.nix) ──

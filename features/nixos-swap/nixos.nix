@@ -210,11 +210,7 @@ in {
       description = "Extra or overriding sysctls, merged over the shared defaults.";
     };
 
-    sysfs = lib.mkOption {
-      type = lib.types.attrsOf lib.types.str;
-      default = {};
-      description = "Extra or overriding sysfs values (full paths), merged over the shared defaults.";
-    };
+    sysfs = optLib.attrStrOpt "Extra or overriding sysfs values (full paths), merged over the shared defaults." {};
   };
 
   options.features.zswap = {

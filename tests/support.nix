@@ -13,7 +13,8 @@ let
   # pins.toml as data, so a suite reads the lock without re-importing the tack dir.
   pinsToml = builtins.fromTOML (builtins.readFile ../.tack/pins.toml);
   lib = pins.nixpkgs.lib;
-  inherit (import ../lib/host-options.nix {inherit lib;}) hostOptions flakeHostOptions;
+  optLib = import ../lib/option-constructors.nix {inherit lib;};
+  inherit (import ../lib/host-options.nix {inherit lib optLib;}) hostOptions flakeHostOptions;
   hostLib = import ../lib/host-lib.nix {inherit lib;};
   features = import ../lib/features.nix {
     inherit lib;
@@ -46,7 +47,7 @@ let
   # gets specialArgs exactly as production does — a hand-written module list here would be a
   # second copy of the builder.
   builders = import ../lib/builders.nix {
-    inherit lib features flakeHostOptions;
+    inherit lib features flakeHostOptions optLib;
     inputs = pins;
     self = root;
   };
@@ -218,7 +219,7 @@ let
     then "OK ${name} (${toString (builtins.length checks)} checks)"
     else throw "${name}: FAILED ${lib.concatStringsSep ", " failed}";
 in {
-  inherit lib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs;
+  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs;
   hosts = hostsAt root;
   pkgs = pkgsSet;
 }

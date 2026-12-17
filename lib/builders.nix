@@ -9,6 +9,7 @@
   inputs,
   features,
   flakeHostOptions,
+  optLib,
   ...
 }: let
   inherit (features) resolveFeaturePaths kernelFeatures;
@@ -62,8 +63,9 @@
     };
     # The inference-router pieces a backend shares (lib/inference-router.nix), reached the same way.
     inferenceRouter = import (self + /lib/inference-router.nix) {inherit lib;};
-    # The option constructors a feature writes its options with (lib/option-constructors.nix).
-    optLib = import (self + /lib/option-constructors.nix) {inherit lib;};
+    # The option constructors a feature writes its options with (lib/option-constructors.nix),
+    # imported by lib/default.nix so the host schema and features share one copy.
+    inherit optLib;
   };
 
   # ── helper: Home Manager wiring for NixOS hosts ──

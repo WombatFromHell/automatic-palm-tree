@@ -1,4 +1,4 @@
-{lib, ...}:
+{lib, optLib, ...}:
 # ── host option schema ──
 # Every host file is validated against this. `features` is the single source
 # of truth for what a host enables; the loader derives everything else.
@@ -12,40 +12,36 @@
 # config.flakeHost is typed with.
 let
   hostFacts = {
-    system = lib.mkOption {
-      type = lib.types.str;
-      # Every host here is x86_64-linux (DESIGN.md, Input boundary); a host targeting
-      # another system overrides this. One default instead of restating it per file.
-      default = "x86_64-linux";
-      description = "System architecture (e.g., x86_64-linux).";
-    };
-    isNixOS = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Whether to build a NixOS configuration for this host.";
-    };
+    system = optLib.strOpt ''
+      System architecture (e.g., x86_64-linux).
+
+      Every host here is x86_64-linux (DESIGN.md, Input boundary); a host targeting
+      another system overrides this. One default instead of restating it per file.
+    '' "x86_64-linux";
+    isNixOS = optLib.boolOpt "Whether to build a NixOS configuration for this host." false;
     # Named for what it gates (ADR-a742baa1): true means a layout may partition the
     # whole drive; false means a layout may declare only partitions NixOS owns.
-    ownsWholeDisk = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Whether this host's drive is NixOS's alone, so a gpt layout may partition it.";
-    };
+    ownsWholeDisk = optLib.boolOpt "Whether this host's drive is NixOS's alone, so a gpt layout may partition it." false;
     users = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
-          enabled = lib.mkOption {
-            type = lib.types.bool;
-            default = true;
-          };
-          isAdmin = lib.mkOption {
-            type = lib.types.bool;
-            default = false;
-          };
-          hmEnabled = lib.mkOption {
-            type = lib.types.bool;
-            default = true;
-          };
+          enabled = optLib.boolOpt ''
+            Whether this user exists on the host.
+
+            False drops them from every derived username list, so isAdmin and hmEnabled
+            stop mattering for them.
+          '' true;
+          isAdmin = optLib.boolOpt ''
+            Whether the user joins the wheel group.
+
+            Means nothing when isNixOS is false: host-lib forces it false there, and
+            host-facts warns.
+          '' false;
+          hmEnabled = optLib.boolOpt ''
+            Whether the user gets a Home Manager configuration.
+
+            Not sufficient alone: the username also needs an entry in homeModules.
+          '' true;
         };
       });
       default = {};
@@ -54,11 +50,7 @@ let
   };
 
   authoringOptions = {
-    features = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [];
-      description = "Features to enable for this host.";
-    };
+    features = optLib.listOpt "Features to enable for this host." [];
     nixosModules = lib.mkOption {
       type = lib.types.listOf lib.types.unspecified;
       default = [];
