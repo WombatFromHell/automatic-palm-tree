@@ -6,6 +6,9 @@
 #
 #     strOpt = description: default: lib.mkOption { type = lib.types.str; ... };
 #
+# shortcut: positional args cannot catch a description/default swap between same-typed values
+# (`strOpt "8080" "Port"` sets description "8080" and default "Port", and still evaluates);
+# move to a record argument if one ever ships.
 # Only types with one obvious nixpkgs type live here, and a constructor's name states that type
 # (`strListOpt` is a list of str, not a list). Everything else keeps `lib.mkOption`, whose
 # `type =` line is already one line: submodule, package, enum, oneOf, int bounds and subtypes
