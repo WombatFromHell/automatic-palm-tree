@@ -24,7 +24,7 @@
 
   options.features.caldera = {
     # The GPU interface of the build in one option: the code objects the engine is compiled for.
-    gpuTargets = optLib.listOpt ''
+    gpuTargets = optLib.strListOpt ''
       gfx architectures Caldera is compiled for. One entry here, the RX 9070 XT's gfx1201;
       name more only when the box carries another card. An empty list is refused, because
       HIP is the only backend this feature ships.

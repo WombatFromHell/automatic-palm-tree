@@ -47,7 +47,7 @@
   options.features.strata = {
     # The GPU interface of the build in one option: the code objects the engines are compiled for.
     # (Tuning tables are not copied -- they ship in the src tree, opt-in via a run config's env.)
-    gpuTargets = optLib.listOpt ''
+    gpuTargets = optLib.strListOpt ''
       gfx architectures Strata is compiled for. One entry here, the RX 9070 XT's gfx1201;
       name more only when the box carries another card. An empty list is refused, because
       HIP is the only backend this feature ships.
@@ -80,7 +80,7 @@
     runConfigs = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
-          args = optLib.listOpt "The engine flags: --pack, the GGUF, ctx, --mtp, the cache knobs." [];
+          args = optLib.strListOpt "The engine flags: --pack, the GGUF, ctx, --mtp, the cache knobs." [];
           env = optLib.attrStrOpt "Environment for the engine process, e.g. STRATA_RESIDENT_PIN." {};
           cwd = optLib.strOpt "Where the config's relative paths resolve; the wrapper cds to dataDir." ".";
           tokenizer = lib.mkOption {

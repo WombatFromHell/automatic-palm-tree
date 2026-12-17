@@ -6,9 +6,11 @@
 #
 #     strOpt = description: default: lib.mkOption { type = lib.types.str; ... };
 #
-# Only types with one obvious nixpkgs type live here. submodule, package, enum, oneOf and ints
-# between a lo/hi keep `lib.mkOption`: their `type =` line is already one line, and a constructor
-# adds a layer.
+# Only types with one obvious nixpkgs type live here, and a constructor's name states that type
+# (`strListOpt` is a list of str, not a list). Everything else keeps `lib.mkOption`, whose
+# `type =` line is already one line: submodule, package, enum, oneOf, int bounds and subtypes
+# (`ints.between`, `ints.positive`, `nullOr int`), and the non-string list and attr types
+# (`listOf unspecified`, `attrsOf anything`).
 # Four things a positional `description: default` call cannot express, so the site stays mkOption:
 # no default (the option is required), `internal = true`, a lo/hi int type, and `example` -- the
 # last is why only nixos-swap's tmpfiles.d sysfs map stays hand-written.
@@ -17,7 +19,8 @@
 # lib/builders.nix, which puts it in specialArgs, so a module destructures `optLib` directly. The
 # host schema takes it as a plain argument, since it is a function call rather than a module.
 # Those specialArgs reach options nested inside a `types.submodule` as well, not just the top level
-# (proved by tests/suite.nix), so a submodule's own options may use these too.
+# (proved by hm-strata's and hm-polystrata's nested run-config options, whose suites pass), so a
+# submodule's own options may use these too.
 { lib }:
 let
   mk = type: description: default: lib.mkOption {inherit type description default;};
@@ -26,7 +29,7 @@ in {
   boolOpt = mk lib.types.bool;
   portOpt = mk lib.types.port;
   intOpt = mk lib.types.int;
-  listOpt = mk (lib.types.listOf lib.types.str);
+  strListOpt = mk (lib.types.listOf lib.types.str);
   attrStrOpt = mk (lib.types.attrsOf lib.types.str);
   nullStrOpt = mk (lib.types.nullOr lib.types.str);
 }

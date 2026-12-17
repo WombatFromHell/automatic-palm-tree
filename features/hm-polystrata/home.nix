@@ -62,7 +62,7 @@
     runConfigs = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
-          args = optLib.listOpt "The engine flags: --pack, the GGUF, ctx, --mtp, the cache knobs." [];
+          args = optLib.strListOpt "The engine flags: --pack, the GGUF, ctx, --mtp, the cache knobs." [];
           env = optLib.attrStrOpt "Environment for the engine process, e.g. STRATA_RESIDENT_PIN." {};
           cwd = optLib.strOpt "Where the config's relative paths resolve; the wrapper cds to dataDir." ".";
           tokenizer = lib.mkOption {

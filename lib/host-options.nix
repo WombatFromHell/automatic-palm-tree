@@ -50,7 +50,7 @@ let
   };
 
   authoringOptions = {
-    features = optLib.listOpt "Features to enable for this host." [];
+    features = optLib.strListOpt "Features to enable for this host." [];
     nixosModules = lib.mkOption {
       type = lib.types.listOf lib.types.unspecified;
       default = [];
