@@ -25,14 +25,24 @@ store's `strata-poly`, and a bare variant name would look for a binary beside th
 asset does not ship. `tokenizer` is required — the store ships no default.
 
 ```json
-{"cwd": ".", "backend": "hip", "gpu": [0],
- "tokenizer": "models/Qwen4-Exp-40B-A3B/tokenizer",
- "args": ["--model", "models/Qwen4-Exp-40B-A3B/Qwen4-Exp-40B-A3B-00001-of-00002.gguf",
-          "--shard", "models/Qwen4-Exp-40B-A3B/Qwen4-Exp-40B-A3B-00002-of-00002.gguf",
-          "--expert-profile", "models/Qwen4-Exp-40B-A3B/qwen4exp-40x256.prof",
-          "--max-context", "32768"],
- "env": {},
- "sampling": {"temperature": 0.7, "top_p": 0.8}}
+{
+  "cwd": ".",
+  "backend": "hip",
+  "gpu": [0],
+  "tokenizer": "models/Qwen4-Exp-40B-A3B/tokenizer",
+  "args": [
+    "--model",
+    "models/Qwen4-Exp-40B-A3B/Qwen4-Exp-40B-A3B-00001-of-00002.gguf",
+    "--shard",
+    "models/Qwen4-Exp-40B-A3B/Qwen4-Exp-40B-A3B-00002-of-00002.gguf",
+    "--expert-profile",
+    "models/Qwen4-Exp-40B-A3B/qwen4exp-40x256.prof",
+    "--max-context",
+    "32768"
+  ],
+  "env": {},
+  "sampling": { "temperature": 0.7, "top_p": 0.8 }
+}
 ```
 
 The example is a starting point, not a measured build: `strata-poly --help` runs without a GPU and

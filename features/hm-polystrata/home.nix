@@ -26,7 +26,11 @@
 #   `polystrata-terminal` github:simplexai-labs/PolyStrata at the release's own tag; its rev must
 #                        equal BUILD.json's `commit` inside the engine asset, which keeps engine
 #                        and Terminal in lockstep.
-{config, lib, ...}: {
+{
+  config,
+  lib,
+  ...
+}: {
   imports = [./_server.nix ./_router.nix];
 
   options.features.polystrata = {

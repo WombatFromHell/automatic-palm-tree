@@ -73,21 +73,54 @@ of that name beside the engine, and there is none.
 `~/.config/strata/qwen4-q4k-s.json` (GSQ-RCO Q4_K_S, engine 0.1.83):
 
 ```json
-{"cwd": ".", "backend": "hip", "gpu": [0], "port": 9933, "exe": "strata-qwen4",
- "tokenizer": "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S.pack/tokenizer",
- "args": ["--pack", "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S.pack",
-          "--native", "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/trunk40-GSQ-RCO-Q4_K_S.gguf",
-          "--native-dense-gguf", "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/trunk40-GSQ-RCO-Q4_K_S.gguf",
-          "--ple-gguf", "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/Qwen4-…-00002-of-00002.gguf",
-          "--expert-profile", "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/expert-profile-40x256.bin",
-          "--expert-cache", "auto", "--kv", "int8", "--kv-resident", "32768",
-          "--prefill", "4096", "--spec", "2", "--vram-reserve-mib", "512",
-          "--max-context", "131072"],
- "env": {"STRATA_HIP_WMMA": "0"},
- "qwen4_mtp": "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/mtp-rt-blk40",
- "qwen4_mtp_mode": "auto", "qwen4_mtp_spec": 3, "qwen4_ple": "default",
- "sampling": {"temperature": 0.8, "top_p": 0.95, "top_k": 20, "min_p": 0.01, "presence_penalty": 1.5}}
+{
+  "cwd": ".",
+  "backend": "hip",
+  "gpu": [0],
+  "port": 9933,
+  "exe": "strata-qwen4",
+  "tokenizer": "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S.pack/tokenizer",
+  "args": [
+    "--pack",
+    "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S.pack",
+    "--native",
+    "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/trunk40-GSQ-RCO-Q4_K_S.gguf",
+    "--native-dense-gguf",
+    "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/trunk40-GSQ-RCO-Q4_K_S.gguf",
+    "--ple-gguf",
+    "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/Qwen4-…-00002-of-00002.gguf",
+    "--expert-profile",
+    "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/expert-profile-40x256.bin",
+    "--expert-cache",
+    "auto",
+    "--kv",
+    "int8",
+    "--kv-resident",
+    "32768",
+    "--prefill",
+    "4096",
+    "--spec",
+    "2",
+    "--vram-reserve-mib",
+    "512",
+    "--max-context",
+    "131072"
+  ],
+  "env": { "STRATA_HIP_WMMA": "0" },
+  "qwen4_mtp": "models/Qwen4-35B-A3B-GSQ-RCO-Q4_K_S/mtp-rt-blk40",
+  "qwen4_mtp_mode": "auto",
+  "qwen4_mtp_spec": 3,
+  "qwen4_ple": "default",
+  "sampling": {
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0.01,
+    "presence_penalty": 1.5
+  }
+}
 ```
+
 It also carries `own_gguf_dir` and `own_gguf_files` (`shard1`, `shard2`), so Control keeps the role
 map of the folder. The fragment omits setup's `--vision` and `vision` block: the flake engine ships
 no `strata-vision`.
@@ -100,18 +133,44 @@ Qwen4-35B-A3B returns non-finite logits past about 63 tokens. This build is meas
 `~/.config/strata/qwen3-fn-gguf.json` (Flash-Next, Gyro S — no trunk view, PLE is the model file):
 
 ```json
-{"cwd": ".", "backend": "hip", "gpu": [0], "port": 9933, "exe": "strata",
- "tokenizer": "/var/mnt/data0/strata/Strata-data/packs/gyro-gyro-s/tokenizer",
- "args": ["--pack", "/var/mnt/data0/strata/Strata-data/packs/gyro-gyro-s",
-          "--native", "/var/mnt/data0/strata/models/gyro-Gyro-S/Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf",
-          "--ple-gguf", "/var/mnt/data0/strata/models/gyro-Gyro-S/Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf",
-          "--expert-profile", "data/expert-profile.bin",
-          "--expert-cache", "auto", "--prefill", "auto", "--spec", "4", "--spec-min-p", "0.5",
-          "--mtp", "/var/mnt/data0/strata/Strata-data/mtp/rt",
-          "--kv", "k8v4", "--resident-budget-gib", "16", "--kv-resident", "32768",
-          "--max-context", "131072"],
- "env": {"STRATA_RESIDENT_PIN": "0"},
- "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0}}
+{
+  "cwd": ".",
+  "backend": "hip",
+  "gpu": [0],
+  "port": 9933,
+  "exe": "strata",
+  "tokenizer": "/var/mnt/data0/strata/Strata-data/packs/gyro-gyro-s/tokenizer",
+  "args": [
+    "--pack",
+    "/var/mnt/data0/strata/Strata-data/packs/gyro-gyro-s",
+    "--native",
+    "/var/mnt/data0/strata/models/gyro-Gyro-S/Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf",
+    "--ple-gguf",
+    "/var/mnt/data0/strata/models/gyro-Gyro-S/Qwen3.8-Flash-Next-Gyro-S-TQ1_0.gguf",
+    "--expert-profile",
+    "data/expert-profile.bin",
+    "--expert-cache",
+    "auto",
+    "--prefill",
+    "auto",
+    "--spec",
+    "4",
+    "--spec-min-p",
+    "0.5",
+    "--mtp",
+    "/var/mnt/data0/strata/Strata-data/mtp/rt",
+    "--kv",
+    "k8v4",
+    "--resident-budget-gib",
+    "16",
+    "--kv-resident",
+    "32768",
+    "--max-context",
+    "131072"
+  ],
+  "env": { "STRATA_RESIDENT_PIN": "0" },
+  "sampling": { "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0 }
+}
 ```
 
 Vision is off in the qwen4 fragments: the flake engine ships only `strata` and `strata-qwen4`, no
@@ -124,6 +183,7 @@ systemctl --user start strata-server@qwen4-q4k-s.service      # <name> = the fra
 python <checkout>/terminal/setup.py --check                   # cards, RAM, disk
 python <checkout>/terminal/tools/qwen4_intake.py <dir>        # verdict: A runs now, B needs a re-layout, C lists blockers
 ```
+
 The report is written beside the files it scanned (`<folder>/qwen4_intake.json`), not in the checkout;
 `--out FILE` overrides it. It is the machine-readable verdict `tools/packaging/make_model_release.py
 --intake` reads to plan a model release.

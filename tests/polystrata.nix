@@ -46,7 +46,7 @@ let
       nixOnlyCfg.systemd.user.services."polystrata-server@".Service.Environment);
   dataDirEnv =
     lib.findFirst (e: lib.hasPrefix "POLYSTRATA_DATA_DIR=" e) ""
-      nixOnlyCfg.systemd.user.services."polystrata-server@".Service.Environment;
+    nixOnlyCfg.systemd.user.services."polystrata-server@".Service.Environment;
 
   wrapper = lib.findFirst (p: s.pkgName p == "polystrata-server") (throw "no polystrata-server wrapper") cfg.home.packages;
   keep = lib.findFirst (p: s.pkgName p == "polystrata-router-keep") (throw "no polystrata-router-keep program") cfg.home.packages;
@@ -161,7 +161,8 @@ in {
   # SIGTERM (verified against the pinned binary in hm-strata's suite).
   testPolystrataEngineUnitSurvivesASlowLoadAndStopsCleanly = {
     expr =
-      engineUnit.Service.TimeoutStartSec == 0
+      engineUnit.Service.TimeoutStartSec
+      == 0
       && engineUnit.Service.TimeoutStopSec == 20
       && engineUnit.Service.KillMode == "control-group"
       && engineUnit.Unit.BindsTo == ["llama-swap.service"]
@@ -236,7 +237,8 @@ in {
   # wrapper or keep program -- while the engine itself still ships.
   testRouterDisabledShipsNoUnitsAndNoWrapper = {
     expr =
-      (offCfg.systemd.user.services."polystrata-server@" or null) == null
+      (offCfg.systemd.user.services."polystrata-server@" or null)
+      == null
       && (offCfg.systemd.user.services.polystrata-router-refresh or null) == null
       && (offCfg.systemd.user.paths.polystrata-router-config or null) == null
       && ! s.hasPkg offCfg.home.packages "polystrata-server"

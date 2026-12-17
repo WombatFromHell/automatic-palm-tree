@@ -16,22 +16,22 @@ let
 
   writer =
     lib.findFirst (p: s.pkgName p == "polystrata-router-config")
-      (throw "no polystrata-router-config program") cfg.home.packages;
-
+    (throw "no polystrata-router-config program")
+    cfg.home.packages;
 in
-pkgs.runCommand "polystrata-router-fragment-check" { nativeBuildInputs = [writer pkgs.jq]; } ''
-  export XDG_CONFIG_HOME="$out/home"
-  export POLYSTRATA_CONFIG_DIR="$PWD/configs"
-  mkdir -p configs
-  printf '%s' '{"args":["--max-context","131072"]}' >configs/m1.json
-  printf '%s' 'not json {' >configs/broken.json
-  polystrata-router-config || exit 1
-  # jq is the last command, so its verdict is the build's. contains() over test(): no regex escaping.
-  jq -e '
-    (.models | keys) == ["broken", "m1"]
-    and .models.m1.capabilities.context == 131072
-    and (.models.broken | has("capabilities") | not)
-    and (.models.m1.cmd | contains("polystrata-router-keep"))
-    and (.models.m1.cmdStop | contains("stop polystrata-server@m1.service"))
-  ' "$out/home/${cfg.features.llamaswap.fragmentDir}/polystrata.yaml" >/dev/null
-''
+  pkgs.runCommand "polystrata-router-fragment-check" {nativeBuildInputs = [writer pkgs.jq];} ''
+    export XDG_CONFIG_HOME="$out/home"
+    export POLYSTRATA_CONFIG_DIR="$PWD/configs"
+    mkdir -p configs
+    printf '%s' '{"args":["--max-context","131072"]}' >configs/m1.json
+    printf '%s' 'not json {' >configs/broken.json
+    polystrata-router-config || exit 1
+    # jq is the last command, so its verdict is the build's. contains() over test(): no regex escaping.
+    jq -e '
+      (.models | keys) == ["broken", "m1"]
+      and .models.m1.capabilities.context == 131072
+      and (.models.broken | has("capabilities") | not)
+      and (.models.m1.cmd | contains("polystrata-router-keep"))
+      and (.models.m1.cmdStop | contains("stop polystrata-server@m1.service"))
+    ' "$out/home/${cfg.features.llamaswap.fragmentDir}/polystrata.yaml" >/dev/null
+  ''
