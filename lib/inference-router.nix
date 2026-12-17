@@ -72,6 +72,13 @@
         # learns about it: the unit keeps serving, or the next request reloads it.
         TimeoutStopSec = 20;
         KillMode = "control-group";
+        # Background work yields to the session. MemoryZSwapMax is the one that matters: zswap's
+        # pool is bounded, and an arena map of model weights filling it evicts the desktop's own
+        # compressed pages, so the weights go to the swapfile instead -- slower for the engine,
+        # cheaper for the session. The CPU and IO shares do the same under contention.
+        MemoryZSwapMax = 0;
+        CPUWeight = 50;
+        IOWeight = 50;
       };
     };
   };

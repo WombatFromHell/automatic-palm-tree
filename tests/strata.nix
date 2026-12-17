@@ -205,6 +205,16 @@ in {
     expected = true;
   };
 
+  # The engine yields to the desktop. One proof for all four backends: the keys come from the
+  # shared mkServerUnit (lib/inference-router.nix), and each suite already proves its own wiring.
+  testEngineUnitYieldsToTheDesktop = {
+    expr =
+      engineUnit.Service.MemoryZSwapMax == 0
+      && engineUnit.Service.CPUWeight == 50
+      && engineUnit.Service.IOWeight == 50;
+    expected = true;
+  };
+
   # The engine binary is a store path, so it reaches the script through Environment, and the
   # instance name is the model: an empty %i would be a run with no config. The config dir is not
   # among them: the scripts resolve $HOME/.config/strata at run time (STRATA_CONFIG_DIR overrides),

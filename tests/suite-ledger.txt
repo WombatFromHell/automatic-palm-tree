@@ -112,7 +112,7 @@ tests/mdrender.bats assert 11
 # 17 -> 15: c335608 replaced the fork-build attrs (both engines from patched source, the shipped
 # scripts, the installCheck proof) with the closure-presence attr -- engines.nix carries its own
 # installCheck upstream now -- and the ledger never moved; recorded here.
-tests/strata.nix attrs 15
+tests/strata.nix attrs 16
 # 6 -> 4: contributed models stopped being eval data (backends write fragments from userspace files),
 # so the entry, null-drop and orphan-refusal attrs went; what remains is the unit, the scalars the
 # main config carries, the defaults, and the switch.
