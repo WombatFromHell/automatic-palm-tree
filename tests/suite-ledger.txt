@@ -127,7 +127,7 @@ tests/llamaswap.nix attrs 5
 # 40 -> 44: the variant may also be named by a bare `exe` -- what Strata's Qwen4 configs write --
 # so the wrapper resolves that too and refuses an unexecutable one: three tests, four asserts.
 # 44 -> 45: serve/server.py's --engine defaults to mock, so the handoff must name the real engine.
-tests/strata-server.bats assert 45
+tests/strata-server.bats assert 47
 # hm-llama's llama.cpp wiring: the Vulkan cmake flags (Vulkan on, native off, CPU variants
 # dispatchable, backends dlopen()ed), the source -> the `llama` tack pin fetched at build time, the
 # build info naming that pin, the chat UI built from ui/apps/chat, the install check that replaces
@@ -166,3 +166,10 @@ tests/llama.nix attrs 12
 # user-authored yml merging with the backend fragment is pinned end-to-end.
 # then 39 -> 45: the router shim -- validate, cmd realizability, pass-through, pinned as three tests.
 tests/llama-swap.bats assert 45
+#
+# hm-polystrata's server half and its contribution to the shared router, at 13 attributes on the
+# first commit: name routing, keep/cmdStop shape, proxy port 9933, ttl bake, run-config globbing,
+# context capability, path-unit regeneration, slow-load unit survival, store-path Environment and
+# instance, fallback config shipment, the pinned-asset package asserted through .drv strings (no
+# realization of the 1.4 GB asset), jq-only wrapper contract, router-disabled shipment.
+tests/polystrata.nix attrs 13
