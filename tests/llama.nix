@@ -146,7 +146,7 @@ in {
       && lib.hasInfix "index(\"--port\")" writerText
       && lib.hasInfix "$dir/llama.yaml" writerText
       && lib.hasInfix "{models:" writerText
-      && lib.hasInfix "cmp -s" writerText
+      && lib.hasInfix "nocaps" writerText
       && lib.hasInfix "rm -f \"$out\"" writerText
       && ! lib.hasInfix "\${PORT}" writerText;
     expected = true;
@@ -168,7 +168,7 @@ in {
   };
 
   # The server is a template unit, not llama-swap's direct child: its own journal, a cgroup systemd
-  # can kill, no start timeout (a GGUF read takes minutes), control-group stop, and PartOf the router
+  # can kill, no start timeout (a GGUF read takes minutes), control-group stop, and BindsTo the router
   # because llama-swap does not run cmdStop on SIGTERM. The keep program holds llama-swap's child open
   # for the unit's lifetime, and the runner renders models.json into `llama serve` with the writer's
   # --port rule, so the unit and the proxy always agree on the port. The driver path is the
@@ -183,7 +183,9 @@ in {
       == 20
       && cfg.systemd.user.services."llama-server@".Service.KillMode
       == "control-group"
-      && cfg.systemd.user.services."llama-server@".Service.PartOf
+      && cfg.systemd.user.services."llama-server@".Unit.BindsTo
+      == ["llama-swap.service"]
+      && cfg.systemd.user.services."llama-server@".Unit.After
       == ["llama-swap.service"]
       && lib.hasInfix "wrapProgram" server.drvAttrs.postFixup
       && lib.hasInfix "LD_LIBRARY_PATH" server.drvAttrs.postFixup

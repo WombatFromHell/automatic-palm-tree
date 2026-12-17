@@ -7,6 +7,7 @@
   lib,
   config,
   pkgs,
+  inferenceRouter,
   ...
 }: let
   cfg = config.features.strata;
@@ -39,44 +40,18 @@ in {
     [engine pkgs.unstable.huggingface-cli]
     ++ lib.optionals cfg.router.enable [strataServer];
 
-  config.systemd.user.services = lib.mkIf cfg.router.enable {
-    # One instance per model, started and stopped by llama-swap. No Install: enabling a template
-    # on default.target would run it with an empty %i.
-    "strata-server@" = {
-      Unit = {
-        Description = "Strata inference server (%i)";
-        # llama-swap does not run cmdStop on SIGTERM (verified against the pinned binary), so any
-        # router stop, restart, home-manager switch, or crash would otherwise leave this engine
-        # holding VRAM. BindsTo stops this unit whenever llama-swap leaves the active state for
-        # any reason (PartOf would miss a crash or a clean self-exit), and propagates restarts
-        # too. After orders startup so the bind does not see the router as not-yet-active, and
-        # makes this unit stop first on shutdown. Only when the router is on this host:
-        # standalone strata has no such unit.
-        BindsTo = lib.mkIf config.features.llamaswap.active ["llama-swap.service"];
-        After = lib.mkIf config.features.llamaswap.active ["llama-swap.service"];
-      };
-      Service = {
-        Environment = [
-          "STRATA_ENGINE=${engine}/bin/strata"
-          "STRATA_RUN=${engine}/bin/strata-cli"
-          "STRATA_FALLBACK_DIR=${fallbackConfigs}"
-          "STRATA_DATA_DIR=${cfg.dataDir}"
-          "STRATA_HOST=${cfg.bindAddress}"
-          "STRATA_PORT=${toString cfg.serverPort}"
-        ];
-        ExecStart = "${lib.getExe strataServer} %i";
-        # The pin holds resident weights past the ulimit, and this root has none; without this a
-        # pinned 24 GB pack fails to lock and the engine falls back to CPU weights.
-        LimitMEMLOCK = "infinity";
-        # Type=simple, so systemd times nothing between start and active: a model read that takes
-        # minutes is not killed by the 90 s start timeout. Kept explicit rather than inherited.
-        TimeoutStartSec = 0;
-        # A hung engine gets SIGTERM, then SIGKILL; control-group takes the engine child too. So
-        # `systemctl --user restart strata-server@<model>.service` recovers a hang without
-        # llama-swap knowing anything: the unit keeps serving, or the next request reloads it.
-        TimeoutStopSec = 20;
-        KillMode = "control-group";
-      };
-    };
-  };
+  config.systemd.user.services = lib.mkIf cfg.router.enable (inferenceRouter.mkServerUnit {
+    unit = "strata-server";
+    description = "Strata inference server";
+    exe = lib.getExe strataServer;
+    router = config.features.llamaswap;
+    env = [
+      "STRATA_ENGINE=${engine}/bin/strata"
+      "STRATA_RUN=${engine}/bin/strata-cli"
+      "STRATA_FALLBACK_DIR=${fallbackConfigs}"
+      "STRATA_DATA_DIR=${cfg.dataDir}"
+      "STRATA_HOST=${cfg.bindAddress}"
+      "STRATA_PORT=${toString cfg.serverPort}"
+    ];
+  });
 }

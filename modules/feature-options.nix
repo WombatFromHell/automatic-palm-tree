@@ -88,7 +88,7 @@
       routerShim = lib.mkOption {
         type = lib.types.package;
         internal = true;
-        description = "The validate -> realizability -> exec shim that runs llama-swap.";
+        description = "The validate -> exec shim that runs llama-swap.";
       };
     };
   };

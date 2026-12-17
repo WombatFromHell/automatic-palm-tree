@@ -146,7 +146,9 @@ in {
       && lib.hasInfix "polystrata-router-refresh.service" (toString paths.polystrata-router-config.Path.Unit)
       && refresh.Service.Type == "oneshot"
       && lib.hasInfix "polystrata-router-config" (execOf refresh)
-      && lib.hasInfix "cmp -s" genText
+      # Capabilities are excluded from the comparison, so a max-context edit does not reload the
+      # router and kill the model that is serving.
+      && lib.hasInfix "nocaps" genText
       && lib.hasInfix "/llama-swap" genText
       && lib.hasInfix "polystrata.yaml" genText
       && lib.hasInfix ".polystrata.XXXXXX" genText

@@ -172,8 +172,9 @@ in {
       && refresh.Service.Type == "oneshot"
       && lib.hasInfix "strata-router-config" (execOf refresh)
       # A rewrite only happens when the model list changed: llama-swap unloads the serving model on
-      # a reload, so an unchanged list must not touch the file.
-      && lib.hasInfix "cmp -s" genText
+      # a reload. Capabilities are excluded from that comparison, so a fragment's max-context edit
+      # does not reload the router; they self-heal on the next rewrite.
+      && lib.hasInfix "nocaps" genText
       # The fragment lands in the router's shared dir, named so both the watcher and the merge pick
       # it up, and it is moved into place rather than written in place.
       && lib.hasInfix "/llama-swap" genText

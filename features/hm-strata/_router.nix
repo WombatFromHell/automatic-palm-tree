@@ -16,29 +16,23 @@
 # program plus the name, and it holds llama-swap's process open for the engine's whole lifetime.
 # Both cmd and cmdStop are absolute store paths -- llama-swap inherits the unit's PATH, and a bare
 # name there would depend on it. cmdStop is what frees the GPU; llama-swap does not run it on
-# SIGTERM, so strata-server@ is PartOf llama-swap.service (see ./_server.nix). An idle model is
+# SIGTERM, so strata-server@ is BindsTo llama-swap.service (see ./_server.nix). An idle model is
 # unloaded by its own ttl; a hung engine is recovered by `systemctl --user restart
 # strata-server@<model>.service`, which llama-swap does not have to know about.
 {
   lib,
   config,
   pkgs,
+  inferenceRouter,
   ...
 }: let
   cfg = config.features.strata;
   router = config.features.llamaswap;
 
-  # The program llama-swap runs as cmd, inlined because it is three lines: llama-swap fork/execs
-  # cmd, so these steps cannot be shell syntax in the fragment. runtimeInputs puts systemctl on the
-  # PATH it generates.
-  routerKeep = pkgs.writeShellApplication {
+  routerKeep = inferenceRouter.mkKeeper {
+    inherit pkgs;
     name = "strata-router-keep";
-    runtimeInputs = [pkgs.systemd];
-    text = ''
-      unit="strata-server@$1.service"
-      systemctl --user start "$unit"
-      while systemctl --user is-active -q "$unit"; do sleep 1; done
-    '';
+    unit = "strata-server@";
   };
 
   # Strata's *.shared-settings.json sit beside the run configs and are not models, and the name
@@ -102,6 +96,13 @@
       fi
     '';
   };
+  wiring = inferenceRouter.mkRouterWiring {
+    name = "strata";
+    refreshDescription = "Regenerate strata's llama-swap fragment from the run configs";
+    watchDescription = "Watch Strata's run configs for new models";
+    watchDir = "%h/.config/strata";
+    execStart = lib.getExe fragmentWriter;
+  };
 in {
   config = {
     # The generator is on PATH so a refresh is a command, not a restart.
@@ -109,30 +110,9 @@ in {
     # Exported so suites and smoke.sh can run the writer without installing it.
     features.strata.fragmentWriter = fragmentWriter;
 
-    systemd.user.services.strata-router-refresh = lib.mkIf cfg.router.enable {
-      Unit.Description = "Regenerate strata's llama-swap fragment from the run configs";
-      # Fragments persist under the config dir, but they go stale while the router is down (Strata
-      # rewrites run configs): the refresh must run before llama-swap reads the merge,
-      # and it comes back whenever the router does.
-      Install.WantedBy = ["llama-swap.service"];
-      Unit.Before = ["llama-swap.service"];
-      Service = {
-        Type = "oneshot";
-        ExecStart = "${lib.getExe fragmentWriter}";
-      };
-    };
+    systemd.user.services = lib.mkIf cfg.router.enable wiring.services;
 
-    systemd.user.paths.strata-router-config = lib.mkIf cfg.router.enable {
-      Unit.Description = "Watch Strata's run configs for new models";
-      Install.WantedBy = ["default.target"];
-      Path = {
-        # The directory, not a glob: PathExistsGlob re-checks the glob after every trigger, so a
-        # directory that already holds configs restarts the refresh until the start limit fails
-        # the path unit. PathModified fires on create and modify and does not re-check.
-        PathModified = "%h/.config/strata";
-        Unit = "strata-router-refresh.service";
-      };
-    };
+    systemd.user.paths = lib.mkIf cfg.router.enable wiring.paths;
 
     # strata contributes models to a router it does not own, so a host that lists only hm-strata
     # has models nothing renders -- a config error, not a silently missing router.

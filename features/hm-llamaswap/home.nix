@@ -3,12 +3,11 @@
 # shared config dir, ~/.config/llama-swap, where a user's own *.yml merges alongside them -- the
 # store convention. So backend models are userspace files, not eval data.
 #
-# ExecStart is a shim, not the binary: llama-swap crash-loops on a bad fragment (`Restart=always`
-# hides it), so the shim validates the merge natively (`-validate`), then checks every fragment's
-# `cmd:` executable exists, and only then execs llama-swap with its arguments unchanged. A stale
-# user yml fails loudly at start, naming the file, instead of loop-booting.
-# shortcut: realizability parses only single-line `cmd:` values; upgrade if `cmd: >-` blocks ever
-# appear in fragments, where a miss means an unchecked cmd rather than a wrong verdict.
+# ExecStart is a shim, not the binary: llama-swap crash-loops on a bad merge (`Restart=always`
+# hides it), so the shim validates the merge natively (`-validate`) and only then execs llama-swap
+# with its arguments unchanged. Whether a listed model can be served is not the shim's call: a
+# stale fragment names a keeper whose unit is gone, and that keeper refuses its own model by name
+# while the rest of the router keeps serving.
 #
 # The scalars the router owns are rendered to one store file and passed as `-config`; `-config-dir`
 # merges the backends' fragments on top of it (verified against the pinned binary with `-validate`:
@@ -37,35 +36,13 @@
   };
   evalConfig = pkgs.writeText "llama-swap-config.json" configText;
 
-  # The unit's ExecStart binary. Validate first (a duplicate id names its file), then every
-  # fragment's cmd executable, then exec with the arguments untouched.
+  # The unit's ExecStart binary: validate the merge (a duplicate id names its file), then exec with
+  # the arguments untouched.
   routerShim = pkgs.writeShellApplication {
     name = "llama-swap-router";
-    runtimeInputs = [pkgs.coreutils pkgs.gawk];
     text = ''
       swap="${lib.getExe pkgs.unstable.llama-swap}"
       "$swap" "$@" -validate
-
-      dir=""
-      prev=""
-      for a in "$@"; do
-        case "$a" in
-          -config-dir=*) dir="''${a#-config-dir=}" ;;
-          -config-dir) prev=1 ;;
-          *) if [ "$prev" = 1 ]; then dir="$a"; prev=0; fi ;;
-        esac
-      done
-      if [ -n "$dir" ]; then
-        for f in "$dir"/*.yml "$dir"/*.yaml; do
-          [ -e "$f" ] || continue
-          awk '/^[[:space:]]*cmd:/ { if ($2 != ">-") print $2 }' "$f" | while read -r cmd; do
-            if [ ! -x "$cmd" ]; then
-              echo "llama-swap-router: ''${f##*/} cmd not executable: $cmd" >&2
-              exit 1
-            fi
-          done
-        done
-      fi
       exec "$swap" "$@"
     '';
   };

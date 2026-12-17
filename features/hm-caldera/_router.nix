@@ -23,22 +23,16 @@
   lib,
   config,
   pkgs,
+  inferenceRouter,
   ...
 }: let
   cfg = config.features.caldera;
   router = config.features.llamaswap;
 
-  # The program llama-swap runs as cmd, inlined because it is three lines: llama-swap fork/execs
-  # cmd, so these steps cannot be shell syntax in the fragment. runtimeInputs puts systemctl on the
-  # PATH it generates.
-  routerKeep = pkgs.writeShellApplication {
+  routerKeep = inferenceRouter.mkKeeper {
+    inherit pkgs;
     name = "caldera-router-keep";
-    runtimeInputs = [pkgs.systemd];
-    text = ''
-      unit="caldera-server@$1.service"
-      systemctl --user start "$unit"
-      while systemctl --user is-active -q "$unit"; do sleep 1; done
-    '';
+    unit = "caldera-server@";
   };
 
   # The run configs sit in caldera's own config dir, and the name is the file stem, so it is also
@@ -99,6 +93,13 @@
       fi
     '';
   };
+  wiring = inferenceRouter.mkRouterWiring {
+    name = "caldera";
+    refreshDescription = "Regenerate caldera's llama-swap fragment from the run configs";
+    watchDescription = "Watch Caldera's run configs for new models";
+    watchDir = "%h/.config/caldera";
+    execStart = lib.getExe fragmentWriter;
+  };
 in {
   config = {
     # The generator is on PATH so a refresh is a command, not a restart.
@@ -106,30 +107,9 @@ in {
     # Exported so suites and smoke.sh can run the writer without installing it.
     features.caldera.fragmentWriter = fragmentWriter;
 
-    systemd.user.services.caldera-router-refresh = lib.mkIf cfg.router.enable {
-      Unit.Description = "Regenerate caldera's llama-swap fragment from the run configs";
-      # Fragments persist under the config dir, but they go stale while the router is down: the
-      # refresh must run before llama-swap reads the merge, and it comes back whenever the router
-      # does.
-      Install.WantedBy = ["llama-swap.service"];
-      Unit.Before = ["llama-swap.service"];
-      Service = {
-        Type = "oneshot";
-        ExecStart = "${lib.getExe fragmentWriter}";
-      };
-    };
+    systemd.user.services = lib.mkIf cfg.router.enable wiring.services;
 
-    systemd.user.paths.caldera-router-config = lib.mkIf cfg.router.enable {
-      Unit.Description = "Watch Caldera's run configs for new models";
-      Install.WantedBy = ["default.target"];
-      Path = {
-        # The directory, not a glob: PathExistsGlob re-checks the glob after every trigger, so a
-        # directory that already holds configs restarts the refresh until the start limit fails
-        # the path unit. PathModified fires on create and modify and does not re-check.
-        PathModified = "%h/.config/caldera";
-        Unit = "caldera-router-refresh.service";
-      };
-    };
+    systemd.user.paths = lib.mkIf cfg.router.enable wiring.paths;
 
     # caldera contributes models to a router it does not own, so a host that lists only hm-caldera
     # has models nothing renders -- a config error, not a silently missing router.

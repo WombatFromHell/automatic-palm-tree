@@ -135,7 +135,15 @@ in {
   testCalderaRouterFragmentWriter = {
     expr = {
       fragment = lib.hasInfix ''out="$dir/caldera.yaml"'' genText;
-      keep = lib.hasInfix ''unit="caldera-server@$1.service"'' keepText;
+      # A fragment outlives the run configs that wrote it, so a model can name a unit that no longer
+      # exists. The keeper refuses that by name: systemd's own `start` failure names neither the model
+      # nor the fragment, and llama-swap only reports an empty child exit.
+      keep =
+        lib.hasInfix ''unit="caldera-server@''${inst}.service"'' keepText
+        && lib.hasInfix ''"caldera-router-keep: model ''${inst} did not load: ''${unit}"'' keepText
+        # Measured: llama-swap keeps its child's output to itself, so the refusal writes to the
+        # journal itself instead of stderr.
+        && lib.hasInfix "systemd-cat" keepText;
       stop = lib.hasInfix "--user stop caldera-server@" genText;
       proxy = lib.hasInfix "http://127.0.0.1:9934" genText;
       # The context capability comes from the run config's own max-context, not a flag list.

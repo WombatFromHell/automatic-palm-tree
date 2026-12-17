@@ -287,15 +287,26 @@ PY
   assert_out 'duplicate models "dup"'
 }
 
-@test "the router shim bails on a fragment cmd that does not exist" {
+@test "the router serves when one fragment names a cmd that does not exist" {
   command -v llama-swap-router >/dev/null || skip "no llama-swap-router on PATH: shim not deployed"
   export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/config"
   mkdir -p "$XDG_CONFIG_HOME/llama-swap"
+  # Whether a listed model can be served is the keeper's refusal, per model, not the router's
+  # start: a stale fragment must not take the models that do work down with it.
   printf 'models:\n  ghost:\n    cmd: /nix/store/absent-keep ghost\n    proxy: http://127.0.0.1:9918\n' >"$XDG_CONFIG_HOME/llama-swap/ghost.yml"
+  printf 'models:\n  good:\n    cmd: /bin/sleep 300\n    proxy: http://127.0.0.1:9916\n' >"$XDG_CONFIG_HOME/llama-swap/good.yml"
   printf '{"healthCheckTimeout":300,"globalTTL":0}' >"$BATS_TEST_TMPDIR/base.json"
-  run llama-swap-router -config "$BATS_TEST_TMPDIR/base.json" -config-dir "$XDG_CONFIG_HOME/llama-swap" -listen 127.0.0.1:9918
-  assert_status 1
-  assert_out '/nix/store/absent-keep'
+  llama-swap-router -config "$BATS_TEST_TMPDIR/base.json" -config-dir "$XDG_CONFIG_HOME/llama-swap" -listen 127.0.0.1:9918 &
+  pid=$!
+  for _ in 1 2 3 4 5 6 8; do
+    if curl -sf "http://127.0.0.1:9918/v1/models" >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  run curl -sf "http://127.0.0.1:9918/v1/models"
+  assert_status 0
+  assert_out '"id":"good"'
+  kill -9 "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
 }
 
 @test "the router shim passes its arguments through and serves" {

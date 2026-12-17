@@ -165,6 +165,8 @@ tests/llama.nix attrs 12
 # then 36 -> 39: the store convention -- the writer tests move to XDG_CONFIG_HOME, and a
 # user-authored yml merging with the backend fragment is pinned end-to-end.
 # then 39 -> 45: the router shim -- validate, cmd realizability, pass-through, pinned as three tests.
+# 45 -> 45: realizability left the shim for the keeper (one model refuses itself by name, the rest
+# keep serving), so that test now pins the graceful case instead of the refusal. Count unchanged.
 tests/llama-swap.bats assert 45
 #
 # hm-polystrata's server half and its contribution to the shared router, at 13 attributes on the
@@ -173,3 +175,7 @@ tests/llama-swap.bats assert 45
 # instance, fallback config shipment, the pinned-asset package asserted through .drv strings (no
 # realization of the 1.4 GB asset), jq-only wrapper contract, router-disabled shipment.
 tests/polystrata.nix attrs 13
+#
+# 0 -> 7: hm-caldera's eval suite never had a floor, so the floors tier has been red on it since the
+# feature landed -- the missing line, not this change, is what the tier caught. Counted as it stands.
+tests/caldera.nix attrs 7

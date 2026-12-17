@@ -23,22 +23,16 @@
   lib,
   config,
   pkgs,
+  inferenceRouter,
   ...
 }: let
   cfg = config.features.polystrata;
   router = config.features.llamaswap;
 
-  # The program llama-swap runs as cmd, inlined because it is three lines: llama-swap fork/execs
-  # cmd, so these steps cannot be shell syntax in the fragment. runtimeInputs puts systemctl on the
-  # PATH it generates.
-  routerKeep = pkgs.writeShellApplication {
+  routerKeep = inferenceRouter.mkKeeper {
+    inherit pkgs;
     name = "polystrata-router-keep";
-    runtimeInputs = [pkgs.systemd];
-    text = ''
-      unit="polystrata-server@$1.service"
-      systemctl --user start "$unit"
-      while systemctl --user is-active -q "$unit"; do sleep 1; done
-    '';
+    unit = "polystrata-server@";
   };
 
   # The run configs sit beside models.json and *.shared-settings.json, which are not models (the
@@ -91,15 +85,24 @@
            proxy: $proxy,
            ttl: $ttl
           } + ctx($fileargs[$name] // $nixargs[$name] // []))}) | from_entries)}' > "$tmp" --args "''${names[@]}"
-      # Only rewrite when the list changed. llama-swap reloads on every modify of a file it watches,
-      # and a reload unloads the model that is serving, so rewriting the same list would kill an
-      # in-flight request.
-      if ! cmp -s "$tmp" "$out"; then
-        mv -f "$tmp" "$out"
-      else
+      # Rewrite only when something other than capabilities changed -- the name list, cmd, proxy
+      # or ttl. A capabilities-only edit (a fragment's max-context) must not rewrite: any rewrite
+      # reloads the router, and a reload stops the model that is serving. Capabilities self-heal
+      # on the next rewrite.
+      nocaps() { jq -c '(.models // {}) | with_entries(.value |= del(.capabilities))' "$1"; }
+      if [ "$(nocaps "$tmp")" = "$(nocaps "$out" 2>/dev/null || echo '{}')" ]; then
         rm -f "$tmp"
+      else
+        mv -f "$tmp" "$out"
       fi
     '';
+  };
+  wiring = inferenceRouter.mkRouterWiring {
+    name = "polystrata";
+    refreshDescription = "Regenerate polystrata's llama-swap fragment from the run configs";
+    watchDescription = "Watch PolyStrata's run configs for new models";
+    watchDir = "%h/.config/polystrata";
+    execStart = lib.getExe fragmentWriter;
   };
 in {
   config = {
@@ -108,30 +111,9 @@ in {
     # Exported so suites and smoke.sh can run the writer without installing it.
     features.polystrata.fragmentWriter = fragmentWriter;
 
-    systemd.user.services.polystrata-router-refresh = lib.mkIf cfg.router.enable {
-      Unit.Description = "Regenerate polystrata's llama-swap fragment from the run configs";
-      # Fragments persist under the config dir, but they go stale while the router is down: the
-      # refresh must run before llama-swap reads the merge, and it comes back whenever the router
-      # does.
-      Install.WantedBy = ["llama-swap.service"];
-      Unit.Before = ["llama-swap.service"];
-      Service = {
-        Type = "oneshot";
-        ExecStart = "${lib.getExe fragmentWriter}";
-      };
-    };
+    systemd.user.services = lib.mkIf cfg.router.enable wiring.services;
 
-    systemd.user.paths.polystrata-router-config = lib.mkIf cfg.router.enable {
-      Unit.Description = "Watch PolyStrata's run configs for new models";
-      Install.WantedBy = ["default.target"];
-      Path = {
-        # The directory, not a glob: PathExistsGlob re-checks the glob after every trigger, so a
-        # directory that already holds configs restarts the refresh until the start limit fails
-        # the path unit. PathModified fires on create and modify and does not re-check.
-        PathModified = "%h/.config/polystrata";
-        Unit = "polystrata-router-refresh.service";
-      };
-    };
+    systemd.user.paths = lib.mkIf cfg.router.enable wiring.paths;
 
     # polystrata contributes models to a router it does not own, so a host that lists only
     # hm-polystrata has models nothing renders -- a config error, not a silently missing router.

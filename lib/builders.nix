@@ -60,6 +60,8 @@
       inherit lib;
       inherit (inputs) nixpkgs;
     };
+    # The inference-router pieces a backend shares (lib/inference-router.nix), reached the same way.
+    inferenceRouter = import (self + /lib/inference-router.nix) {inherit lib;};
   };
 
   # ── helper: Home Manager wiring for NixOS hosts ──
