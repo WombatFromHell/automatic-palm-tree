@@ -37,7 +37,7 @@ chmod 700 "$tmp"
 gpg --quiet --dearmor <"$keyring" >"$tmp/kr.gpg"
 status=$(GNUPGHOME="$tmp" gpg --quiet --no-default-keyring --keyring "$tmp/kr.gpg" \
   --status-fd 1 --verify "$asc" "$checksum" 2>&1) ||
-  die "the vendored checksum is not signed by the vendored keyring"
+  die "the vendored checksum is not signed by the vendored keyring: $status"
 rm -rf "$tmp"
 
 signer=$(awk '/^\[GNUPG:\] VALIDSIG/ {print $3; exit}' <<<"$status")

@@ -73,7 +73,7 @@
   "brave-checksum-asc": {
     "type": "fixed",
     "url": "https://github.com/brave/brave-browser/releases/download/v1.101.66/brave-browser_1.101.66_amd64.deb.sha256.asc",
-    "sha256": "sha256-yqwJGGcN3PXnYVw8AtJwRNapj4Rr7iSpr8YmnbIW8Mw=",
+    "sha256": "sha256-MHYQz4Cvm83C81lXT9uFTSJp/burBBXEKEP74e22boA=",
     "unpack": "file",
     "tag": "v1.101.66",
     "version": "1.101.66"
