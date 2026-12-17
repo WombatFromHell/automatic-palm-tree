@@ -54,5 +54,5 @@ far off it is odd, report it with its suspected cause.
 
 A model you have **not** given a fragment gets the document this feature ships in the store: set
 `features.caldera.runConfigs.<name>` to a whole v2 document (same shape as above). It is routed and
-served exactly like a userspace fragment; the server's only runtime write is `<config>.totals.json`
-beside whatever config it loaded.
+served exactly like a userspace fragment; the server's only runtime write is the totals file, which
+`server.totals-file` keeps out of `~/.config/caldera` (here: `~/.cache/basalt/<name>.totals.json`).
