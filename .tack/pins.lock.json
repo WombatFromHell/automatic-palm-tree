@@ -6,6 +6,7 @@
     "brave": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb",
     "brave-checksum": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256",
     "brave-checksum-asc": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc",
+    "caldera": "github:yassinsolim/caldera?ref=main",
     "dsh": "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
     "home-manager": "github:nix-community/home-manager/release-26.05",
@@ -79,6 +80,19 @@
     "unpack": "file",
     "tag": "v1.101.66",
     "version": "1.101.66"
+  },
+  "caldera": {
+    "type": "github",
+    "owner": "yassinsolim",
+    "repo": "caldera",
+    "rev": "038636baf1fef8cb6202928b67079b7c769eb1cc",
+    "narHash": "sha256-TI0VxF5N6oqXn6cnBj0O4Gyqk9PNzcw7N1JgOBsrMTY=",
+    "lastModified": 1797509640,
+    "archive": {
+      "hash": "sha256-wpkIIxKGfA2lsdaDvtVoza45vdB83nZlVSROLdV2LhU=",
+      "outHash": "sha256-DmYcaPQ3kXEF2QzbIrhEdA6Q8z131TSaW4H6FYl7j5I="
+    },
+    "public": true
   },
   "dsh": {
     "type": "github",

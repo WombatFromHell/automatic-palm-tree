@@ -27,6 +27,7 @@ let
     (import ./strata.nix)
     (import ./llamaswap.nix)
     (import ./polystrata.nix)
+    (import ./caldera.nix)
     (import ./llama.nix)
     (import ./loader.nix)
   ];
