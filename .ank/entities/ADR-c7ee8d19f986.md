@@ -16,7 +16,7 @@ verified:
   - by: josh@methyl-bazzite
     at: 2026-12-06T17:53:04Z
 schema: 4
-version: 2
+version: 3
 ---
 
 Two decisions, both binding on what the server's bytes are:
@@ -25,4 +25,4 @@ Two decisions, both binding on what the server's bytes are:
 
 2. Vulkan, not ROCm. The HIP derivation (./_rocm_package.nix, the `llama-rdna` pin) is disabled for now; hm-strata's engine carries the ROCm side, so the two servers use different backends and neither needs nixGL-wrapping -- libvulkan comes from nixpkgs as a runtime dependency and the ICD is the host's own.
 
-The server runs as llama-server@<name>.service, not as llama-swap's direct child: a unit gives each model its own journal, a cgroup systemd can kill, and a restart that recovers a hang without the router knowing. llama-swap fork/execs cmd and watches that child, so cmd is a keep program (start the unit, hold the child open for its lifetime) and cmdStop stops the unit; the unit is PartOf llama-swap.service. Models are a userspace file (~/.config/llama/models.json), and entries carry llama.cpp's serve arguments, not a command line: the writer prepends the server's store path and the `serve` subcommand (`llama` is a dispatcher, and a bare `llama-server` in a userspace file would depend on a PATH the unit does not carry). --port is the feature's unless the entry names one, and the proxy applies the same rule.
+The server runs as llama-server@<name>.service, not as llama-swap's direct child: a unit gives each model its own journal, a cgroup systemd can kill, and a restart that recovers a hang without the router knowing. llama-swap fork/execs cmd and watches that child, so cmd is a keep program (start the unit, hold the child open for its lifetime) and cmdStop stops the unit; the unit is BindsTo llama-swap.service. Models are a userspace file (~/.config/llama/models.json), and entries carry llama.cpp's serve arguments, not a command line: the writer prepends the server's store path and the `serve` subcommand (`llama` is a dispatcher, and a bare `llama-server` in a userspace file would depend on a PATH the unit does not carry). --port is the feature's unless the entry names one, and the proxy applies the same rule.
