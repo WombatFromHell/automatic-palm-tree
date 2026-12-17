@@ -5,6 +5,7 @@
 {
   config,
   lib,
+  optLib,
   pkgs,
   utils,
   ...
@@ -170,11 +171,7 @@
   };
 in {
   options.features.zram = {
-    enable = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Use compressed RAM (zram) as the swap tier instead of a disk-backed swapfile.";
-    };
+    enable = optLib.boolOpt "Use compressed RAM (zram) as the swap tier instead of a disk-backed swapfile." false;
 
     ramPercent = lib.mkOption {
       type = lib.types.ints.between 1 200;
@@ -192,17 +189,9 @@ in {
       description = "Upper bound on the uncompressed zram device size, in MiB.";
     };
 
-    algorithm = lib.mkOption {
-      type = lib.types.str;
-      default = "zstd";
-      description = "zram compression algorithm (zstd = best ratio, lz4 = lowest CPU).";
-    };
+    algorithm = optLib.strOpt "zram compression algorithm (zstd = best ratio, lz4 = lowest CPU)." "zstd";
 
-    priority = lib.mkOption {
-      type = lib.types.int;
-      default = 100;
-      description = "Swap priority. Keep above any disk-backed swap so zram fills first.";
-    };
+    priority = optLib.intOpt "Swap priority. Keep above any disk-backed swap so zram fills first." 100;
 
     residentLimitMiB = lib.mkOption {
       type = lib.types.nullOr lib.types.ints.positive;
@@ -229,18 +218,10 @@ in {
   };
 
   options.features.zswap = {
-    enable = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = "Use a disk-backed swapfile with zswap compression -- the tier these hosts ship.";
-    };
+    enable = optLib.boolOpt "Use a disk-backed swapfile with zswap compression -- the tier these hosts ship." true;
 
     swapfile = {
-      path = lib.mkOption {
-        type = lib.types.str;
-        default = "/var/lib/swap/swapfile";
-        description = "Absolute path of the swapfile.";
-      };
+      path = optLib.strOpt "Absolute path of the swapfile." "/var/lib/swap/swapfile";
 
       sizeMiB = lib.mkOption {
         type = lib.types.ints.positive;
@@ -252,16 +233,12 @@ in {
         '';
       };
 
-      btrfsSubvolume = lib.mkOption {
-        type = lib.types.bool;
-        # derived from the filesystem the swapfile sits on, not from any btrfs mount
-        default = onBtrfs;
-        description = ''
-          Keep the swapfile's parent directory as a dedicated Btrfs subvolume, marked NOCOW with
-          `chattr +C` and wiped whenever the swapfile is rebuilt. The directory must hold nothing
-          else. Disable if the path is not on Btrfs or not in its own directory.
-        '';
-      };
+      # Default derived from the filesystem the swapfile sits on, not from any btrfs mount.
+      btrfsSubvolume = optLib.boolOpt ''
+        Keep the swapfile's parent directory as a dedicated Btrfs subvolume, marked NOCOW with
+        `chattr +C` and wiped whenever the swapfile is rebuilt. The directory must hold nothing
+        else. Disable if the path is not on Btrfs or not in its own directory.
+      '' onBtrfs;
     };
 
     sysctl = lib.mkOption {

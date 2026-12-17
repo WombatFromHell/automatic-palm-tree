@@ -41,21 +41,17 @@
 # what uses them. Upstream leaves them off outside gfx1151 because a table chooses which hipBLASLt
 # solution runs the prompt's dense GEMMs, so answers differ in the last digits -- about 1% faster
 # prompts and about 2% slower decode on gfx1201.
-{lib, ...}: {
+{lib, optLib, ...}: {
   imports = [./_server.nix ./_router.nix];
 
   options.features.strata = {
     # The GPU interface of the build in one option: the code objects the engines are compiled for.
     # (Tuning tables are not copied -- they ship in the src tree, opt-in via a run config's env.)
-    gpuTargets = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = ["gfx1201"];
-      description = ''
-        gfx architectures Strata is compiled for. One entry here, the RX 9070 XT's gfx1201;
-        name more only when the box carries another card. An empty list is refused, because
-        HIP is the only backend this feature ships.
-      '';
-    };
+    gpuTargets = optLib.listOpt ''
+      gfx architectures Strata is compiled for. One entry here, the RX 9070 XT's gfx1201;
+      name more only when the box carries another card. An empty list is refused, because
+      HIP is the only backend this feature ships.
+    '' ["gfx1201"];
 
     # Internal: suites and smoke.sh drive the writer directly.
     fragmentWriter = lib.mkOption {
@@ -67,50 +63,26 @@
     # The server half is configuration, so it is an option: address, port, idle TTL, and where the
     # userspace run configs and the data root live. The router's own address and port are
     # features.llamaswap's, not this feature's. Nothing here generates a run config.
-    bindAddress = lib.mkOption {
-      type = lib.types.str;
-      default = "127.0.0.1";
-      description = "Address Strata's inference API binds on.";
-    };
+    bindAddress = optLib.strOpt "Address Strata's inference API binds on." "127.0.0.1";
 
-    serverPort = lib.mkOption {
-      type = lib.types.port;
-      default = 9932;
-      description = ''
-        Port Strata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
-        it, so clients never talk to this port.
-      '';
-    };
+    serverPort = optLib.portOpt ''
+      Port Strata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
+      it, so clients never talk to this port.
+    '' 9932;
 
-    dataDir = lib.mkOption {
-      type = lib.types.str;
-      default = "/var/mnt/data0/strata";
-      description = ''
-        Strata's data root, the cwd a run config's relative paths resolve against.
-        STRATA_DATA_DIR overrides it for a shell run.
-      '';
-    };
+    dataDir = optLib.strOpt ''
+      Strata's data root, the cwd a run config's relative paths resolve against.
+      STRATA_DATA_DIR overrides it for a shell run.
+    '' "/var/mnt/data0/strata";
 
     # Strata writes run configs; these are the models it has not written one for, so the
     # fields are its own config keys and the wrapper only adds `exe`.
     runConfigs = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
-          args = lib.mkOption {
-            type = lib.types.listOf lib.types.str;
-            default = [];
-            description = "The engine flags: --pack, the GGUF, ctx, --mtp, the cache knobs.";
-          };
-          env = lib.mkOption {
-            type = lib.types.attrsOf lib.types.str;
-            default = {};
-            description = "Environment for the engine process, e.g. STRATA_RESIDENT_PIN.";
-          };
-          cwd = lib.mkOption {
-            type = lib.types.str;
-            default = ".";
-            description = "Where the config's relative paths resolve; the wrapper cds to dataDir.";
-          };
+          args = optLib.listOpt "The engine flags: --pack, the GGUF, ctx, --mtp, the cache knobs." [];
+          env = optLib.attrStrOpt "Environment for the engine process, e.g. STRATA_RESIDENT_PIN." {};
+          cwd = optLib.strOpt "Where the config's relative paths resolve; the wrapper cds to dataDir." ".";
           tokenizer = lib.mkOption {
             type = lib.types.str;
             description = ''
@@ -118,21 +90,13 @@
               tokenizer, so a config without one is refused before it runs.
             '';
           };
-          backend = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
-            default = null;
-            description = "Engine family, e.g. hip.";
-          };
+          backend = optLib.nullStrOpt "Engine family, e.g. hip." null;
           gpu = lib.mkOption {
             type = lib.types.nullOr lib.types.int;
             default = null;
             description = "Card to run on, as nvidia-smi numbers them.";
           };
-          model_name = lib.mkOption {
-            type = lib.types.str;
-            default = "";
-            description = "The name the drafting hints use.";
-          };
+          model_name = optLib.strOpt "The name the drafting hints use." "";
         };
       });
       default = {};
@@ -159,14 +123,10 @@
         it does not own a listener.
       '';
 
-      ttl = lib.mkOption {
-        type = lib.types.int;
-        default = 300;
-        description = ''
-          Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
-          releases the VRAM. 0 disables unloading.
-        '';
-      };
+      ttl = optLib.intOpt ''
+        Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
+        releases the VRAM. 0 disables unloading.
+      '' 300;
     };
   };
 }

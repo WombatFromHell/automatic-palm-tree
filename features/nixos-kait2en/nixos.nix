@@ -16,6 +16,7 @@
   inputs,
   lib,
   config,
+  optLib,
   pkgs,
   ...
 }: let
@@ -44,11 +45,7 @@ in {
       // {
         default = true;
       };
-    model = lib.mkOption {
-      type = lib.types.str;
-      default = "16_2";
-      description = "Model key for services.t2bce-audio-dsp.model (e.g. 16_2, 16_1, 9_1).";
-    };
+    model = optLib.strOpt "Model key for services.t2bce-audio-dsp.model (e.g. 16_2, 16_1, 9_1)." "16_2";
     firmwareVersion = lib.mkOption {
       type = lib.types.enum ["monterey" "ventura" "sonoma"];
       default = "sonoma";

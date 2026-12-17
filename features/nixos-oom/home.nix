@@ -1,16 +1,13 @@
 {
   lib,
   config,
+  optLib,
   ...
 }: let
   cfg = config.features.oomd;
 in {
   options.features.oomd = {
-    notify = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Enable userspace desktop notifications when OOM events occur.";
-    };
+    notify = optLib.boolOpt "Enable userspace desktop notifications when OOM events occur." false;
   };
 
   config = lib.mkIf cfg.notify {

@@ -8,6 +8,7 @@
 # binary with `-validate`.
 {
   lib,
+  optLib,
   config,
   options,
   ...
@@ -32,46 +33,26 @@
         '';
       };
 
-      bindAddress = lib.mkOption {
-        type = lib.types.str;
-        default = "127.0.0.1";
-        description = "Address llama-swap listens on.";
-      };
+      bindAddress = optLib.strOpt "Address llama-swap listens on." "127.0.0.1";
 
-      port = lib.mkOption {
-        type = lib.types.port;
-        default = 9931;
-        description = "Port llama-swap listens on; this is the port clients use.";
-      };
+      port = optLib.portOpt "Port llama-swap listens on; this is the port clients use." 9931;
 
-      fragmentDir = lib.mkOption {
-        type = lib.types.str;
-        default = "llama-swap";
-        description = ''
-          Directory under XDG_CONFIG_HOME holding every backend's fragment, and where a user may
-          add their own *.yml. llama-swap merges all of them with the config eval renders; a backend
-          writes one file there.
-        '';
-      };
+      fragmentDir = optLib.strOpt ''
+        Directory under XDG_CONFIG_HOME holding every backend's fragment, and where a user may
+        add their own *.yml. llama-swap merges all of them with the config eval renders; a backend
+        writes one file there.
+      '' "llama-swap";
 
-      healthCheckTimeout = lib.mkOption {
-        type = lib.types.int;
-        default = 300;
-        description = ''
-          Seconds llama-swap waits for a loaded model's endpoint to answer. One number for the whole
-          router, because a fragment setting a different value is a merge error: size it by the
-          slowest load any backend does on this host.
-        '';
-      };
+      healthCheckTimeout = optLib.intOpt ''
+        Seconds llama-swap waits for a loaded model's endpoint to answer. One number for the whole
+        router, because a fragment setting a different value is a merge error: size it by the
+        slowest load any backend does on this host.
+      '' 300;
 
-      ttl = lib.mkOption {
-        type = lib.types.int;
-        default = 0;
-        description = ''
-          globalTTL: seconds a model may sit idle before being unloaded, for entries that say -1.
-          0 disables unloading. An entry's own ttl wins.
-        '';
-      };
+      ttl = optLib.intOpt ''
+        globalTTL: seconds a model may sit idle before being unloaded, for entries that say -1.
+        0 disables unloading. An entry's own ttl wins.
+      '' 0;
 
       # The router's config as eval rendered it, before it is written to the store. Internal: the
       # suites assert on it directly, because reading the store file builds every store path its text

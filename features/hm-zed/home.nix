@@ -1,6 +1,7 @@
 {
   lib,
   config,
+  optLib,
   pkgs,
   ...
 }: let
@@ -16,11 +17,7 @@
 in {
   options.features.zed-editor = {
     enable = lib.mkEnableOption "Zed-Preview high-performance code editor" // {default = true;};
-    useFHS = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Wrap Zed in a FHS environment for extension tooling compatibility.";
-    };
+    useFHS = optLib.boolOpt "Wrap Zed in a FHS environment for extension tooling compatibility." false;
   };
   config = lib.mkIf cfg.enable {
     programs.zed-editor = {

@@ -15,29 +15,22 @@
 {
   lib,
   config,
+  optLib,
   ...
 }: {
   imports = [./_server.nix ./_router.nix];
 
   options.features.llama = {
-    modelsFile = lib.mkOption {
-      type = lib.types.str;
-      default = "${config.home.homeDirectory}/.config/llama/models.json";
-      description = ''
-        The userspace file naming this host's GGUFs. Each entry is llama.cpp's serve arguments
-        (`args`) and an optional `ttl`; adding a model is a file here, not a Nix edit. Absent means
-        this feature contributes no models.
-      '';
-    };
+    modelsFile = optLib.strOpt ''
+      The userspace file naming this host's GGUFs. Each entry is llama.cpp's serve arguments
+      (`args`) and an optional `ttl`; adding a model is a file here, not a Nix edit. Absent means
+      this feature contributes no models.
+    '' "${config.home.homeDirectory}/.config/llama/models.json";
 
-    serverPort = lib.mkOption {
-      type = lib.types.port;
-      default = 9933;
-      description = ''
-        Port llama-server listens on when an entry names no --port of its own. llama-swap fronts
-        this port, so clients never talk to it; an entry's --port overrides it.
-      '';
-    };
+    serverPort = optLib.portOpt ''
+      Port llama-server listens on when an entry names no --port of its own. llama-swap fronts
+      this port, so clients never talk to it; an entry's --port overrides it.
+    '' 9933;
 
     router = {
       enable = lib.mkEnableOption ''

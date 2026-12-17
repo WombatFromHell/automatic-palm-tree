@@ -2,6 +2,7 @@
   pkgs,
   lib,
   config,
+  optLib,
   ...
 }: let
   cfg = config.features.oomd;
@@ -9,48 +10,24 @@ in {
   options.features.oomd = {
     enable = lib.mkEnableOption "systemd-oomd OOM killer" // {default = true;};
 
-    notify = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Install the OOM userspace notify daemon.";
-    };
+    notify = optLib.boolOpt "Install the OOM userspace notify daemon." false;
 
-    swapUsedLimit = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = "75%";
-      description = ''
-        Fraction of swap that triggers systemd-oomd's swap rule. oomd.conf(5) fires it only when
-        the fraction of RAM used *and* the fraction of swap used both exceed this value, and only on
-        cgroups that declare ManagedOOMSwap=kill (set below). null drops the rule.
-      '';
-    };
+    swapUsedLimit = optLib.nullStrOpt ''
+      Fraction of swap that triggers systemd-oomd's swap rule. oomd.conf(5) fires it only when
+      the fraction of RAM used *and* the fraction of swap used both exceed this value, and only on
+      cgroups that declare ManagedOOMSwap=kill (set below). null drops the rule.
+    '' "75%";
 
-    memPressureLimit = lib.mkOption {
-      type = lib.types.str;
-      default = "60%";
-      description = "Memory pressure threshold for the monitored slices (e.g. '60%').";
-    };
+    memPressureLimit = optLib.strOpt "Memory pressure threshold for the monitored slices (e.g. '60%')." "60%";
 
-    memPressureDuration = lib.mkOption {
-      type = lib.types.str;
-      default = "15s";
-      description = "Duration memory pressure must be sustained before triggering a kill.";
-    };
+    memPressureDuration = optLib.strOpt "Duration memory pressure must be sustained before triggering a kill." "15s";
 
     # Nothing in oomd bounds RAM usage: it reacts to PSI pressure and to swap fractions. The
     # ceiling that keeps a RAM hog from filling the machine is MemoryMax= on -.slice -- percentages
     # are relative to installed memory, so one default holds on a 32GB host and on a small VM.
-    memoryHigh = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = "93%";
-      description = "Throttle band on -.slice: above this, reclaim is aggressive and pages spill to zswap.";
-    };
+    memoryHigh = optLib.nullStrOpt "Throttle band on -.slice: above this, reclaim is aggressive and pages spill to zswap." "93%";
 
-    memoryMax = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = "97%";
-      description = "Hard RAM ceiling on -.slice; the kernel OOM killer runs inside the unit. null opts a host out.";
-    };
+    memoryMax = optLib.nullStrOpt "Hard RAM ceiling on -.slice; the kernel OOM killer runs inside the unit. null opts a host out." "97%";
   };
 
   config = lib.mkIf cfg.enable {

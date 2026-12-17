@@ -29,6 +29,7 @@
 {
   config,
   lib,
+  optLib,
   ...
 }: {
   imports = [./_server.nix ./_router.nix];
@@ -44,50 +45,26 @@
     # The server half is configuration, so it is an option: address, port, idle TTL, and where the
     # userspace run configs and the data root live. The router's own address and port are
     # features.llamaswap's, not this feature's. Nothing here generates a run config.
-    bindAddress = lib.mkOption {
-      type = lib.types.str;
-      default = "127.0.0.1";
-      description = "Address PolyStrata's inference API binds on.";
-    };
+    bindAddress = optLib.strOpt "Address PolyStrata's inference API binds on." "127.0.0.1";
 
-    serverPort = lib.mkOption {
-      type = lib.types.port;
-      default = 9933;
-      description = ''
-        Port PolyStrata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
-        it, so clients never talk to this port. Beside hm-strata's 9932, never the same one.
-      '';
-    };
+    serverPort = optLib.portOpt ''
+      Port PolyStrata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
+      it, so clients never talk to this port. Beside hm-strata's 9932, never the same one.
+    '' 9933;
 
-    dataDir = lib.mkOption {
-      type = lib.types.str;
-      default = "${config.home.homeDirectory}/.local/share/polystrata";
-      description = ''
-        PolyStrata's data root, the cwd a run config's relative paths resolve against; the server
-        wrapper creates it on first start. POLYSTRATA_DATA_DIR overrides it for a shell run.
-      '';
-    };
+    dataDir = optLib.strOpt ''
+      PolyStrata's data root, the cwd a run config's relative paths resolve against; the server
+      wrapper creates it on first start. POLYSTRATA_DATA_DIR overrides it for a shell run.
+    '' "${config.home.homeDirectory}/.local/share/polystrata";
 
     # Run configs are userspace files; these are the models this feature ships one for, so the
     # fields are the engine's own config keys and the wrapper only adds `exe`.
     runConfigs = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
-          args = lib.mkOption {
-            type = lib.types.listOf lib.types.str;
-            default = [];
-            description = "The engine flags: --pack, the GGUF, ctx, --mtp, the cache knobs.";
-          };
-          env = lib.mkOption {
-            type = lib.types.attrsOf lib.types.str;
-            default = {};
-            description = "Environment for the engine process, e.g. STRATA_RESIDENT_PIN.";
-          };
-          cwd = lib.mkOption {
-            type = lib.types.str;
-            default = ".";
-            description = "Where the config's relative paths resolve; the wrapper cds to dataDir.";
-          };
+          args = optLib.listOpt "The engine flags: --pack, the GGUF, ctx, --mtp, the cache knobs." [];
+          env = optLib.attrStrOpt "Environment for the engine process, e.g. STRATA_RESIDENT_PIN." {};
+          cwd = optLib.strOpt "Where the config's relative paths resolve; the wrapper cds to dataDir." ".";
           tokenizer = lib.mkOption {
             type = lib.types.str;
             description = ''
@@ -95,21 +72,13 @@
               tokenizer, so a config without one is refused before it runs.
             '';
           };
-          backend = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
-            default = null;
-            description = "Engine family, e.g. hip.";
-          };
+          backend = optLib.nullStrOpt "Engine family, e.g. hip." null;
           gpu = lib.mkOption {
             type = lib.types.nullOr lib.types.int;
             default = null;
             description = "Card to run on, as nvidia-smi numbers them.";
           };
-          model_name = lib.mkOption {
-            type = lib.types.str;
-            default = "";
-            description = "The name the drafting hints use.";
-          };
+          model_name = optLib.strOpt "The name the drafting hints use." "";
         };
       });
       default = {};
@@ -129,14 +98,10 @@
         router, it does not own a listener.
       '';
 
-      ttl = lib.mkOption {
-        type = lib.types.int;
-        default = 300;
-        description = ''
-          Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
-          releases the VRAM. 0 disables unloading.
-        '';
-      };
+      ttl = optLib.intOpt ''
+        Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
+        releases the VRAM. 0 disables unloading.
+      '' 300;
     };
   };
 }

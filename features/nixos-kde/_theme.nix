@@ -1,5 +1,6 @@
 {
   lib,
+  optLib,
   config,
   pkgs,
   ...
@@ -11,11 +12,7 @@ in {
     enable = lib.mkEnableOption "consistent default theming across Qt, GTK, and Wayland" // {default = true;};
 
     gtkTheme = {
-      name = lib.mkOption {
-        type = lib.types.str;
-        default = "Breeze-Dark";
-        description = "Name of the GTK theme.";
-      };
+      name = optLib.strOpt "Name of the GTK theme." "Breeze-Dark";
       package = lib.mkOption {
         type = lib.types.package;
         default = breezePkgs.breeze-gtk;
@@ -24,11 +21,7 @@ in {
     };
 
     iconTheme = {
-      name = lib.mkOption {
-        type = lib.types.str;
-        default = "breeze-dark";
-        description = "Name of the icon theme.";
-      };
+      name = optLib.strOpt "Name of the icon theme." "breeze-dark";
       package = lib.mkOption {
         type = lib.types.package;
         default = breezePkgs.breeze-icons;
@@ -37,39 +30,19 @@ in {
     };
 
     cursorTheme = {
-      name = lib.mkOption {
-        type = lib.types.str;
-        default = "breeze_cursors";
-        description = "Name of the cursor theme.";
-      };
+      name = optLib.strOpt "Name of the cursor theme." "breeze_cursors";
       package = lib.mkOption {
         type = lib.types.package;
         default = breezePkgs.breeze;
         description = "Package providing the cursor theme.";
       };
-      size = lib.mkOption {
-        type = lib.types.int;
-        default = 32;
-        description = "Size of the cursor (e.g., 24, 32, 48 for HiDPI).";
-      };
+      size = optLib.intOpt "Size of the cursor (e.g., 24, 32, 48 for HiDPI)." 32;
     };
 
     qt = {
-      platformTheme = lib.mkOption {
-        type = lib.types.str;
-        default = "kde";
-        description = "Qt platform theme.";
-      };
-      style = lib.mkOption {
-        type = lib.types.str;
-        default = "breeze-dark";
-        description = "Qt widget style.";
-      };
-      colorScheme = lib.mkOption {
-        type = lib.types.str;
-        default = "BreezeDark";
-        description = "KDE/Qt color scheme name.";
-      };
+      platformTheme = optLib.strOpt "Qt platform theme." "kde";
+      style = optLib.strOpt "Qt widget style." "breeze-dark";
+      colorScheme = optLib.strOpt "KDE/Qt color scheme name." "BreezeDark";
     };
   };
 
