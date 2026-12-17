@@ -10,6 +10,7 @@
       iets.enable = true;
       strata.router.enable = true;
       polystrata.router.enable = true;
+      caldera.router.enable = true;
     };
   };
 in
@@ -24,6 +25,7 @@ in
           "hm-piweb"
           "hm-strata"
           "hm-polystrata"
+          "hm-caldera"
           "hm-yazi"
         ];
         homeModules.josh = [myHome];
