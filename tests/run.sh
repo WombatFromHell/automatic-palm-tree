@@ -33,9 +33,10 @@ done
 # carries the experimental features itself rather than relying on whatever the host installed.
 export NIX_CONFIG="experimental-features = nix-command flakes"
 
-# Each eval is capped at this much memory (tests/nix-eval.sh). One host's config costs ~1.4GB
-# of anonymous memory, hence the per-host configs run below.
-mem="${TEST_MEMORY_MAX_MB:-1792}"
+# Each eval is capped at this much memory (tests/nix-eval.sh). One host's config costs ~1.4GB of
+# anonymous memory, hence the per-host configs run below. tests/suite.nix is the largest single
+# eval (~2.4GB measured), so the floor is set from it rather than from the per-host cost.
+mem="${TEST_MEMORY_MAX_MB:-3072}"
 
 # nix writes fetcher locks under $XDG_CACHE_HOME, which is read-only in some
 # sandboxes; fall back to a scratch cache dir rather than failing every suite.

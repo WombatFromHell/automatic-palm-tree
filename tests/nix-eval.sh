@@ -4,8 +4,7 @@
 #
 # systemd.resource-control(5): MemoryHigh= throttles and reclaims, MemoryMax= is the hard cap
 # and OOM-kills inside the unit. Swap is capped rather than forbidden: with MemorySwapMax=0 an
-# allocation that cannot be met from free RAM stalls instead of being killed (this box sits near
-# 3GB free with 4GB already swapped, and the gate hung). Half the cap keeps the eval bounded so it
+# allocation that cannot be met from free RAM stalls instead of being killed. Half the cap keeps
 # cannot quietly eat the whole swap device.
 # `--scope` runs the command as a child of systemd-run and inherits its stdio, so output needs
 # no --pipe (this systemd rejects --pipe with --scope anyway). -q drops the unit notice, and
