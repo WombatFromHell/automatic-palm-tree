@@ -9,6 +9,7 @@
     features = {
       iets.enable = true;
       strata.router.enable = true;
+      polystrata.router.enable = true;
     };
   };
 in

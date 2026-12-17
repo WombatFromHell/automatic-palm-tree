@@ -80,7 +80,7 @@
         --argjson nixargs ${lib.escapeShellArg (builtins.toJSON (lib.mapAttrs (_: c: c.args or []) cfg.runConfigs))} \
         --argjson fileargs "$fileargsJson" \
         'def ctx($a):
-          (([$a | to_entries[] | select(.value == "--max-context") | .key + 1]
+          ((([$a | to_entries[] | select(.value == "--max-context") | .key + 1]
              | last) // null) as $i
            | (if $i == null then null else $a[$i] end | tonumber? // null) as $c
            | if ($c | type) == "number" and $c > 0 and ($c == ($c | floor))

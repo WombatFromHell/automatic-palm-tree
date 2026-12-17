@@ -11,7 +11,7 @@
 }: let
   cfg = config.features.polystrata;
 
-  # The engine is the release asset itself: callPackage supplies stdenv, patchelf, makeWrapper,
+  # The engine is the release asset itself: callPackage supplies stdenv, patchelf,
   # tackPins and the package set. There is no GPU interface here -- the asset covers gfx1200 and
   # gfx1201, so RDNA4 is fixed and nothing is compiled (./_package.nix).
   engine = pkgs.callPackage ./_package.nix {};

@@ -5,7 +5,7 @@ A model is a run-config fragment at `~/.config/polystrata/<model>.json`, read by
 `~/.config/strata`, so this feature and `hm-strata` coexist without touching each other.
 `polystrata-server.sh` rewrites only `exe` and a `data/…` path (store paths); everything else goes
 to the Terminal verbatim. Relative paths resolve against `features.polystrata.dataDir`
-(`/var/mnt/data0/polystrata`).
+(`~/.local/share/polystrata`, which the wrapper creates on first start).
 
 What ships, from two pins that are bumped by hand together (see `.tack/pins.toml`):
 
@@ -26,7 +26,7 @@ asset does not ship. `tokenizer` is required — the store ships no default.
 
 ```json
 {"cwd": ".", "backend": "hip", "gpu": [0],
- "tokenizer": "/var/mnt/data0/polystrata/models/Qwen4-Exp-40B-A3B/tokenizer",
+ "tokenizer": "models/Qwen4-Exp-40B-A3B/tokenizer",
  "args": ["--model", "models/Qwen4-Exp-40B-A3B/Qwen4-Exp-40B-A3B-00001-of-00002.gguf",
           "--shard", "models/Qwen4-Exp-40B-A3B/Qwen4-Exp-40B-A3B-00002-of-00002.gguf",
           "--expert-profile", "models/Qwen4-Exp-40B-A3B/qwen4exp-40x256.prof",
@@ -42,7 +42,7 @@ either name it absolutely, or copy it into the data root as above; a tuned copy 
 wins, because the wrapper rewrites only paths the data root does **not** hold.
 
 A path in `args` starting with `data/` or `terminal/data/` is rewritten into the tree beside the
-engine (`$out/src/terminal/…`) unless the data root holds that file itself. Model files, packs and
+engine (`$out/share/polystrata/terminal/…`) unless the data root holds that file itself. Model files, packs and
 profiles live under the data root; keep them there and spelling them relative to it is all a
 fragment needs.
 
@@ -60,13 +60,13 @@ With `features.polystrata.router.enable` (and `hm-llamaswap` in the host list) t
 `polystrata.yaml` fragment. A hung engine is recovered with
 `systemctl --user restart polystrata-server@<model>.service`.
 
-The unit cds to `dataDir` and sets `LimitMEMLOCK=infinity` (a resident pin that fails to lock falls
-back to CPU weights). It ships only with the router enabled; the engine package itself is always on
-`home.packages`.
+The unit cds to `dataDir`, creating it when missing, and sets
+`LimitMEMLOCK=infinity` (a resident pin that fails to lock falls back to CPU weights). It ships
+only with the router enabled; the engine package itself is always on `home.packages`.
 
 ## Model files
 
-Put GGUFs, tokenizers and profiles under `/var/mnt/data0/polystrata/` — the data root is the cwd a
+Put GGUFs, tokenizers and profiles under `~/.local/share/polystrata/` — the data root is the cwd a
 fragment's relative paths resolve against. PolyStrata's own setup flow (`terminal/setup.py`, run
 from the pinned tree or a checkout) can lay out a model folder; this feature does not run it, and
 setup never writes outside the data root you point it at.

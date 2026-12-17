@@ -26,7 +26,7 @@
 #   `polystrata-terminal` github:simplexai-labs/PolyStrata at the release's own tag; its rev must
 #                        equal BUILD.json's `commit` inside the engine asset, which keeps engine
 #                        and Terminal in lockstep.
-{lib, ...}: {
+{config, lib, ...}: {
   imports = [./_server.nix ./_router.nix];
 
   options.features.polystrata = {
@@ -57,10 +57,10 @@
 
     dataDir = lib.mkOption {
       type = lib.types.str;
-      default = "/var/mnt/data0/polystrata";
+      default = "${config.home.homeDirectory}/.local/share/polystrata";
       description = ''
-        PolyStrata's data root, the cwd a run config's relative paths resolve against.
-        POLYSTRATA_DATA_DIR overrides it for a shell run.
+        PolyStrata's data root, the cwd a run config's relative paths resolve against; the server
+        wrapper creates it on first start. POLYSTRATA_DATA_DIR overrides it for a shell run.
       '';
     };
 

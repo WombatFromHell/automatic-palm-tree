@@ -45,12 +45,12 @@ if [ -n "$variant" ]; then
     exit 1
   }
 fi
-# A profile is the tree's own file, inside the tree the engine ships: its own bin/../src.
+# A profile is the tree's own file, inside the tree the engine ships: its own bin/../share/polystrata.
 # POLYSTRATA_ENGINE is a store path from the unit's Environment, so the lexical dirname needs no
-# symlink resolution; the shim's own store path carries no src/ -- resolving the tree beside
+# symlink resolution; the shim's own store path carries no tree -- resolving it beside
 # POLYSTRATA_RUN would point at nothing. A profile the data root holds stays relative (the cwd is
 # that root), so one tuned by a routing trace still wins over the store's neutral one.
-tree="$(dirname "$POLYSTRATA_ENGINE")/../src"
+tree="$(dirname "$POLYSTRATA_ENGINE")/../share/polystrata"
 missing=$(jq -r '.args[]? | select(test("^(terminal/)?data/"))' "$config" | sort -u |
   while read -r p; do [ -e "$POLYSTRATA_DATA_DIR/$p" ] || printf '%s\n' "$p"; done)
 
@@ -64,6 +64,9 @@ jq -c --arg exe "$exe" --arg tree "$tree" --arg missing "$missing" '
   | walk(. as $x | if type == "string" and ($names | index($x)) != null
          then $tree + "/terminal/" + ($x | sub("^terminal/"; "")) else $x end)
 ' "$config" >"$run"
+# The root is the user's to fill but the feature's to create: a fresh host's first start must not
+# die on a missing directory, and set -e keeps an unwritable parent loud.
+mkdir -p "$POLYSTRATA_DATA_DIR"
 cd "$POLYSTRATA_DATA_DIR"
 
 # --engine strata is required: serve/server.py's --engine defaults to mock, which answers from

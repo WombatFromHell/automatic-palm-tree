@@ -31,7 +31,7 @@ let
   migrated = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets"];
 
   # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
-  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets"];
+  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "polystrata"];
 
   # Brave ships one release as three pins, so every Brave attribute reads the same three names.
   bravePins = ["brave" "brave-checksum" "brave-checksum-asc"];
@@ -169,7 +169,7 @@ in {
   testNoAssetPackageRestatesThePlatformLiteral = {
     expr =
       lib.all
-      (f: !lib.hasInfix "\"x86_64-linux\"" (builtins.readFile ../features/${f}/_package.nix))
+      (f: builtins.length (builtins.split "\"x86_64-linux\"" (builtins.readFile ../features/${f}/_package.nix)) == 1)
       (lib.filter (f: builtins.pathExists ../features/${f}/_package.nix) features);
     expected = true;
   };

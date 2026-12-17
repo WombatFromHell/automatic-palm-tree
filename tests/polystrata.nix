@@ -44,6 +44,9 @@ let
     lib.strings.removePrefix "POLYSTRATA_FALLBACK_DIR="
     (lib.findFirst (e: lib.hasPrefix "POLYSTRATA_FALLBACK_DIR=" e) ""
       nixOnlyCfg.systemd.user.services."polystrata-server@".Service.Environment);
+  dataDirEnv =
+    lib.findFirst (e: lib.hasPrefix "POLYSTRATA_DATA_DIR=" e) ""
+      nixOnlyCfg.systemd.user.services."polystrata-server@".Service.Environment;
 
   wrapper = lib.findFirst (p: s.pkgName p == "polystrata-server") (throw "no polystrata-server wrapper") cfg.home.packages;
   keep = lib.findFirst (p: s.pkgName p == "polystrata-router-keep") (throw "no polystrata-router-keep program") cfg.home.packages;
@@ -193,17 +196,17 @@ in {
     expected = true;
   };
 
-  # The engine package is the pinned release asset, wrapped for nix's loader: the .drv's own
+  # The engine package is the pinned release asset, its loader and RUNPATH patched in place: the
   # strings prove the phases without realizing it. The version comes from the asset url's tag, so
   # a pin bump moves it with no edit here. The loader proof itself (usage line, bundled libs,
   # Terminal imports) is the derivation's installCheck, which runs on every real build.
-  testEnginePackageIsThePinnedAssetWrappedForNix = {
+  testEnginePackageIsThePinnedAssetPatchedForNix = {
     expr =
       lib.hasInfix "polystrata-" enginePkg.drvAttrs.name
       && enginePkg.drvAttrs.version != ""
       && lib.hasInfix "tar xf" enginePkg.drvAttrs.installPhase
       && lib.hasInfix "patchelf --set-interpreter" enginePkg.drvAttrs.fixupPhase
-      && lib.hasInfix "wrapProgram" enginePkg.drvAttrs.fixupPhase
+      && lib.hasInfix "--set-rpath" enginePkg.drvAttrs.fixupPhase
       && lib.hasInfix "strata-poly" enginePkg.drvAttrs.installCheckPhase
       && lib.hasInfix "polystrata-cli" enginePkg.drvAttrs.installCheckPhase
       && enginePkg.meta.sourceProvenance == [lib.sourceTypes.binaryNativeCode];
@@ -221,7 +224,11 @@ in {
       # The wrapper's job, asserted on its own text: the store shim is required, and a data/ path
       # is resolved against the tree beside the engine unless the data root holds it.
       && lib.hasInfix "POLYSTRATA_RUN" wrapper.drvAttrs.text
-      && lib.hasInfix "(terminal/)?data/" wrapper.drvAttrs.text;
+      && lib.hasInfix "(terminal/)?data/" wrapper.drvAttrs.text
+      # The data root is created rather than assumed: a default nobody can mkdir is a unit that
+      # cannot start, so the default must stay user-creatable.
+      && lib.hasInfix ''mkdir -p "$POLYSTRATA_DATA_DIR"'' wrapper.drvAttrs.text
+      && lib.hasSuffix "/.local/share/polystrata" dataDirEnv;
     expected = true;
   };
 

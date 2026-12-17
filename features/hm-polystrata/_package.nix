@@ -12,12 +12,15 @@
 #   bin/profiles/        e.g. qwen4exp-40x256.prof
 # and beside them:
 #   bin/polystrata-cli   serve/server.py on a nix Python (one exec, no subcommand)
-#   src/terminal tools/  the tree a run reads; docs/, engine/ and app/ are never opened at run time
+#   share/polystrata/    the terminal+tools tree a run reads, namespaced under share/: hm-strata
+#     ships its own src/terminal and buildEnv rejects one subpath in two packages. docs/, engine/
+#     and app/ are never opened at run time
 {
   lib,
   pkgs,
   stdenv,
   tackPins,
+  pinnedAssetPlatform,
 }: let
   pin = tackPins._meta.polystrata-engine;
   # The asset url is the only place the version lives: ".../releases/download/<tag>/<asset>". The
@@ -42,7 +45,7 @@ stdenv.mkDerivation (finalAttrs: {
   # tuning/ and profiles/ keep the layout the release ships.
   src = tackPins.polystrata-engine;
 
-  nativeBuildInputs = [pkgs.patchelf pkgs.makeWrapper];
+  nativeBuildInputs = [pkgs.patchelf];
 
   phases = ["installPhase" "fixupPhase" "installCheckPhase"];
 
@@ -54,16 +57,16 @@ stdenv.mkDerivation (finalAttrs: {
 
     # The Terminal at the release's own tag. A copy, not a symlink: it has to live inside this
     # output so a run config's relative data/ path resolves against it (polystrata-server.sh
-    # rewrites one to bin/../src).
-    mkdir -p "$out/src"
-    cp -R "${tackPins.polystrata-terminal}/terminal" "${tackPins.polystrata-terminal}/tools" "$out/src/"
+    # rewrites one to bin/../share/polystrata).
+    mkdir -p "$out/share/polystrata"
+    cp -R "${tackPins.polystrata-terminal}/terminal" "${tackPins.polystrata-terminal}/tools" "$out/share/polystrata/"
 
     # The Terminal entry point: serve/server.py carries its own __main__, so the shim is one exec.
     # The interpreter and the script path are both baked in: `$out` exists only inside a build, so
-    # a runtime call would open `/src/terminal/serve/server.py` and fail.
+    # a runtime call would open `/share/polystrata/terminal/serve/server.py` and fail.
     cat >"$out/bin/polystrata-cli" <<EOF
     #!/bin/sh
-    exec "${python}/bin/python3" "$out/src/terminal/serve/server.py" "\$@"
+    exec "${python}/bin/python3" "$out/share/polystrata/terminal/serve/server.py" "\$@"
     EOF
     chmod 755 "$out/bin/polystrata-cli"
     runHook postInstall
@@ -73,11 +76,11 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preFixup
     # The asset's interpreter is a distro path (/lib64/ld-linux-x86-64.so.2) and its NEEDED libs
     # (libc, libstdc++, libgcc_s) live at no stock nix path: the loader becomes nix's own and the
-    # wrap hands it the store's. rocm/lib joins LD_LIBRARY_PATH beside the RUNPATH's $ORIGIN entry,
-    # the way the first nix packaging of this asset did it.
+    # RUNPATH is set to the bundled ROCm beside the binary plus the store's glibc and libstdc++.
+    # Patched in place, hm-strata's way -- no wrapper script, so bin/strata-poly stays an ELF the
+    # install check's magic bytes see (a wrapProgram here once made that check read a shell script).
     patchelf --set-interpreter "$(cat $NIX_CC/nix-support/dynamic-linker)" "$out/bin/strata-poly"
-    wrapProgram "$out/bin/strata-poly" \
-      --prefix LD_LIBRARY_PATH : "$out/bin/rocm/lib:${lib.makeLibraryPath [pkgs.glibc pkgs.libgcc.lib]}"
+    patchelf --set-rpath "$out/bin/rocm/lib:${lib.makeLibraryPath [pkgs.glibc stdenv.cc.cc.lib]}" "$out/bin/strata-poly"
     runHook postFixup
   '';
 
@@ -106,7 +109,7 @@ stdenv.mkDerivation (finalAttrs: {
     "$out/bin/polystrata-cli" --help >/dev/null
     # The shim must carry the absolute script path: a literal `$out` works inside this build
     # and fails everywhere else.
-    grep -q "/nix/store/.*/src/terminal/serve/server.py" "$out/bin/polystrata-cli" \
+    grep -q "/nix/store/.*/share/polystrata/terminal/serve/server.py" "$out/bin/polystrata-cli" \
       || { echo "polystrata-cli: script path is not baked" >&2; exit 1; }
     runHook postInstallCheck
   '';
@@ -117,6 +120,6 @@ stdenv.mkDerivation (finalAttrs: {
     mainProgram = "polystrata-cli";
     license = lib.licenses.mit;
     sourceProvenance = [lib.sourceTypes.binaryNativeCode];
-    platforms = ["x86_64-linux"];
+    platforms = [pinnedAssetPlatform];
   };
 })
