@@ -22,6 +22,7 @@ in
           "hm-pi"
           "hm-piweb"
           "hm-strata"
+          "hm-polystrata"
           "hm-yazi"
         ];
         homeModules.josh = [myHome];
