@@ -90,13 +90,15 @@
           proxy: $proxy,
           ttl: $ttl
          } + ctx($fileargs[$name] // $nixargs[$name] // []))}) | from_entries)}' > "$tmp" --args "''${names[@]}"
-      # Only rewrite when the list changed. llama-swap reloads on every modify of a file it watches,
-      # and a reload unloads the model that is serving, so rewriting the same list would kill an
-      # in-flight request -- Strata rewrites run configs while a model is loaded.
-      if ! cmp -s "$tmp" "$out"; then
-        mv -f "$tmp" "$out"
-      else
+      # Rewrite only when something other than capabilities changed -- the name list, cmd, proxy
+      # or ttl. A capabilities-only edit (a fragment's max-context) must not rewrite: any rewrite
+      # reloads the router, and a reload stops the model that is serving (Strata rewrites run
+      # configs while a model is loaded). Capabilities self-heal on the next rewrite.
+      nocaps() { jq -c '(.models // {}) | with_entries(.value |= del(.capabilities))' "$1"; }
+      if [ "$(nocaps "$tmp")" = "$(nocaps "$out" 2>/dev/null || echo '{}')" ]; then
         rm -f "$tmp"
+      else
+        mv -f "$tmp" "$out"
       fi
     '';
   };

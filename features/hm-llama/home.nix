@@ -131,10 +131,15 @@
             + (ctxof($args))
           )}) | from_entries)}' > "$tmp"
 
-      if ! cmp -s "$tmp" "$out"; then
-        mv -f "$tmp" "$out"
-      else
+      # Rewrite only when something other than capabilities changed -- the name list, cmd, proxy
+      # or ttl. A capabilities-only edit (a models.json ctx-size) must not rewrite: any rewrite
+      # reloads the router, and a reload stops the model that is serving. Capabilities self-heal
+      # on the next rewrite.
+      nocaps() { jq -c '(.models // {}) | with_entries(.value |= del(.capabilities))' "$1"; }
+      if [ "$(nocaps "$tmp")" = "$(nocaps "$out" 2>/dev/null || echo '{}')" ]; then
         rm -f "$tmp"
+      else
+        mv -f "$tmp" "$out"
       fi
     '';
   };

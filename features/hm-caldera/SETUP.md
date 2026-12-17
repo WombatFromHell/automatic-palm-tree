@@ -52,6 +52,10 @@ After a `home-manager` switch, ask the router for a completion and watch the uni
 sanity-check VRAM against upstream's table (README.md, "Qwen4-35B-A3B STQ 3-bit" rows) — a result
 far off it is odd, report it with its suspected cause.
 
+Editing a fragment while a model is serving is safe unless it changes the model's _name_
+(add/remove/rename): the router fragment is only rewritten on a name-list change, and any rewrite
+reloads llama-swap, which stops the serving model. Sampling, reasoning and `max-context` edits leave
+the running model alone (the router's advertised context self-heals on the next name-list change).
 A model you have **not** given a fragment gets the document this feature ships in the store: set
 `features.caldera.runConfigs.<name>` to a whole v2 document (same shape as above). It is routed and
 served exactly like a userspace fragment; the server's only runtime write is the totals file, which

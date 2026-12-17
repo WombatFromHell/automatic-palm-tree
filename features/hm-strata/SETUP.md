@@ -5,6 +5,12 @@ A model is a run-config fragment at `~/.config/strata/<model>.json`, read by
 paths); everything else is passed to the CLI verbatim. Relative paths resolve against
 `features.strata.dataDir` (`/var/mnt/data0/strata`).
 
+Editing a fragment while a model is serving is safe unless it changes the model's _name_
+(add/remove/rename): the router fragment is only rewritten on a name-list change, and any rewrite
+reloads llama-swap, which stops the serving model. Sampling, `--max-context` and other `args` edits
+leave the running model alone (the router's advertised context self-heals on the next name-list
+change).
+
 ## The layout this host uses
 
 Support files live **beside the model files**, in `models/<model>/`:
