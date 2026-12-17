@@ -17,21 +17,18 @@
 {
   config,
   lib,
+  optLib,
   ...
 }: {
   imports = [./_server.nix ./_router.nix];
 
   options.features.caldera = {
     # The GPU interface of the build in one option: the code objects the engine is compiled for.
-    gpuTargets = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = ["gfx1201"];
-      description = ''
-        gfx architectures Caldera is compiled for. One entry here, the RX 9070 XT's gfx1201;
-        name more only when the box carries another card. An empty list is refused, because
-        HIP is the only backend this feature ships.
-      '';
-    };
+    gpuTargets = optLib.listOpt ''
+      gfx architectures Caldera is compiled for. One entry here, the RX 9070 XT's gfx1201;
+      name more only when the box carries another card. An empty list is refused, because
+      HIP is the only backend this feature ships.
+    '' ["gfx1201"];
 
     # Internal: suites and smoke.sh drive the writer directly.
     fragmentWriter = lib.mkOption {
@@ -43,20 +40,12 @@
     # The server half is configuration, so it is an option: address, port. The router's own
     # address and port are features.llamaswap's, not this feature's. Nothing here generates a
     # run config.
-    bindAddress = lib.mkOption {
-      type = lib.types.str;
-      default = "127.0.0.1";
-      description = "Address Caldera's inference API binds on.";
-    };
+    bindAddress = optLib.strOpt "Address Caldera's inference API binds on." "127.0.0.1";
 
-    serverPort = lib.mkOption {
-      type = lib.types.port;
-      default = 9934;
-      description = ''
-        Port Caldera serves the OpenAI-compatible endpoints on. llama-swap fronts it, so clients
-        never talk to this port. Beside hm-strata's 9932 and hm-polystrata's 9933, never the same.
-      '';
-    };
+    serverPort = optLib.portOpt ''
+      Port Caldera serves the OpenAI-compatible endpoints on. llama-swap fronts it, so clients
+      never talk to this port. Beside hm-strata's 9932 and hm-polystrata's 9933, never the same.
+    '' 9934;
 
     # Run configs are userspace files; these are the models this feature ships one for. The value
     # is a whole caldera v2 config document ({"version": 2, "models": [...], ...}), passed to the
@@ -80,14 +69,10 @@
         router, it does not own a listener.
       '';
 
-      ttl = lib.mkOption {
-        type = lib.types.int;
-        default = 300;
-        description = ''
-          Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
-          releases the VRAM. 0 disables unloading.
-        '';
-      };
+      ttl = optLib.intOpt ''
+        Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
+        releases the VRAM. 0 disables unloading.
+      '' 300;
     };
   };
 }
