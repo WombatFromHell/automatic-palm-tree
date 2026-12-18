@@ -415,7 +415,8 @@ fi
 # GPU is touched; the options -> units wiring beside it is tests/strata.nix.
 stub_suites=(tests/bootstrap.bats tests/build-harness.bats tests/njust.bats tests/creds.bats
   tests/creds-sops.bats tests/xilo.bats tests/install.bats tests/install-deploy.bats tests/install-postdeploy.bats tests/install-terraform.bats tests/install-prepare.bats tests/cache-check.bats
-  tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/strata-server.bats tests/brave-verify.bats)
+  tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/strata-server.bats tests/brave-verify.bats
+  tests/dsh-verify.bats)
 for suite in "${stub_suites[@]}"; do
   case "$suite" in
   *vm-*.bats)

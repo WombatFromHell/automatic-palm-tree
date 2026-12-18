@@ -31,7 +31,7 @@ let
   migrated = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets"];
 
   # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
-  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "polystrata"];
+  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "polystrata" "dsh"];
 
   # Brave ships one release as three pins, so every Brave attribute reads the same three names.
   bravePins = ["brave" "brave-checksum" "brave-checksum-asc"];
@@ -87,8 +87,9 @@ in {
   # hash of the nested tree and can never equal the flat `narHash` that fetchTree reports: a lock
   # that copied narHash into outHash names a store path whose `source` half does not exist, and the
   # derivation dies in unpackPhase with "do not know how to unpack". pi-web and dsh are checked by
-  # name -- the list is the two pins whose lock was recorded before the fetch_mode switch, and a
-  # third build-mode pin with a fresh lock would pass this gate while still pointing at nothing.
+  # name -- dsh left this list when it became a fixed release asset rather than a fetched tree, so
+  # only pi-web remains, and a second build-mode pin with a fresh lock would pass this gate while
+  # still pointing at nothing.
   testBuildModePinsRecordTheNestedArchiveTree = {
     expr =
       map
@@ -98,12 +99,8 @@ in {
         nested = a != null && a.outHash != lock.${n}.narHash;
         buildMode = pinsToml.inputs.${n}.fetch_mode or null == "build";
       })
-      ["piweb" "dsh"];
+      ["piweb"];
     expected = [
-      {
-        nested = true;
-        buildMode = true;
-      }
       {
         nested = true;
         buildMode = true;

@@ -50,7 +50,7 @@ flowchart TD
   N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, pinned-release, brave-layout, brave-pin, shellwrap, yazi-install"]
   N --> C["configs.nix, one host per process<br/>TEST_HOST = methyl | methyl-nixos | propyl"]
   R --> M["bootstrap.sh mocked rebuild<br/>stub sudo + stub nixos-rebuild report their own cgroup:<br/>the scope wrap is observed, not grepped; plus the no-user-bus fallback"]
-  R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>strata-server (the server wrapper's argv against a stubbed store runner),<br/>floors, ci, nix-eval, brave-verify (Brave's vendored checksum proof,<br/>real gpg, throwaway keypairs)<br/>skip when bats is absent"]
+  R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>strata-server (the server wrapper's argv against a stubbed store runner),<br/>floors, ci, nix-eval, brave-verify (Brave's vendored checksum proof,<br/>real gpg, throwaway keypairs), dsh-verify (the release's SHA256SUMS.txt<br/>against a throwaway asset)<br/>skip when bats is absent"]
   R --> T["drive tier only — tests/run.sh --drive, verifier drivegate<br/>tests/terraform.bats inside `nix develop`, which carries the disk tools, inside a scope,<br/>bats --jobs: real mkfs/blkid/mtools/sfdisk on sparse images whose partitions are files,<br/>plus the tests/vm-fixture.nix eval; selected only when the drive's own files changed"]
   LN --> X["exit 0 = repo is green"]
   DV --> X
@@ -605,7 +605,7 @@ flowchart TD
   N --> N6["other architectures: every host is x86_64-linux,<br/>so the per-system pin boundaries are not exercised"]
   N --> N7["assertion text: NixOS assertions are data on .config.assertions,<br/>they never throw at eval, so we assert the collected list"]
   N --> N8["warnings observed at eval: they go to the CLI, not into a derivation log.<br/>The build tier fails them via modules/warnings-gate.nix"]
-  N --> N9["store layouts beyond the three proven: hm-ghostty's AppDir, hm-brave's rpm<br/>and hm-yazi's completion layout. ank, dsh, piweb, xilo, zed, dmemcg, korthos,<br/>lsfg and pig unpack real vendor assets whose fixture would have to download<br/>them; each checks its own layout at build time through installCheckPhase"]
+  N --> N9["store layouts beyond the three proven: hm-ghostty's AppDir, hm-brave's rpm<br/>and hm-yazi's completion layout. ank, piweb, xilo, zed, dmemcg, korthos,<br/>lsfg and pig unpack real vendor assets whose fixture would have to download<br/>them; each checks its own layout at build time through installCheckPhase"]
 ```
 
 The `features/*/_package.nix` derivations are covered on their **input** side by
@@ -615,7 +615,7 @@ with that asset is build-tier: `tests/appdir.nix` proves hm-ghostty's relocation
 installPhase over a synthetic AppDir, `tests/brave-layout.nix` proves hm-brave's rpm layout by
 re-running its installPhase over a synthetic rpm payload, `tests/yazi-install.nix` proves hm-yazi's
 completion, man and icon layout by re-running its postInstall over the sources actually pinned, and
-the wrap is proven at eval by `tests/wrap.nix`. The rest (`hm-ank`, `hm-dsh`, `hm-piweb`,
+the wrap is proven at eval by `tests/wrap.nix`. The rest (`hm-ank`, `hm-piweb`,
 `hm-xilo`, `hm-zed`, `nixos-dmemcg`, `nixos-korthos`, `nixos-lsfg`, `hm-pi`) unpack assets
 whose fixture would have
 to download them, so they stay input-side only; hm-pi additionally stamps on `pig version` and runs

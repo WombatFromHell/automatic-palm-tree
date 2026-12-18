@@ -1,71 +1,105 @@
-# nix-unit attributes for features/hm-dsh/_package.nix: the derivation built from the .tack pin.
-# Only `drvAttrs` keys are forced, never `outPath` — no build, no npm fetch (same reasoning as
-# tests/home.nix's yazi check forcing only `version`).
+# nix-unit attributes for features/hm-dsh/_package.nix: the derivation built from the pinned
+# release tarball, and the checksum gate that runs before it is copied. Only `drvAttrs` keys, `meta`
+# and pin fields are forced, never `outPath` — nothing fetches the 431 MB asset (same reasoning as
+# tests/piweb.nix).
 let
   s = import ./support.nix;
   # The pin record support.nix resolves, not the copy the package-set overlay hands out.
-  inherit (s) pins featurePackage;
+  inherit (s) lib pins pinsToml featurePackage;
 
   # Invoked the way production does: the pin arrives through the loader's package set.
   package = featurePackage "dsh";
 
-  # The commit the pin names: the archive rev, and the stamp the client build embeds.
-  rev = "38a6a5c965aa99ab525161efb7cc5cf1fe62fced";
+  # The asset and the manifest it is checked against: one release, two pins, so the two urls have
+  # to name the same release directory.
+  asset = pins._meta.dsh;
+  manifest = pins._meta.dsh-checksums;
+  releaseDir = u: lib.concatStringsSep "/" (lib.init (lib.splitString "/" u));
+  # The asset's exact basename, which is what the gate is handed and what the manifest must name.
+  assetName = lib.last (lib.splitString "/" asset.url);
 in {
-  # The nar the lock carries is the tree fetchFromGitHub handed this derivation before the move,
-  # byte-for-byte: the migration changed the route, not the source.
-  testDshLockCarriesTheTreeItReplaced = {
-    expr = pins._meta.dsh.narHash;
-    expected = "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg=";
-  };
-
-  # The tarball has no `.git`, so the commit stamp is the pinned rev itself and the derivation
-  # is named for it (house pins store the commit as `version`).
-  testDshIsNamedForItsPin = {
-    expr = package.drvAttrs.name;
-    expected = "deepseek-harness-${rev}";
-  };
-
-  # The baseline's preBuild exports, made static: commit from the pin, profile "official" as in
-  # nixpkgs.
-  testDshStampsThePinnedCommitAsOfficial = {
-    expr = package.drvAttrs.preBuild;
-    expected = ''
-      export DSH_CLIENT_COMMIT_HASH="${rev}"
-      export DSH_CLIENT_BUILD_PROFILE="official"
-    '';
-  };
-
-  # The dependency-cache hash and the fork fix stay literals beside the pin: tack's `patches`
-  # field resolves through fetchPatched, which needs tack materialize, so the fix is a file.
-  testDshKeepsDepsHashAndForkPatchBesideThePin = {
+  # The tag template resolves the release this repo publishes for x64. The arm64 release shares the
+  # version, so a template that matched by shape alone could name either; the asset name carries the
+  # architecture, and that is what the gate matches on.
+  testThePinNamesTheX64AssetOfItsRelease = {
     expr = {
-      pnpmDepsHash = package.drvAttrs.pnpmDeps.drvAttrs.outputHash;
-      patches = package.drvAttrs.patches;
+      archInName = lib.hasInfix "-linux-x64-" asset.url;
+      noOtherArch = !lib.hasInfix "aarch64" asset.url;
+      # The declaration is the template and the lock carries the resolution: both have to name the
+      # same asset, so the arch literal appears in the template too.
+      declaredUrl = lib.hasInfix "-linux-x64-unsigned.tar.gz" pinsToml.inputs.dsh.url;
     };
     expected = {
-      pnpmDepsHash = "sha256-md84fDBaEnqdQxlsTpaGTkGWWH1dLUGwlSp0EJ+aOA4=";
-      patches = [../features/hm-dsh/expose-internals-profile-resolution.patch];
+      archInName = true;
+      noOtherArch = true;
+      declaredUrl = true;
     };
   };
 
-  # The baseline installs checked: `dsh --version` runs in-store.
-  testDshInstallsChecked = {
-    expr = package.drvAttrs.doInstallCheck;
+  # A checksum manifest pinned to a *different* release verifies nothing: it would name assets this
+  # build never fetched. Both pins move together or not at all, so the release directory is shared.
+  testTheManifestAndTheAssetAreOneRelease = {
+    expr = releaseDir asset.url == releaseDir manifest.url;
     expected = true;
   };
 
-  # The command the package promises, built from the pin, and only the one system this flake's
-  # hosts run — the asset is amd64-only.
-  testDshNamesItsProgramAndPin = {
+  # The gate runs before anything is extracted, on store paths, with the asset named exactly: a
+  # describes another release fails the build instead of verifying nothing.
+  testTheChecksumGateRunsBeforeTheCopy = {
+    expr = {
+      order = package.drvAttrs.phases;
+      # Named by pin, not by path: the pin's path carries store context (it is a copy of another
+      # derivation's output), and `hasInfix` refuses a context-carrying needle.
+      namesBoth =
+        lib.all (w: lib.hasInfix w package.drvAttrs.verifyPhase) ["$src" "dsh-checksums" assetName];
+    };
+    expected = {
+      order = ["verifyPhase" "unpackPhase" "installPhase"];
+      namesBoth = true;
+    };
+  };
+
+  # The launcher stays where Electron looks for resources/, *.pak and locales/: $out/bin holds a
+  # wrapper around it, not a copy of it, and a missing launcher fails the build rather than the
+  # first launch.
+  testTheLauncherStaysBesideItsResources = {
+    expr = {
+      checksItExists = lib.hasInfix "test -x $out/deepseek-harness" package.drvAttrs.installPhase;
+      wrapsRatherThanMoves =
+        lib.hasInfix "makeWrapper $out/deepseek-harness $out/bin/deepseek-harness" package.drvAttrs.installPhase
+        && !lib.hasInfix "mv " package.drvAttrs.installPhase;
+    };
+    expected = {
+      checksItExists = true;
+      wrapsRatherThanMoves = true;
+    };
+  };
+
+  # The version is the release's own, read off the pin: tack's {version} placeholder matches numbers
+  # only, so this prerelease tag is carried by named placeholders and the derivation must not
+  # reassemble it.
+  testDshIsNamedForItsPin = {
+    expr = {
+      name = package.drvAttrs.name;
+      version = package.drvAttrs.version;
+    };
+    expected = {
+      name = "deepseek-harness-${lib.removePrefix "v" asset.tag}";
+      version = lib.removePrefix "v" asset.tag;
+    };
+  };
+
+  # What ships is a prebuilt binary, not source we built: the provenance claim and the one system
+  # the asset exists for.
+  testDshDeclaresWhatItShips = {
     expr = {
       mainProgram = package.meta.mainProgram;
-      version = package.drvAttrs.version;
+      provenance = package.meta.sourceProvenance;
       systems = package.meta.platforms;
     };
     expected = {
-      mainProgram = "dsh";
-      version = rev;
+      mainProgram = "deepseek-harness";
+      provenance = [lib.sourceTypes.binaryNativeCode];
       systems = ["x86_64-linux"];
     };
   };

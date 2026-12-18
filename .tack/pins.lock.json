@@ -7,7 +7,8 @@
     "brave-checksum": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256",
     "brave-checksum-asc": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc",
     "caldera": "github:yassinsolim/caldera?ref=main",
-    "dsh": "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
+    "dsh": "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v{version}-{channel}.{patch}/deepseek-harness-{version}-{channel}.{patch}-linux-x64-unsigned.tar.gz",
+    "dsh-checksums": "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v{version}-{channel}.{patch}/SHA256SUMS.txt",
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
     "home-manager": "github:nix-community/home-manager/release-26.05",
     "iets": "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux",
@@ -95,17 +96,20 @@
     "public": true
   },
   "dsh": {
-    "type": "github",
-    "owner": "deepseek-ai",
-    "repo": "deepseek-harness",
-    "rev": "38a6a5c965aa99ab525161efb7cc5cf1fe62fced",
-    "narHash": "sha256-0stwYEjQsZ3dfQbIhEN8kR1B/WxsnWDMZ84HIBDbnKg=",
-    "lastModified": 1794547567,
-    "archive": {
-      "hash": "sha256-scuxN1da2RUfAznUOHmAFXKmGcWyUTxrCwTywYk5caI=",
-      "outHash": "sha256-9HcWQMfNJPxwvF27V2HlEt4xNz74nUfk0vCamKJzjJM="
-    },
-    "public": true
+    "type": "fixed",
+    "url": "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v0.3.0-rc.4/deepseek-harness-0.3.0-rc.4-linux-x64-unsigned.tar.gz",
+    "sha256": "sha256-p2zdQsJ5N7kGp/dhCvg8NHhd6QzmN7t3uNcauyrO6UQ=",
+    "unpack": "file",
+    "tag": "v0.3.0-rc.4",
+    "version": "0.3.0"
+  },
+  "dsh-checksums": {
+    "type": "fixed",
+    "url": "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v0.3.0-rc.4/SHA256SUMS.txt",
+    "sha256": "sha256-qAEo6Mgmxi2rHB37peZ7T6wOa9O0Iyg8tA6fUoESsWM=",
+    "unpack": "file",
+    "tag": "v0.3.0-rc.4",
+    "version": "0.3.0"
   },
   "ghostty": {
     "type": "fixed",

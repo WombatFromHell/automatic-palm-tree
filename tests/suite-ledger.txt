@@ -87,6 +87,10 @@ tests/vm-check.bats assert 23
 # then 7 -> 10: features/hm-piweb/home.nix declares the two systemd units upstream's
 # `pi-web install` writes, and tests/piweb.nix asserts their shape.
 tests/piweb.nix attrs 10
+# dsh's checksum gate, the counterpart of brave-verify's: the release's own manifest
+# against a throwaway asset, so a manifest naming another release -- or another arch -- fails
+# the build instead of verifying nothing.
+tests/dsh-verify.bats assert 12
 tests/brave-verify.bats assert 14
 # mdrender.bats runs a live server and costs a build, so it stays outside tests/run.sh's
 # eval-and-stub gate; it is floored here so the contract it proves is still counted.

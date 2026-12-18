@@ -56,10 +56,17 @@ type = "fixed"
 tag = "v{version}"
 
 [inputs.dsh]
-url = "github:deepseek-ai/deepseek-harness?rev=38a6a5c965aa99ab525161efb7cc5cf1fe62fced"
-type = "fetch"
-fetch_mode = "build"
-frozen = "38a6a5c965aa99ab525161efb7cc5cf1fe62fced"
+url = "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v{version}-{channel}.{patch}/deepseek-harness-{version}-{channel}.{patch}-linux-x64-unsigned.tar.gz"
+type = "fixed"
+# The raw download, not a tree: the checksum gate hashes the asset the manifest names, so the
+# derivation unpacks it itself (features/hm-brave is the same shape).
+unpack = "file"
+tag = "v{version}-{channel}.{patch}"
+
+[inputs.dsh-checksums]
+url = "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v{version}-{channel}.{patch}/SHA256SUMS.txt"
+type = "fixed"
+tag = "v{version}-{channel}.{patch}"
 
 [inputs.piweb]
 url = "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"
