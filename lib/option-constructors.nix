@@ -24,8 +24,7 @@
 # Those specialArgs reach options nested inside a `types.submodule` as well, not just the top level
 # (proved by hm-strata's and hm-polystrata's nested run-config options, whose suites pass), so a
 # submodule's own options may use these too.
-{ lib }:
-let
+{lib}: let
   mk = type: description: default: lib.mkOption {inherit type description default;};
 in {
   strOpt = mk lib.types.str;

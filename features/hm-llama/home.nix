@@ -27,10 +27,12 @@
       this feature contributes no models.
     '' "${config.home.homeDirectory}/.config/llama/models.json";
 
-    serverPort = optLib.portOpt ''
-      Port llama-server listens on when an entry names no --port of its own. llama-swap fronts
-      this port, so clients never talk to it; an entry's --port overrides it.
-    '' 9933;
+    serverPort =
+      optLib.portOpt ''
+        Port llama-server listens on when an entry names no --port of its own. llama-swap fronts
+        this port, so clients never talk to it; an entry's --port overrides it.
+      ''
+      9933;
 
     router = {
       enable = lib.mkEnableOption ''

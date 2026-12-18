@@ -1,4 +1,8 @@
-{lib, optLib, ...}:
+{
+  lib,
+  optLib,
+  ...
+}:
 # ── host option schema ──
 # Every host file is validated against this. `features` is the single source
 # of truth for what a host enables; the loader derives everything else.
@@ -25,23 +29,29 @@ let
     users = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {
-          enabled = optLib.boolOpt ''
-            Whether this user exists on the host.
+          enabled =
+            optLib.boolOpt ''
+              Whether this user exists on the host.
 
-            False drops them from every derived username list, so isAdmin and hmEnabled
-            stop mattering for them.
-          '' true;
-          isAdmin = optLib.boolOpt ''
-            Whether the user joins the wheel group.
+              False drops them from every derived username list, so isAdmin and hmEnabled
+              stop mattering for them.
+            ''
+            true;
+          isAdmin =
+            optLib.boolOpt ''
+              Whether the user joins the wheel group.
 
-            Means nothing when isNixOS is false: host-lib forces it false there, and
-            host-facts warns.
-          '' false;
-          hmEnabled = optLib.boolOpt ''
-            Whether the user gets a Home Manager configuration.
+              Means nothing when isNixOS is false: host-lib forces it false there, and
+              host-facts warns.
+            ''
+            false;
+          hmEnabled =
+            optLib.boolOpt ''
+              Whether the user gets a Home Manager configuration.
 
-            Not sufficient alone: the username also needs an entry in homeModules.
-          '' true;
+              Not sufficient alone: the username also needs an entry in homeModules.
+            ''
+            true;
         };
       });
       default = {};

@@ -42,10 +42,12 @@
     # run config.
     bindAddress = optLib.strOpt "Address Caldera's inference API binds on." "127.0.0.1";
 
-    serverPort = optLib.portOpt ''
-      Port Caldera serves the OpenAI-compatible endpoints on. llama-swap fronts it, so clients
-      never talk to this port. Beside hm-strata's 9932 and hm-polystrata's 9933, never the same.
-    '' 9934;
+    serverPort =
+      optLib.portOpt ''
+        Port Caldera serves the OpenAI-compatible endpoints on. llama-swap fronts it, so clients
+        never talk to this port. Beside hm-strata's 9932 and hm-polystrata's 9933, never the same.
+      ''
+      9934;
 
     # Run configs are userspace files; these are the models this feature ships one for. The value
     # is a whole caldera v2 config document ({"version": 2, "models": [...], ...}), passed to the
@@ -69,10 +71,12 @@
         router, it does not own a listener.
       '';
 
-      ttl = optLib.intOpt ''
-        Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
-        releases the VRAM. 0 disables unloading.
-      '' 300;
+      ttl =
+        optLib.intOpt ''
+          Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
+          releases the VRAM. 0 disables unloading.
+        ''
+        300;
     };
   };
 }

@@ -41,7 +41,11 @@
 # what uses them. Upstream leaves them off outside gfx1151 because a table chooses which hipBLASLt
 # solution runs the prompt's dense GEMMs, so answers differ in the last digits -- about 1% faster
 # prompts and about 2% slower decode on gfx1201.
-{lib, optLib, ...}: {
+{
+  lib,
+  optLib,
+  ...
+}: {
   imports = [./_server.nix ./_router.nix];
 
   options.features.strata = {
@@ -65,10 +69,12 @@
     # features.llamaswap's, not this feature's. Nothing here generates a run config.
     bindAddress = optLib.strOpt "Address Strata's inference API binds on." "127.0.0.1";
 
-    serverPort = optLib.portOpt ''
-      Port Strata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
-      it, so clients never talk to this port.
-    '' 9932;
+    serverPort =
+      optLib.portOpt ''
+        Port Strata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
+        it, so clients never talk to this port.
+      ''
+      9932;
 
     dataDir = optLib.strOpt ''
       Strata's data root, the cwd a run config's relative paths resolve against.
@@ -123,10 +129,12 @@
         it does not own a listener.
       '';
 
-      ttl = optLib.intOpt ''
-        Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
-        releases the VRAM. 0 disables unloading.
-      '' 300;
+      ttl =
+        optLib.intOpt ''
+          Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
+          releases the VRAM. 0 disables unloading.
+        ''
+        300;
     };
   };
 }

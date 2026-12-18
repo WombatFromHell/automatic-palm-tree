@@ -43,16 +43,20 @@
         writes one file there.
       '' "llama-swap";
 
-      healthCheckTimeout = optLib.intOpt ''
-        Seconds llama-swap waits for a loaded model's endpoint to answer. One number for the whole
-        router, because a fragment setting a different value is a merge error: size it by the
-        slowest load any backend does on this host.
-      '' 300;
+      healthCheckTimeout =
+        optLib.intOpt ''
+          Seconds llama-swap waits for a loaded model's endpoint to answer. One number for the whole
+          router, because a fragment setting a different value is a merge error: size it by the
+          slowest load any backend does on this host.
+        ''
+        300;
 
-      ttl = optLib.intOpt ''
-        globalTTL: seconds a model may sit idle before being unloaded, for entries that say -1.
-        0 disables unloading. An entry's own ttl wins.
-      '' 0;
+      ttl =
+        optLib.intOpt ''
+          globalTTL: seconds a model may sit idle before being unloaded, for entries that say -1.
+          0 disables unloading. An entry's own ttl wins.
+        ''
+        0;
 
       # The router's config as eval rendered it, before it is written to the store. Internal: the
       # suites assert on it directly, because reading the store file builds every store path its text

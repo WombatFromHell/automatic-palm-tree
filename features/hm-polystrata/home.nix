@@ -47,10 +47,12 @@
     # features.llamaswap's, not this feature's. Nothing here generates a run config.
     bindAddress = optLib.strOpt "Address PolyStrata's inference API binds on." "127.0.0.1";
 
-    serverPort = optLib.portOpt ''
-      Port PolyStrata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
-      it, so clients never talk to this port. Beside hm-strata's 9932, never the same one.
-    '' 9933;
+    serverPort =
+      optLib.portOpt ''
+        Port PolyStrata's Terminal serves the OpenAI and Anthropic endpoints on. llama-swap fronts
+        it, so clients never talk to this port. Beside hm-strata's 9932, never the same one.
+      ''
+      9933;
 
     dataDir = optLib.strOpt ''
       PolyStrata's data root, the cwd a run config's relative paths resolve against; the server
@@ -98,10 +100,12 @@
         router, it does not own a listener.
       '';
 
-      ttl = optLib.intOpt ''
-        Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
-        releases the VRAM. 0 disables unloading.
-      '' 300;
+      ttl =
+        optLib.intOpt ''
+          Seconds a model may sit idle before llama-swap unloads it, which runs systemctl stop and
+          releases the VRAM. 0 disables unloading.
+        ''
+        300;
     };
   };
 }

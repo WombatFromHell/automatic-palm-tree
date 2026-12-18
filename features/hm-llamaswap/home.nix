@@ -36,7 +36,6 @@
   };
   evalConfig = pkgs.writeText "llama-swap-config.json" configText;
 
-
   # Which fragments survive: the feature list decides what is imported and router.enable decides
   # what is routed, so one inferred set covers a backend that is gone and one whose router is off.
   routedFragments = lib.concatStringsSep " " (
@@ -80,14 +79,13 @@ in {
     # A backend that leaves the feature list, or stays listed with its router off, leaves its
     # fragment in the config dir and nothing live is left to rewrite it. The allowlist is
     # inferred, never declared per feature; *.yml is the user's own and is never touched.
-    home.activation.pruneStaleFragments =
-      lib.mkIf cfg.active (lib.hm.dag.entryAfter ["writeBoundary"] ''
-        keep=" ${routedFragments} "
-        for f in "$HOME/.config/${cfg.fragmentDir}"/*.yaml; do
-          [ -e "$f" ] || continue
-          case "$keep" in *" $(basename "$f" .yaml) "*) ;; *) rm -f "$f" ;; esac
-        done
-      '');
+    home.activation.pruneStaleFragments = lib.mkIf cfg.active (lib.hm.dag.entryAfter ["writeBoundary"] ''
+      keep=" ${routedFragments} "
+      for f in "$HOME/.config/${cfg.fragmentDir}"/*.yaml; do
+        [ -e "$f" ] || continue
+        case "$keep" in *" $(basename "$f" .yaml) "*) ;; *) rm -f "$f" ;; esac
+      done
+    '');
     systemd.user.services.llama-swap = lib.mkIf cfg.active {
       Unit.Description = "llama-swap model router";
       Install.WantedBy = ["default.target"];

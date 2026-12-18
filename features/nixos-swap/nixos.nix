@@ -230,11 +230,13 @@ in {
       };
 
       # Default derived from the filesystem the swapfile sits on, not from any btrfs mount.
-      btrfsSubvolume = optLib.boolOpt ''
-        Keep the swapfile's parent directory as a dedicated Btrfs subvolume, marked NOCOW with
-        `chattr +C` and wiped whenever the swapfile is rebuilt. The directory must hold nothing
-        else. Disable if the path is not on Btrfs or not in its own directory.
-      '' onBtrfs;
+      btrfsSubvolume =
+        optLib.boolOpt ''
+          Keep the swapfile's parent directory as a dedicated Btrfs subvolume, marked NOCOW with
+          `chattr +C` and wiped whenever the swapfile is rebuilt. The directory must hold nothing
+          else. Disable if the path is not on Btrfs or not in its own directory.
+        ''
+        onBtrfs;
     };
 
     sysctl = lib.mkOption {

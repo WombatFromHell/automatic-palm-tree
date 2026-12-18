@@ -8,7 +8,13 @@
 let
   s = import ./support.nix;
   inherit (s) lib features featuresAt hosts hostsAt hostLib;
-  inherit (import ../lib/host-options.nix {inherit lib; optLib = s.optLib;}) hostOptions;
+  inherit
+    (import ../lib/host-options.nix {
+      inherit lib;
+      inherit (s) optLib;
+    })
+    hostOptions
+    ;
 
   d = hosts.discoveredHosts;
   fixtureHosts = hostsAt ./fixtures;

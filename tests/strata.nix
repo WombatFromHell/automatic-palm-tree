@@ -209,7 +209,8 @@ in {
   # shared mkServerUnit (lib/inference-router.nix), and each suite already proves its own wiring.
   testEngineUnitYieldsToTheDesktop = {
     expr =
-      engineUnit.Service.MemoryZSwapMax == 0
+      engineUnit.Service.MemoryZSwapMax
+      == 0
       && engineUnit.Service.CPUWeight == 50
       && engineUnit.Service.IOWeight == 50;
     expected = true;
