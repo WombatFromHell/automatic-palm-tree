@@ -17,11 +17,12 @@ in
     ++ [
       {
         features = [
+          "hm-caldera"
+          "hm-dsh"
           "hm-iets"
           "hm-llamaswap"
           "hm-pi"
           "hm-piweb"
-          "hm-caldera"
           "hm-yazi"
         ];
         homeModules.josh = [myHome];
