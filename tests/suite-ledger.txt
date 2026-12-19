@@ -51,6 +51,7 @@ tests/home.nix checks 24
 tests/mounts.nix checks 8
 tests/outputs.nix checks 15
 tests/wrap.nix checks 15
+tests/ccache.nix checks 9
 tests/ank.nix attrs 3
 tests/caches.nix attrs 14
 tests/dsh.nix attrs 6
@@ -116,7 +117,7 @@ tests/mdrender.bats assert 11
 # 17 -> 15: c335608 replaced the fork-build attrs (both engines from patched source, the shipped
 # scripts, the installCheck proof) with the closure-presence attr -- engines.nix carries its own
 # installCheck upstream now -- and the ledger never moved; recorded here.
-tests/strata.nix attrs 16
+tests/strata.nix attrs 17
 # 6 -> 4: contributed models stopped being eval data (backends write fragments from userspace files),
 # so the entry, null-drop and orphan-refusal attrs went; what remains is the unit, the scalars the
 # main config carries, the defaults, and the switch.
@@ -152,7 +153,9 @@ tests/strata-server.bats assert 47
 # 11 -> 12: registering with the router became the opt-in (features.llama.router.enable, mirroring
 # hm-strata): the disabled config's empty shipment is now asserted, and the refusal test moved to an
 # enabled-without-router fixture.
-tests/llama.nix attrs 12
+# 12 -> 13: the shared ccache plumbing (lib/ccache.nix) lands here -- one bucket named `llama`,
+# both launchers in the cmake argv, and the warn-only guard ahead of configure.
+tests/llama.nix attrs 13
 # The router's runtime contract, against the real llama-swap binary, the real writer, the real keep
 # program and the real user systemd: a userspace models.json becomes entries whose cmd is the keep
 # program and whose cmdStop stops llama-server@<name>.service, with a proxy aimed at this feature's
@@ -184,4 +187,4 @@ tests/polystrata.nix attrs 13
 #
 # 0 -> 7: hm-caldera's eval suite never had a floor, so the floors tier has been red on it since the
 # feature landed -- the missing line, not this change, is what the tier caught. Counted as it stands.
-tests/caldera.nix attrs 7
+tests/caldera.nix attrs 8

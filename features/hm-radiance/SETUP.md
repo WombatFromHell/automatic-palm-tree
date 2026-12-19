@@ -1,0 +1,44 @@
+# Setting up a radiance model on this host
+
+radiance serves one config document per process: `~/.config/radiance/<name>.yaml`, and the unit that
+serves it is `radiance-server@<name>.service`. Nothing here is generated for you -- drop a YAML file in
+that directory and, when routed, the writer adds its router entry on the next refresh.
+
+## Add a model
+
+`~/.config/radiance/<name>.yaml`, radiance's own shape (validate with `radiance --config <file>`):
+
+```yaml
+server:
+  host: 127.0.0.1
+  port: 9935 # one port per name: the fragment's proxy is read from here
+models:
+  <name>:
+    model: /var/mnt/data1/models/foo.rad # .rad container, HF checkpoint dir, or HF repo id
+    max-model-len: 32768 # becomes llama-swap's static context capability
+```
+
+Pack paths absolutely, and a raw `.gguf` is not loadable as `model:` — pack it with `rad-convert`.
+`max-model-len` is the only per-model key the writer copies into the fragment; anything else llama-swap
+needs goes under the document's own `capabilities:` block.
+
+## Start and check
+
+```bash
+systemctl --user start radiance-server@<name>.service   # or just call the router: it starts it
+curl -s http://127.0.0.1:9935/health
+```
+
+With `features.radiance.router.enable`, llama-swap owns loading and unloading instead: the fragment
+`~/.config/llama-swap/radiance.yaml` names `<name>` with `cmd = radiance-router-keep <name>`,
+`proxy = http://host:port` from that document, and `ttl` (default 300s) after which the router stops
+the unit. A capabilities-only edit never rewrites the fragment, so a served model is not reloaded by
+an unrelated change.
+
+## Not available here
+
+- ffmpeg is off (`-DRAD_WITH_FFMPEG=OFF`), so no media/vision decoding.
+- One GPU interface: `features.radiance.gpuTargets = ["gfx1201"]` (the RX 9070 XT). Name more only
+  when the box carries another card.
+- No python tooling (`rad-export`, spec-gen) and no test suite in the closure; the pin's tree is used
+  raw, so a repo-side fix goes through `tack patch add radiance <file>`.

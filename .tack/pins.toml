@@ -4,7 +4,7 @@
 # this file drives tack update
 
 [shorturls]
-
+codeberg = "git+https://codeberg.org/{path}"
 [all_follow]
 nixpkgs = "nixpkgs"
 
@@ -173,3 +173,10 @@ frozen = "2b58843114047c298284b21a738a7dcdf6317851"
 url = "github:yassinsolim/caldera?ref=main"
 type = "fetch"
 frozen = "038636baf1fef8cb6202928b67079b7c769eb1cc"
+
+# Radiance's engine source (C++, built by hm-radiance against TheRock). Tag ref and no `frozen`: a
+# bare `tack update` leaves it alone, `tack update radiance` re-resolves the tag.
+[inputs.radiance]
+url = "codeberg:StillDeadcode/radiance?ref=v2.10.1"
+type = "fetch"
+patches = ["patches/radiance/moe-q-gated-trellis.patch"]

@@ -1,0 +1,134 @@
+# hm-radiance's engine package: the pinned radiance tree (tack pin `radiance`, codeberg tag) built
+# against TheRock's ROCm 10.2 SDK (tack pin `therock-nixos`). No pin flake is imported, so the whole
+# derivation stands on this repo's pins, the way hm-strata's does. A repo-side change would go through
+# `tack patch add radiance <file>`; none is needed today, so the pin's tree is used raw.
+#
+# bin/radiance     the server: one process, one port, models named in a YAML config
+# share/radiance   kernels/architectures/quantizers .rkb and fixtures, at RAD_DEFAULT_HOME (baked
+#                   from CMAKE_INSTALL_PREFIX, so no RADIANCE_HOME is needed at run time)
+# Skipped deliberately: ffmpeg media decoding (`-DRAD_WITH_FFMPEG=OFF`, the only non-vendored dep and
+# unused here), rad-export's python tooling, and the test suite (-DRAD_BUILD_TESTS=OFF). ccache is
+# wired like hm-strata's/hm-caldera's: bucket /nix/var/cache/ccache/radiance, warn-only guard.
+{
+  lib,
+  pkgs,
+  stdenv,
+  tackPins,
+  gpuTargets,
+  ccacheLib,
+}: let
+  # ROCm 10.2 named on purpose: 10.2.0 is the manifest with a hash for gfx1201. mkTheRock throws when
+  # a version or an arch has no hash, so an unsupported card fails at eval rather than in the compiler.
+  rock = (import "${tackPins.therock-nixos}/lib" {inherit lib;}).mkTheRock {
+    inherit pkgs;
+    gfx = gpuTargets;
+    version = "10.2.0";
+  };
+
+  # TheRock is self-contained: hipcc, headers and the BLAS libs all live under ${rock.sdk}, so no
+  # per-package -I flags and one --rocm-path (the flags hm-strata measured).
+  hipFlags = builtins.concatStringsSep " " [
+    "-DCMAKE_HIP_COMPILER=${rock.sdk}/lib/llvm/bin/clang++"
+    "-DCMAKE_HIP_COMPILER_ROCM_ROOT=${rock.sdk}"
+    "-DCMAKE_PREFIX_PATH=${rock.sdk}"
+    "-DCMAKE_HIP_FLAGS='--rocm-path=${rock.sdk} --rocm-device-lib-path=${rock.sdk}/lib/llvm/amdgcn/bitcode'"
+  ];
+
+  # Spelled out even where cmake defaults agree, so a flipped default shows up as a change here. ';'
+  # is a cmake list separator and a bash command separator, so the target list stays quoted.
+  commonDefs = builtins.concatStringsSep " " [
+    "-DCMAKE_BUILD_TYPE=Release"
+    "-DRAD_GPU_TARGETS='${builtins.concatStringsSep ";" gpuTargets}'"
+    "-DRAD_BUILD_TESTS=OFF"
+    "-DRAD_WITH_FFMPEG=OFF"
+  ];
+
+  engines = stdenv.mkDerivation (finalAttrs: {
+    pname = "radiance";
+    version = "2.10.1";
+    src = tackPins.radiance; # the pinned tree as-is; vendored deps only, no FetchContent fetch
+
+    # gcc's "format" hardening makes -Wformat-security an error, and arch/inkling2 hands a runtime
+    # string to a printf-style helper; upstream builds with clang, which does not. Demote that one
+    # check for the whole engine: NIX_CXXFLAGS_COMPILE is inert here (the wrapper never reads it).
+    hardeningDisable = ["format"];
+
+    nativeBuildInputs = [
+      pkgs.cmake
+      pkgs.ninja
+      pkgs.ccache
+    ];
+
+    env =
+      {
+        HIP_PLATFORM = "amd";
+        HIP_COMPILER = "clang";
+        HIP_RUNTIME = "rocclr";
+        ROCM_PATH = "${rock.sdk}";
+        HIP_PATH = "${rock.sdk}";
+      }
+      // ccacheLib.env "radiance";
+
+    # The tree's own CMakeLists.txt is the entry point; stdenv's configure would guess wrong.
+    dontUseCmakeConfigure = true;
+
+    # RAD_HIP_RPATH defaults ON, so bin/radiance already carries <sdk>/lib on its RUNPATH (measured:
+    # nothing unresolved under a loader trace) and no patchelf step is needed. The prefix is passed at
+    # configure because CMAKE_INSTALL_FULL_DATADIR -- hence RAD_DEFAULT_HOME -- is computed there.
+    configurePhase = ''
+      runHook preConfigure
+      ${ccacheLib.cacheDir "radiance"}
+      cmake -G Ninja -B build ${commonDefs} ${hipFlags} ${ccacheLib.hipLaunchers} -DCMAKE_INSTALL_PREFIX=$out
+      runHook postConfigure
+    '';
+
+    buildPhase = ''
+      runHook preBuild
+      cmake --build build -j $NIX_BUILD_CORES
+      ccache -s | tail -n 6 || true
+      runHook postBuild
+    '';
+
+    installPhase = ''
+      runHook preInstall
+      DESTDIR= cmake --install build
+      runHook postInstall
+    '';
+
+    doInstallCheck = true;
+
+    # Never execute the server here: it probes the card before parsing options, so even --help fails in
+    # a device-less sandbox. Prove ELF and library resolution through the loader trace, and prove the
+    # baked home by asserting the kernel packs landed where RAD_DEFAULT_HOME names them.
+    installCheckPhase = ''
+      runHook preInstallCheck
+      if [ "$(head -c 4 "$out/bin/radiance" | od -An -tx1 | tr -d ' \n')" != "7f454c46" ]; then
+        echo "radiance: not an ELF binary" >&2
+        exit 1
+      fi
+      trace="$(LD_TRACE_LOADED_OBJECTS=1 "$out/bin/radiance" 2>&1)" || true
+      if echo "$trace" | grep -q "not found"; then
+        echo "radiance: unresolved libraries:" >&2
+        echo "$trace" | grep "not found" >&2
+        exit 1
+      fi
+      for f in kernels.rkb kernels_moe.rkb; do
+        [ -f "$out/share/radiance/$f" ] || { echo "radiance: share/radiance/$f missing" >&2; exit 1; }
+      done
+      runHook postInstallCheck
+    '';
+
+    meta = {
+      description = "Multi-model LLM server for AMD RDNA4 (.rad containers and HF checkpoints)";
+      homepage = "https://codeberg.org/StillDeadcode/radiance";
+      mainProgram = "radiance";
+      license = lib.licenses.asl20;
+      sourceProvenance = [lib.sourceTypes.fromSource];
+      platforms = lib.platforms.linux;
+    };
+  });
+in
+  if gpuTargets == []
+  then throw "hm-radiance: gpuTargets must name at least one gfx architecture (HIP is the only backend)"
+  # the repo flake's bundle exports under the same name, so a consumer can pass either around.
+  else engines // {inherit engines;}
