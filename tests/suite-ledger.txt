@@ -51,7 +51,9 @@ tests/home.nix checks 24
 tests/mounts.nix checks 8
 tests/outputs.nix checks 15
 tests/wrap.nix checks 15
-tests/ccache.nix checks 9
+# 9 -> 10: the floor was set one short of what the suite counts; floors ratchet up, so the ledger
+# moves with the suite.
+tests/ccache.nix checks 10
 tests/ank.nix attrs 3
 tests/caches.nix attrs 14
 tests/dsh.nix attrs 6
