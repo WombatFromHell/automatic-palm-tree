@@ -2,6 +2,7 @@
   myHome = {pkgs, ...}: {
     home.packages = with pkgs; [
       cachix
+      pkgs.unstable.huggingface-cli
       pkgs.unstable.yt-dlp
       trash-cli
     ];
