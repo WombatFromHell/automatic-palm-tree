@@ -8,13 +8,14 @@
   config,
   pkgs,
   inferenceRouter,
+  ccacheLib,
   ...
 }: let
   cfg = config.features.caldera;
   inherit (cfg) gpuTargets;
 
   # The engine compiles for the named cards: gpuTargets (./home.nix) is the whole interface.
-  engine = pkgs.callPackage ./_package.nix {inherit gpuTargets;};
+  engine = pkgs.callPackage ./_package.nix {inherit gpuTargets ccacheLib;};
 
   # The unit's settings reach the script through Environment, so nothing is baked into its text.
   calderaServer = pkgs.writeShellApplication {

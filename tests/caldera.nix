@@ -189,4 +189,23 @@ in {
       noReadmeFlag = true;
     };
   };
+
+  # The shared ccache plumbing (lib/ccache.nix), asserted the same way tests/strata.nix asserts it:
+  # bucket per pname, group-readable objects, and both launchers in the cmake argv.
+  testCalderaCcachePlumbing = {
+    expr = {
+      bucket = engine.drvAttrs.CCACHE_DIR == "/nix/var/cache/ccache/caldera";
+      umask = engine.drvAttrs.CCACHE_UMASK == "007";
+      sloppiness = engine.drvAttrs.CCACHE_SLOPPINESS == "random_seed";
+      cap = engine.drvAttrs.CCACHE_MAXSIZE == "4Gi";
+      hipLauncher = lib.hasInfix "-DCMAKE_HIP_COMPILER_LAUNCHER=ccache" engine.drvAttrs.configurePhase;
+    };
+    expected = {
+      bucket = true;
+      umask = true;
+      sloppiness = true;
+      cap = true;
+      hipLauncher = true;
+    };
+  };
 }

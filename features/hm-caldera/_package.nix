@@ -19,6 +19,7 @@
   stdenv,
   tackPins,
   gpuTargets,
+  ccacheLib,
 }: let
   # TheRock named on purpose: it is the SDK hm-strata already builds against, with a hash per gfx
   # arch. mkTheRock throws when a version or an arch has no hash, so an unsupported card fails at
@@ -75,38 +76,23 @@
       pkgs.ccache
     ];
 
-    env = {
-      HIP_PLATFORM = "amd";
-      HIP_COMPILER = "clang";
-      HIP_RUNTIME = "rocclr";
-      ROCM_PATH = "${rock.sdk}";
-      HIP_PATH = "${rock.sdk}";
-      # A sandbox build can reuse objects only through a directory nix binds into the sandbox
-      # (`sandbox-paths`) that the build users can write. ccache exits 1 when its directory is
-      # not usable (measured on hm-strata), so the launcher is added only after a write test.
-      CCACHE_DIR = "/nix/var/cache/ccache/caldera";
-      # Written by every nixbld user, so keep objects group-readable: at 0644 a second build
-      # user can read a hit but not write into the same bucket.
-      CCACHE_UMASK = "007";
-      # stdenv's cc-wrapper forwards -frandom-seed=<output hash>, which changes with every
-      # derivation hash; without this a rebuild of the same source misses every object.
-      CCACHE_SLOPPINESS = "random_seed";
-      CCACHE_COMPRESS = "1";
-      CCACHE_MAXSIZE = "4Gi";
-    };
+    env =
+      {
+        HIP_PLATFORM = "amd";
+        HIP_COMPILER = "clang";
+        HIP_RUNTIME = "rocclr";
+        ROCM_PATH = "${rock.sdk}";
+        HIP_PATH = "${rock.sdk}";
+      }
+      // ccacheLib.env "caldera";
 
     # cmake -S . is the repo's own entry point (README.md); stdenv's configure would guess wrong.
     dontUseCmakeConfigure = true;
 
     configurePhase = ''
       runHook preConfigure
-      cache=""
-      if command -v ccache >/dev/null 2>&1 && mkdir -p "$CCACHE_DIR" 2>/dev/null && [ -w "$CCACHE_DIR" ]; then
-        # The HIP translation units go through CMAKE_HIP_COMPILER_LAUNCHER; the C++ one alone
-        # would leave the device code uncached.
-        cache="-DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_HIP_COMPILER_LAUNCHER=ccache"
-      fi
-      cmake -G Ninja -S . -B build ${commonDefs} ${hipFlags} $cache
+      ${ccacheLib.cacheDir "caldera"}
+      cmake -G Ninja -S . -B build ${commonDefs} ${hipFlags} ${ccacheLib.hipLaunchers}
       runHook postConfigure
     '';
 
@@ -114,7 +100,7 @@
     buildPhase = ''
       runHook preBuild
       cmake --build build -j $NIX_BUILD_CORES --target basalt
-      if [ -n "$cache" ]; then ccache -s | tail -n 6 || true; fi
+      ccache -s | tail -n 6 || true
       runHook postBuild
     '';
 
