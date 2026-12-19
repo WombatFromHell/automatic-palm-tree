@@ -3,6 +3,7 @@
   stdenv,
   bash,
   makeWrapper,
+  python3,
   tackPins,
   pinnedAssetPlatform,
 }: let
@@ -33,7 +34,7 @@ in
       bash ${./verify.sh} "$src" ${tackPins.dsh-checksums} ${asset}
     '';
 
-    nativeBuildInputs = [bash makeWrapper];
+    nativeBuildInputs = [bash makeWrapper python3];
 
     # stdenv dumps its environment to $NIX_BUILD_TOP/env-vars and the copy below takes the whole
     # build dir: NIX_BUILD_CORES differs per machine, so the leak would break substituters.
@@ -44,6 +45,12 @@ in
     unpackPhase = ''tar xf "$src" --strip-components=1'';
 
     installPhase = ''
+            # Linux has no tray (win32-only) or dock way back from hide-on-close, so closing
+            # would strand the app invisible: let the window really close and the existing
+            # window-all-closed handler quit. The script fails the build if a release moves
+            # the anchor -- re-verify the new main.js, don't drop the patch.
+            chmod u+w resources/app.asar
+            python3 ${./patch_asar.py} resources/app.asar
             mkdir -p $out
             cp -a ./. $out/
             # The launcher has to stay beside resources/, *.pak and locales/: Electron finds them
