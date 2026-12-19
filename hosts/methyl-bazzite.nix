@@ -8,7 +8,6 @@
 
     features = {
       iets.enable = true;
-      strata.router.enable = true;
       radiance.router.enable = true;
     };
   };
@@ -24,7 +23,6 @@ in
           "hm-pi"
           "hm-piweb"
           "hm-radiance"
-          "hm-strata"
           "hm-yazi"
         ];
         homeModules.josh = [myHome];
