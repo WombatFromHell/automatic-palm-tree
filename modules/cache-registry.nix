@@ -15,7 +15,7 @@ let
     kait2en = {
       url = "https://nix.channings.me?priority=80";
       publicKey = "garage:JZet/fsItH8cJ6SKLci1+BuMIQGDfZSa/8GxGpKcxss=";
-      note = "KaiT2en's CI-built T2 kernel, out-of-tree modules and brcm blobs (rev 02c087f3).";
+      note = "KaiT2en's CI-built T2 kernel and out-of-tree modules (rev 18016d5); Apple's firmware blobs are installed by hand, not cached.";
     };
     tack = {
       url = "https://cache.manic.systems?priority=95";

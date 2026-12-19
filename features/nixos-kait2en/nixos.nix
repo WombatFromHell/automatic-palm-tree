@@ -5,11 +5,16 @@
 # stays off. # ponytail: for MacBookPro16,1 / 16,4 (dGPU) set
 # `hardware.kait2en.gpuControl.mode = "hybrid"` and `amdgpuAspm = false`.
 #
+# Wi-Fi/BT firmware: upstream stopped packaging Apple's Broadcom blobs (18016d5 dropped
+# nix/pkgs/brcm-firmware and the hardware.kait2en.firmware option with it). Install them by hand
+# per their nix/FIRMWARE.md (t2linux get-apple-firmware) and add the result to hardware.firmware.
+# Setup routes and why an on-disk path needs --impure everywhere: SETUP.md next to this file.
+#
 # Kernel pin: KaiT2en's own module defaults `hardware.kait2en.kernelPackages` to
 # `pkgs.linuxPackagesFor` its patched kernel built with the *host* package set, which on our
-# chilled nixpkgs gives an uncached 7.2.9. We pin it to KaiT2en's own package set instead —
-# their CI pushes that closure to https://nix.channings.me, so the laptop substitutes 7.2.11 +
-# the module set instead of compiling it. Upstream sets
+# chilled nixpkgs gives an uncached kernel. We pin it to KaiT2en's own package set instead —
+# their CI pushes that closure (the 7.3 series) to https://nix.channings.me, so the laptop
+# substitutes instead of compiling it. Upstream sets
 # `boot.kernelPackages = mkDefault cfg.kernelPackages` (priority 1000), which beats
 # modules/defaults/nixos.nix at 1100.
 {
@@ -21,14 +26,10 @@
   ...
 }: let
   cfg = config.features.kait2en;
-  # KaiT2en's locked nixpkgs (rev 02c087f3), not our chilled one: the rev their CI builds and
-  # pushes to the cache. One instance serves the kernel, the module set and the firmware. The
-  # unfree allowance is scoped to brcm-firmware; `allowUnfreePredicate` gates evaluation and
-  # does not participate in any outPath, so the cached paths are the same as with plain
-  # legacyPackages.
+  # KaiT2en's locked nixpkgs, not our chilled one: the rev their CI builds and pushes to the
+  # cache. One instance serves the kernel and the module set.
   kait2enPkgs = import inputs.kait2en.inputs.nixpkgs {
     system = pkgs.stdenv.hostPlatform.system;
-    config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) ["brcm-firmware"];
   };
   kait2enLib = inputs.kait2en.lib.${pkgs.stdenv.hostPlatform.system};
   inherit (kait2enLib) kait2enKernel;
@@ -46,11 +47,6 @@ in {
         default = true;
       };
     model = optLib.strOpt "Model key for services.t2bce-audio-dsp.model (e.g. 16_2, 16_1, 9_1)." "16_2";
-    firmwareVersion = lib.mkOption {
-      type = lib.types.enum ["monterey" "ventura" "sonoma"];
-      default = "sonoma";
-      description = "macOS recovery image the brcm blobs are extracted from (upstream's enum).";
-    };
   };
 
   config = lib.mkMerge [
@@ -66,22 +62,25 @@ in {
     (lib.mkIf (cfg.enable && config.flakeCache.ready) {
       hardware.kait2en = {
         enable = true;
-        firmware = {
-          enable = true;
-          version = cfg.firmwareVersion;
-          # Built with KaiT2en's own nixpkgs so outPath is the one their CI pushed to the cache;
-          # our chilled rev would produce an uncached hash and build it in a VM instead.
-          package = kait2enPkgs.callPackage "${inputs.kait2en.outPath}/nix/pkgs/brcm-firmware" {
-            version = cfg.firmwareVersion;
-          };
-        };
         # Generic installer branch (scripts/fedora/install-kernel-args.sh): amdgpu.aspm=1,
         # pcie_aspm=force. 16,1's ASPM-off is a Navi 14 quirk; 16,2 has no AMD GPU.
         amdgpuAspm = true;
         pcieAspm = "force";
+        # Built with KaiT2en's own nixpkgs so the closure is the one their CI pushed to the
+        # cache; our chilled rev would produce uncached hashes and build locally instead.
         kernelPackages = lib.mkDefault (kait2enPkgs.linuxPackagesFor kait2enKernel);
         # `kernelModulesFor` returns an attrset; the option wants the derivations.
         modulePackages = lib.filter lib.isDerivation (lib.attrValues (kait2enLib.kernelModulesFor kait2enKernel));
+        # Upstream installs the patched Broadcom wireless series on every T2 Mac; it carries
+        # the S3 resume fixes kait2en-suspend no longer performs itself, and kait2en-suspend
+        # warns (a failed assertion here) without it. Built with KaiT2en's nixpkgs for the
+        # same cache-hit reason as the kernel; the blobs it needs are manual (FIRMWARE.md).
+        wireless = {
+          enable = true;
+          package = kait2enPkgs.callPackage "${inputs.kait2en.outPath}/nix/pkgs/wireless" {
+            kernel = kait2enKernel;
+          };
+        };
       };
 
       # Group membership through the house namespace (modules/defaults/nixos.nix merges

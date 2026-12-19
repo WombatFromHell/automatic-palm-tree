@@ -12,7 +12,7 @@
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
     "home-manager": "github:nix-community/home-manager/release-26.05",
     "iets": "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux",
-    "kait2en": "github:LukeChannings/KaiT2en-NixOS",
+    "kait2en": "github:kaiT2en/KaiT2en-NixOS",
     "llama": "github:ggml-org/llama.cpp?rev=74e7f44650e264c311e777cd894e24f9847dc050",
     "llama-rdna": "github:stew675/llama-cpp-rdna-boosts?ref=v18-81a22ceb7-r416",
     "mermaid": "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js",
@@ -139,7 +139,7 @@
   },
   "kait2en": {
     "type": "github",
-    "owner": "LukeChannings",
+    "owner": "kaiT2en",
     "repo": "KaiT2en-NixOS",
     "rev": "18016d5114bd40d0e7531798d3306424d0f53826",
     "narHash": "sha256-rRjsNNHCU/V1ZZS/Fk+s180T4lCgsBIYoAr8mmER8Lo=",

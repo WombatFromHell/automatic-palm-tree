@@ -42,7 +42,7 @@ url = "github:xddxdd/nix-cachyos-kernel/release"
 exclude_follow = ["nixpkgs"]
 
 [inputs.kait2en]
-url = "github:LukeChannings/KaiT2en-NixOS"
+url = "github:kaiT2en/KaiT2en-NixOS"
 exclude_follow = ["nixpkgs"]
 
 [inputs.tack]
