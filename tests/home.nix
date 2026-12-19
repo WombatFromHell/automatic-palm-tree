@@ -178,8 +178,15 @@ let
     # feature is listed and routing, and dies when either stops being true.
     (ck "the router prunes fragments no routing feature owns"
       (lib.hasAttr "pruneStaleFragments" cfg.home.activation
-        && lib.hasInfix " caldera " cfg.home.activation.pruneStaleFragments.data
-        && !(lib.hasInfix " strata " cfg.home.activation.pruneStaleFragments.data)))
+        && (let
+          # The keep list is one line of the activation script, so it is read off that line rather
+          # than matched anywhere in the script text.
+          data = cfg.home.activation.pruneStaleFragments.data;
+          line = lib.head (lib.filter (l: lib.hasInfix "keep=\"" l) (lib.splitString "\n" data));
+          keep = lib.filter (n: n != "") (lib.splitString " " (lib.head (lib.match " *keep=\" ([^\"]*)\"" line)));
+          listed = map (f: lib.removePrefix "hm-" f) (lib.filter (f: lib.hasPrefix "hm-" f) (host.features or []));
+        in
+          keep != [] && lib.all (n: lib.elem n listed) keep)))
     (ck "a listed backend with its router off is pruned too"
       (lib.hasInfix " strata " routed.home.activation.pruneStaleFragments.data
         && !(lib.hasInfix " strata " unrouted.home.activation.pruneStaleFragments.data)))
