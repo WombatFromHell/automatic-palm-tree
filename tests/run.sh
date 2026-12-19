@@ -241,10 +241,12 @@ rm -rf "$serial"
 # scope, so a ballooning suite is killed by the cap instead of swapping the machine, and a failing
 # suite still prints its own diff while the others keep running (nix's exit status is the verdict).
 #
-# home/mounts/wrap force a host config and outputs forces the flake outputs. The six builds check
+# home/mounts/wrap force a host config and outputs forces the flake outputs. The nine builds check
 # what a derivation puts in its $out, which is not an evaluated value: appdir re-runs
 # hm-ghostty's real installPhase against a synthetic AppDir (src is a placeholder, so no AppImage is
-# ever fetched); brave-layout re-runs hm-brave's real unpackPhase and installPhase over a
+# ever fetched); dsh-appdir re-runs hm-dsh's real installPhase over a synthetic AppDir (src is
+# a placeholder, so the 431 MB asset is never fetched); brave-layout re-runs hm-brave's real
+# unpackPhase and installPhase over a
 # synthetic .deb built by dpkg-deb, where a copy of a store ELF stands in for the patched binary
 # (patchelf needs real ELF bytes); brave-pin mocks the fixed pins and runs verify.sh;
 # shellwrap is the shipped writeShellApplication text, which writeShellApplication shellchecks;
@@ -257,7 +259,7 @@ rm -rf "$serial"
 # and asserts nothing, so it is not run. methyl-test joins as its own job: it ships no Home Manager
 # generation, so its checks read a config none of the other hosts' checks can share.
 #
-# The lane is split by what the command does. The eight fixture builds are the smallest jobs
+# The lane is split by what the command does. The nine fixture builds are the smallest jobs
 # (0.3-1.65s, <=423MB) and were holding slots behind 736-1004MB evals, so they go first, inside
 # their own subshell: `jobs -r` cannot see a subshell's jobs, so the heavy lane's throttle never
 # counts them, and each build still gets its own scope and its own verdict line. The heavy eval
@@ -273,6 +275,7 @@ wave_jobs=(
   "ccache|tests/ccache.nix|nix eval --impure --file tests/ccache.nix"
   "wrap|tests/wrap.nix|nix eval --impure --file tests/wrap.nix"
   "appdir|tests/appdir.nix [fixture build]|nix build --no-link -f tests/appdir.nix"
+  "dsh-appdir|tests/dsh-appdir.nix [fixture build]|nix build --no-link -f tests/dsh-appdir.nix"
   "pinned-release|tests/pinned-release.nix [fixture build]|nix build --no-link -f tests/pinned-release.nix"
   "iets-classic|tests/iets-classic.nix [fixture build]|nix build --no-link -f tests/iets-classic.nix"
   "brave-layout|tests/brave-layout.nix [deb fixture build]|nix build --no-link -f tests/brave-layout.nix"

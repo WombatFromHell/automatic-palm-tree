@@ -1,4 +1,4 @@
-# Build-tier guard for the shape Brave's assets migrate into (ADR-181df59203c4,
+# Build-tier guard for the shape Brave's assets migrate into (ADR-9076b2408c19,
 # TASK-6aa14e7e7d08): a fixed pin is a builtin:fetchurl derivation whose outputHash is the asset's
 # own hash, so the asset lands in the store as a flat file and features/hm-brave/verify.sh reads it
 # as a store path. Nothing is committed and nothing is fetched from the network: the deb's bytes are

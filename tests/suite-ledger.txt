@@ -56,7 +56,7 @@ tests/wrap.nix checks 15
 tests/ccache.nix checks 10
 tests/ank.nix attrs 3
 tests/caches.nix attrs 14
-tests/dsh.nix attrs 6
+tests/dsh.nix attrs 8
 tests/iets.nix attrs 8
 tests/filesystems.nix attrs 54
 # 52 -> 53: c75077a added testHostRecordWithoutSystemDerivesDefault; the ledger never moved.

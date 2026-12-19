@@ -75,6 +75,36 @@ in {
     };
   };
 
+  # The desktop entry and icon ship in $out/share, where the desktop search paths look. The entry
+  # names the icon instead of carrying a store path, Exec resolves through PATH, and the icon is
+  # copied from the AppDir's own resources/, which keeps its copy for Electron's runtime use.
+  testTheDesktopEntryNamesTheIconItShips = {
+    expr = {
+      entry = lib.hasInfix "share/applications/deepseek-harness.desktop" package.drvAttrs.installPhase;
+      iconSlot = lib.hasInfix "share/icons/hicolor/512x512/apps/deepseek-harness.png" package.drvAttrs.installPhase;
+      iconCopiedFromTheAppDir = lib.hasInfix "$out/resources/icon.png" package.drvAttrs.installPhase;
+      namesIcon = lib.hasInfix "Icon=deepseek-harness" package.drvAttrs.installPhase;
+      execResolvesThroughPath = lib.hasInfix "Exec=deepseek-harness %U" package.drvAttrs.installPhase;
+      noStorePath = !lib.hasInfix "/nix/store" package.drvAttrs.installPhase;
+    };
+    expected = {
+      entry = true;
+      iconSlot = true;
+      iconCopiedFromTheAppDir = true;
+      namesIcon = true;
+      execResolvesThroughPath = true;
+      noStorePath = true;
+    };
+  };
+
+  # The AppDir bundles a headless CLI launcher under resources/. The symlink in bin/ is relative
+  # and the launcher resolves its own $0, so the whole chain stays $out-relative and `dsh`
+  # reaches PATH through the same home.packages entry as the desktop app.
+  testTheCliLauncherIsLinkedIntoBin = {
+    expr = lib.hasInfix "ln -s ../resources/runtime/cli/bin/dsh $out/bin/dsh" package.drvAttrs.installPhase;
+    expected = true;
+  };
+
   # The version is the release's own, read off the pin: tack's {version} placeholder matches numbers
   # only, so this prerelease tag is carried by named placeholders and the derivation must not
   # reassemble it.

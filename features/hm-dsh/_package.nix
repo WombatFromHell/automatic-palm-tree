@@ -44,14 +44,40 @@ in
     unpackPhase = ''tar xf "$src" --strip-components=1'';
 
     installPhase = ''
-      mkdir -p $out
-      cp -a ./. $out/
-      # The launcher has to stay beside resources/, *.pak and locales/: Electron finds them
-      # relative to its own path, so $out/bin holds a wrapper that execs it in place rather than
-      # a moved copy. A rename upstream fails this line, not the first launch.
-      test -x $out/deepseek-harness
-      mkdir -p $out/bin
-      makeWrapper $out/deepseek-harness $out/bin/deepseek-harness
+            mkdir -p $out
+            cp -a ./. $out/
+            # The launcher has to stay beside resources/, *.pak and locales/: Electron finds them
+            # relative to its own path, so $out/bin holds a wrapper that execs it in place rather than
+            # a moved copy. A rename upstream fails this line, not the first launch.
+            test -x $out/deepseek-harness
+            mkdir -p $out/bin
+            makeWrapper $out/deepseek-harness $out/bin/deepseek-harness
+
+            # The release's AppDir carries no .desktop -- its installer writes one -- so the entry is
+            # written here in that installer's shape: Icon names the icon rather than carrying a store
+            # path, and the icon is copied from the AppDir's own resources/, which keeps its copy for
+            # Electron's runtime use. Both land where the desktop search paths look.
+            mkdir -p $out/share/applications $out/share/icons/hicolor/512x512/apps
+            cat > $out/share/applications/deepseek-harness.desktop <<'desktop'
+      [Desktop Entry]
+      Type=Application
+      Name=DeepSeek Harness
+      Comment=DeepSeek Harness desktop client
+      Exec=deepseek-harness %U
+      Icon=deepseek-harness
+      Terminal=false
+      Categories=Development;
+      StartupNotify=true
+      StartupWMClass=dsh-desktop
+      MimeType=x-scheme-handler/dsh;
+      desktop
+            install -Dm644 $out/resources/icon.png $out/share/icons/hicolor/512x512/apps/deepseek-harness.png
+
+            # The AppDir bundles a headless CLI launcher under resources/. It resolves its own $0
+            # through symlinks and derives everything from its own location, so a relative symlink in
+            # bin/ keeps the whole chain $out-relative; `dsh` reaches PATH through the same
+            # home.packages entry as the desktop app.
+            ln -s ../resources/runtime/cli/bin/dsh $out/bin/dsh
     '';
 
     meta = {

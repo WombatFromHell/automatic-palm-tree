@@ -23,6 +23,9 @@ deliberate, and each proves something an eval cannot see:
 
 - `tests/appdir.nix` — re-runs hm-ghostty's own `installPhase` over a synthetic AppDir tree built
   from one table (kept, relocated, dropped, left alone), downloading nothing.
+- `tests/dsh-appdir.nix` — re-runs hm-dsh's own `installPhase` over a synthetic AppDir tree,
+  downloading nothing: the desktop entry's keys, and the icon copied from `resources/`,
+  byte-identical and left in place.
 - `tests/brave-layout.nix` — re-runs hm-brave's own `installPhase` over a synthetic rpm payload,
   where a copy of a store ELF stands in for the patched binary, because patchelf refuses a text
   file. A copy of a store ELF is the one thing the fixture cannot fake.
@@ -47,7 +50,7 @@ flowchart TD
   R --> DV["nix develop resolves tack, disk and parallel tools<br/>curl jq nix bats parallel shellcheck shfmt nix-unit gnupg tack<br/>+ sfdisk blkid mkfs.vfat mkfs.ext4 mcopy"]
   N --> U["tests/suite.nix<br/>nix-unit test* attributes in one process<br/>filesystems, package-flags, ank, dsh, iets, piweb, pins, caches, warnings,<br/>ptrace, niri-watcher, swap, oomd, strata, llamaswap, llama, loader + tripwires;<br/>a failing attribute prints its own diff<br/>skip when nix-unit is absent from the devShell"]
   N --> G["eval suites, one process each<br/>tests/home.nix, mounts.nix, outputs.nix, wrap.nix<br/>via nix eval --impure --file"]
-  N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, pinned-release, brave-layout, brave-pin, shellwrap, yazi-install"]
+  N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, dsh-appdir, pinned-release, brave-layout, brave-pin, shellwrap, yazi-install"]
   N --> C["configs.nix, one host per process<br/>TEST_HOST = methyl | methyl-nixos | propyl"]
   R --> M["bootstrap.sh mocked rebuild<br/>stub sudo + stub nixos-rebuild report their own cgroup:<br/>the scope wrap is observed, not grepped; plus the no-user-bus fallback"]
   R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>strata-server (the server wrapper's argv against a stubbed store runner),<br/>floors, ci, nix-eval, brave-verify (Brave's vendored checksum proof,<br/>real gpg, throwaway keypairs), dsh-verify (the release's SHA256SUMS.txt<br/>against a throwaway asset)<br/>skip when bats is absent"]
@@ -390,6 +393,9 @@ flowchart TD
   subgraph appdir["appdir.nix — fixture build"]
     AD1["features/hm-ghostty/_package.nix's real installPhase against a synthetic AppDir built<br/>from one tree table (kept, relocated, dropped, left alone):<br/>bin/ghostty kept and executable, AppRun / sharun / dash / .env / .DirIcon and<br/>bin/*.hook dropped, desktop entry and icon moved into share/ not copied,<br/>the resource trees left alone, and upstream's /tmp/EKFs= rewrite confined to<br/>the four bundled paths that carry it (lib/libfontconfig.so.1.17.0, lib/libglycin_ng.so,<br/>lib/libgtk-4.so.1.2400.1, shared/bin/ghostty) — anything else carrying one fails"]
   end
+  subgraph dshappdir["dsh-appdir.nix — fixture build"]
+    DS1["features/hm-dsh/_package.nix's real installPhase against a synthetic AppDir: the desktop<br/>entry's keys — Exec through PATH, Icon by name, StartupWMClass, the dsh: MimeType — and the<br/>icon copied from resources/ byte-identical and left in place; nothing fetched"]
+  end
   subgraph brave["brave-layout.nix — fixture build"]
     BR1["features/hm-brave/_package.nix's real installPhase over a synthetic rpm payload:<br/>the app lands under opt/, bin/ symlinks to it (Home Manager's programs.chromium reads<br/>programs.chromium.package, so a broken symlink is a browser that will not start), the two<br/>desktop entries move to share/ and lose the rpm's absolute Exec, the icon goes where the<br/>desktop search paths look, and the rpm's usr/ is gone. The payload's binaries are copies of<br/>a store ELF because patchelf refuses a text file — the one thing the fixture cannot fake"]
   end
@@ -475,7 +481,7 @@ the suite is governed by five rules.
   tier, `vm-*` VM tier, `fixtures/` data), and the ledger, `suite.nix` and `.ank/config.yml`
   all key on those paths, so a move touches every consumer for a navigation win the convention
   already gives.
-- **Fixtures follow ADR-5fc3d9cc7320:** plain factories in the files that own them, shipped
+- **Fixtures follow ADR-31bf2f9a6a3d:** plain factories in the files that own them, shipped
   only when they remove three or more call sites; adding a scenario costs one factory call plus
   one assertion.
 - **Names describe behavior, not values.** Test and attribute names must stay true when a
