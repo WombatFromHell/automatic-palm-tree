@@ -188,3 +188,5 @@ tests/polystrata.nix attrs 13
 # 0 -> 7: hm-caldera's eval suite never had a floor, so the floors tier has been red on it since the
 # feature landed -- the missing line, not this change, is what the tier caught. Counted as it stands.
 tests/caldera.nix attrs 8
+# 0 -> 11: hm-radiance had no floor, so the floors tier was red on it; the ccache attr lands here too.
+tests/radiance.nix attrs 11
