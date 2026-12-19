@@ -18,6 +18,7 @@
   stdenv,
   tackPins,
   gpuTargets,
+  ccacheLib,
 }: let
   # ROCm 10.2 named on purpose: README.md measures against system ROCm 7.2.4, and 10.2.0 is the
   # manifest with a hash for gfx1201.  mkTheRock throws when a version or an arch has no hash, so
@@ -79,40 +80,24 @@
       pkgs.ccache
     ];
 
-    env = {
-      HIP_PLATFORM = "amd";
-      HIP_COMPILER = "clang";
-      HIP_RUNTIME = "rocclr";
-      ROCM_PATH = "${rock.sdk}";
-      HIP_PATH = "${rock.sdk}";
-      # A sandbox build can reuse objects only through a directory nix binds into the sandbox
-      # (`sandbox-paths`) that the build users can write.  ccache exits 1 when its directory is
-      # not usable (measured), so the launcher is added only after a write test below.
-      CCACHE_DIR = "/nix/var/cache/ccache/strata"; # the bucket name follows pname, not the old pin name
-      # Written by every nixbld user, so keep objects group-readable: at 0644 a second build
-      # user can read a hit but not write into the same bucket.
-      CCACHE_UMASK = "007";
-      # stdenv's cc-wrapper forwards -frandom-seed=<output hash>, which changes with every
-      # derivation hash; without this a rebuild of the same source misses every object.
-      CCACHE_SLOPPINESS = "random_seed";
-      # ~350 HIP-ish translation units: compress the objects and cap the shared directory.
-      CCACHE_COMPRESS = "1";
-      CCACHE_MAXSIZE = "4Gi";
-    };
+    env =
+      {
+        HIP_PLATFORM = "amd";
+        HIP_COMPILER = "clang";
+        HIP_RUNTIME = "rocclr";
+        ROCM_PATH = "${rock.sdk}";
+        HIP_PATH = "${rock.sdk}";
+      }
+      // ccacheLib.env "strata"; # the bucket name follows pname, not the old pin name
 
     # cmake -S engine is the fork's own entry point; stdenv's own configure would guess wrong.
     dontUseCmakeConfigure = true;
 
     configurePhase = ''
       runHook preConfigure
-      cache=""
-      if command -v ccache >/dev/null 2>&1 && mkdir -p "$CCACHE_DIR" 2>/dev/null && [ -w "$CCACHE_DIR" ]; then
-        # The HIP translation units go through CMAKE_HIP_COMPILER_LAUNCHER; the C++ one alone
-        # would leave the device code uncached.
-        cache="-DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_HIP_COMPILER_LAUNCHER=ccache"
-      fi
-      cmake -G Ninja -S engine -B build-flash ${commonDefs} ${hipFlags} $cache
-      cmake -G Ninja -S engine -B build-q4 ${commonDefs} -DSTRATA_GEOMETRY=q4_lite ${hipFlags} $cache
+      ${ccacheLib.cacheDir "strata"}
+      cmake -G Ninja -S engine -B build-flash ${commonDefs} ${hipFlags} ${ccacheLib.hipLaunchers}
+      cmake -G Ninja -S engine -B build-q4 ${commonDefs} -DSTRATA_GEOMETRY=q4_lite ${hipFlags} ${ccacheLib.hipLaunchers}
       runHook postConfigure
     '';
 
@@ -122,7 +107,7 @@
       runHook preBuild
       cmake --build build-flash -j $NIX_BUILD_CORES --target strata
       cmake --build build-q4 -j $NIX_BUILD_CORES --target strata
-      if [ -n "$cache" ]; then ccache -s | tail -n 6 || true; fi
+      ccache -s | tail -n 6 || true
       runHook postBuild
     '';
 

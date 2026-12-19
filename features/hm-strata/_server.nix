@@ -8,6 +8,7 @@
   config,
   pkgs,
   inferenceRouter,
+  ccacheLib,
   ...
 }: let
   cfg = config.features.strata;
@@ -16,7 +17,7 @@
   # GPU interface the derivation takes. callPackage supplies the rest (tackPins, stdenv); the
   # fork's engines.nix brings cmake, ninja, patchelf, ccache and TheRock's ROCm SDK.
   inherit (cfg) gpuTargets;
-  engine = pkgs.callPackage ./_package.nix {inherit gpuTargets;};
+  engine = pkgs.callPackage ./_package.nix {inherit gpuTargets ccacheLib;};
 
   # The unit's settings reach the script through Environment, so nothing is baked into its text.
   strataServer = pkgs.writeShellApplication {

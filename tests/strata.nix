@@ -69,9 +69,14 @@ let
   # gpuTargets variants at the package level: production hands cfg.gpuTargets to callPackage
   # untransformed and enginePkg proves the option default's wiring, so these call _package.nix
   # against the same package set instead of evaluating variant hosts.
+  # _package.nix takes the shared ccache plumbing as a callPackage argument, exactly as
+  # _server.nix supplies it -- these variants must supply it too.
+  ccacheLib = import ../lib/ccache.nix {inherit lib;};
+
   engineWithGpu = targets:
     pkgs.callPackage ../features/hm-strata/_package.nix {
       gpuTargets = targets;
+      inherit ccacheLib;
     };
   gpu1100Pkg = engineWithGpu ["gfx1100"];
   offCfg = s.hmCfg (s.fixtureHost false ["hm-strata"] {});
@@ -303,5 +308,27 @@ in {
       && !s.hasPkg offCfg.home.packages "llama-swap"
       && s.hasPkg offCfg.home.packages "strata";
     expected = true;
+  };
+
+  # The shared ccache plumbing (lib/ccache.nix): the bucket follows pname, objects stay group-
+  # readable so a second build user can write into it, and both launchers reach cmake -- the C++ one
+  # alone would leave the HIP device code uncached.
+  testStrataCcachePlumbing = {
+    expr = {
+      bucket = enginePkg.drvAttrs.CCACHE_DIR == "/nix/var/cache/ccache/strata";
+      umask = enginePkg.drvAttrs.CCACHE_UMASK == "007";
+      sloppiness = enginePkg.drvAttrs.CCACHE_SLOPPINESS == "random_seed";
+      cap = enginePkg.drvAttrs.CCACHE_MAXSIZE == "4Gi";
+      hipLauncher = lib.hasInfix "-DCMAKE_HIP_COMPILER_LAUNCHER=ccache" enginePkg.drvAttrs.configurePhase;
+      cxxLauncher = lib.hasInfix "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache" enginePkg.drvAttrs.configurePhase;
+    };
+    expected = {
+      bucket = true;
+      umask = true;
+      sloppiness = true;
+      cap = true;
+      hipLauncher = true;
+      cxxLauncher = true;
+    };
   };
 }
