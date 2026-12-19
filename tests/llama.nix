@@ -47,7 +47,12 @@ let
   # The same feature with the router enabled but hm-llamaswap not listed: refused at eval.
   noRouterCfg = s.hmCfg (s.fixtureHost false ["hm-llama"] {llama.router.enable = true;});
 
-  flags = s.unstablePackage "llama" {llama-cpp = pkgs.unstable.llama-cpp;};
+  # _package.nix takes the shared ccache plumbing as a callPackage argument, exactly as
+  # _server.nix supplies it -- this variant must supply it too.
+  flags = s.unstablePackage "llama" {
+    llama-cpp = pkgs.unstable.llama-cpp;
+    ccacheLib = import ../lib/ccache.nix {inherit lib;};
+  };
 in {
   # The card is reached through Vulkan, and nothing else: no HIP, no CUDA, no BLAS. The CPU backend
   # stays (KV offload and the ops Vulkan lacks need it), but as one x86_64 build plus every ISA
@@ -240,5 +245,30 @@ in {
       && !s.hasPkg offCfg.home.packages "llama-server-run"
       && s.hasPkg offCfg.home.packages "llama-cpp";
     expected = true;
+  };
+
+  # The shared ccache plumbing (lib/ccache.nix) on the Vulkan path: one bucket named after the
+  # package, objects group-readable, and both launchers reaching cmake -- CXX alone would leave every
+  # .cu-equivalent translation unit uncached. The guard runs before configure so an unbuilt bucket
+  # warns instead of failing the build.
+  testLlamaCcachePlumbing = {
+    expr = {
+      bucket = server.drvAttrs.CCACHE_DIR == "/nix/var/cache/ccache/llama";
+      umask = server.drvAttrs.CCACHE_UMASK == "007";
+      cap = server.drvAttrs.CCACHE_MAXSIZE == "4Gi";
+      cxxLauncher = lib.hasInfix "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache" cmakeFlags;
+      cLauncher = lib.hasInfix "-DCMAKE_C_COMPILER_LAUNCHER=ccache" cmakeFlags;
+      toolOnPath = lib.hasInfix "ccache" (toString server.drvAttrs.nativeBuildInputs);
+      guardWarnsFirst = lib.hasPrefix "if ! command -v ccache" (server.drvAttrs.preConfigure or "");
+    };
+    expected = {
+      bucket = true;
+      umask = true;
+      cap = true;
+      cxxLauncher = true;
+      cLauncher = true;
+      toolOnPath = true;
+      guardWarnsFirst = true;
+    };
   };
 }

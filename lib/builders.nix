@@ -66,6 +66,8 @@
     # The option constructors a feature writes its options with (lib/option-constructors.nix),
     # imported by lib/default.nix so the host schema and features share one copy.
     inherit optLib;
+    # The shared ccache plumbing the big C++ features build against (lib/ccache.nix).
+    ccacheLib = import (self + /lib/ccache.nix) {inherit lib;};
   };
 
   # ── helper: Home Manager wiring for NixOS hosts ──

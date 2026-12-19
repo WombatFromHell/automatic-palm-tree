@@ -18,6 +18,7 @@
   config,
   pkgs,
   inferenceRouter,
+  ccacheLib,
   ...
 }: let
   cfg = config.features.llama;
@@ -29,6 +30,7 @@
   # hm-strata's engine still builds on ROCm from the host set, so the two servers use different backends.
   server = pkgs.callPackage ./_package.nix {
     llama-cpp = pkgs.unstable.llama-cpp;
+    inherit ccacheLib;
   };
 
   # The unit's main process: models.json rendered into `llama serve` for this instance. The --port

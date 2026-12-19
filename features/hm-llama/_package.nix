@@ -16,6 +16,7 @@
   lib,
   llama-cpp,
   pkgs,
+  ccacheLib,
   tackPins,
 }: let
   # Upstream reads these from git, which the pin's tarball does not ship. They are informational:
@@ -30,6 +31,9 @@ in
   (llama-cpp.override {vulkanSupport = true;}).overrideAttrs (_final: _prev: {
     src = tackPins.llama;
 
+    # One bucket for the whole feature; the guard warns instead of failing when root has not made it.
+    env = (_prev.env or {}) // ccacheLib.env "llama";
+
     # nixpkgs builds the UI from ui/lib/ui at its own rev; at this one the app is ui/apps/chat, with
     # its own package-lock.json. npmDepsHash is that app's dependency tree.
     npmRoot = "ui/apps/chat";
@@ -38,6 +42,7 @@ in
     # nixpkgs' preConfigure hardcodes its own build number, so the whole phase is restated with the
     # pin's. No publint substitute: ui/apps/chat's build script does not run publint.
     preConfigure = ''
+      ${ccacheLib.cacheDir "llama"}
       pushd ${_final.npmRoot}
       LLAMA_BUILD_NUMBER=${buildNumber} npm run build
       popd
@@ -56,10 +61,12 @@ in
       ++ [
         (lib.cmakeFeature "LLAMA_BUILD_NUMBER" buildNumber)
         (lib.cmakeFeature "LLAMA_BUILD_COMMIT" buildCommit)
-      ];
+      ]
+      ++ ccacheLib.cmakeFeatures;
 
-    # llama.cpp's recipe does not pull in the wrapper hook, so wrapProgram is not defined without it.
-    nativeBuildInputs = _prev.nativeBuildInputs ++ [pkgs.unstable.makeWrapper];
+    # llama.cpp's recipe does not pull in the wrapper hook, so wrapProgram is not defined without
+    # it; ccache itself is the launcher the cmake features name, so it has to be on the build's PATH.
+    nativeBuildInputs = _prev.nativeBuildInputs ++ [pkgs.unstable.makeWrapper pkgs.ccache];
 
     # Every executable llama.cpp installs needs that driver path. LD_LIBRARY_PATH is process-wide, so
     # the executables carry it for the backends they dlopen() -- llama.cpp installs those .so files in
