@@ -5,7 +5,7 @@ slug: the-verification-gate-proves-what-it-selects-and
 title: The verification gate proves what it selects and prints a skip for what it does not
 created: 2026-12-19T03:01:07Z
 author: josh@methyl-bazzite
-status: proposed
+status: accepted
 scope:
   - tests/run.sh
   - .ank/config.yml
@@ -15,8 +15,13 @@ constraint: |
 enforced_by:
   - tests/run.sh#gate_job
 supersedes: ADR-5beca2225c1b
+ratified: 97fb266a030b
+anchor: 916c67db45ee4b0f483f1438ea1f4856db5e7757
+verified:
+  - by: josh@methyl-bazzite
+    at: 2026-12-19T03:26:09Z
 schema: 4
-version: 1
+version: 2
 ---
 
 Rewritten from ADR-5beca2225c1b under the shape-rewrite S0: the constraint states the gate's contract (what it proves, and that an unselected tier says skip) instead of naming the tiers' files; an enforced_by is added, which the old card lacked. Rule unchanged.

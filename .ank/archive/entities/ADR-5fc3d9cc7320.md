@@ -5,7 +5,7 @@ slug: test-fixtures-are-plain-factories-in-the-files-t
 title: Test fixtures are plain factories in the files that own them, and the gate counts assertions
 created: 2026-11-07T21:50:06Z
 author: josh@methyl-bazzite
-status: accepted
+status: superseded
 scope:
   - tests/helpers.bash
   - tests/disk-fixture.bash
@@ -26,7 +26,7 @@ verified:
   - by: josh@methyl-bazzite
     at: 2026-11-08T01:19:46Z
 schema: 4
-version: 3
+version: 4
 ---
 The suite is duplicated in two places, and both are measured, not guessed.
 

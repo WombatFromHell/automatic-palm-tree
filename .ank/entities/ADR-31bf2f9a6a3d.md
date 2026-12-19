@@ -5,7 +5,7 @@ slug: a-suite-contributes-assertions-and-the-gate-repo
 title: A suite contributes assertions, and the gate reports the count it measured
 created: 2026-12-19T03:00:56Z
 author: josh@methyl-bazzite
-status: proposed
+status: accepted
 scope:
   - tests/helpers.bash
   - tests/disk-fixture.bash
@@ -22,8 +22,13 @@ enforced_by:
   - tests/support.nix#fixtureHost
   - tests/helpers.bash#stub
 supersedes: ADR-5fc3d9cc7320
+ratified: f05ae1a31957
+anchor: 22c7299fffe56ceba5b30b84df7b2ec37371f915
+verified:
+  - by: josh@methyl-bazzite
+    at: 2026-12-19T03:26:09Z
 schema: 4
-version: 1
+version: 2
 ---
 
 Rewritten from ADR-5fc3d9cc7320 under the shape-rewrite S0: the constraint now states what the suite owes the gate and what the gate owes a suite author; the fixture file list, the 50ms threshold and the memory peaks moved here, where detail belongs. The rules are unchanged.
