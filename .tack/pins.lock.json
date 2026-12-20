@@ -61,27 +61,27 @@
   },
   "brave": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.66/brave-browser_1.101.66_amd64.deb",
-    "sha256": "sha256-Owxqzrcw9tyTRaWybRP7aHWdxofKQt2jr1L+J/dnWwQ=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.67/brave-browser_1.101.67_amd64.deb",
+    "sha256": "sha256-LAZfkaFH3Srt2jjkXinUhaEbvx9Q9B5kQHtPQHVJajY=",
     "unpack": "file",
-    "tag": "v1.101.66",
-    "version": "1.101.66"
+    "tag": "v1.101.67",
+    "version": "1.101.67"
   },
   "brave-checksum": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.66/brave-browser_1.101.66_amd64.deb.sha256",
-    "sha256": "sha256-i4+xfXLxa+ge9yNntN75EFPljKxSEOrqYpbYQX0Aj40=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.67/brave-browser_1.101.67_amd64.deb.sha256",
+    "sha256": "sha256-RN2s6S2exCJ3RmhxQSa+eVQjLbRXQYk2qZM4opBDI/o=",
     "unpack": "file",
-    "tag": "v1.101.66",
-    "version": "1.101.66"
+    "tag": "v1.101.67",
+    "version": "1.101.67"
   },
   "brave-checksum-asc": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.66/brave-browser_1.101.66_amd64.deb.sha256.asc",
-    "sha256": "sha256-MHYQz4Cvm83C81lXT9uFTSJp/burBBXEKEP74e22boA=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.67/brave-browser_1.101.67_amd64.deb.sha256.asc",
+    "sha256": "sha256-E2KXKRKQivoNyxkh0b55mTKWr1RQOCzwh5rsgtLrNHc=",
     "unpack": "file",
-    "tag": "v1.101.66",
-    "version": "1.101.66"
+    "tag": "v1.101.67",
+    "version": "1.101.67"
   },
   "caldera": {
     "type": "github",
