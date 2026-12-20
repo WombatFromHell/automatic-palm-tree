@@ -85,7 +85,10 @@ in {
       iconCopiedFromTheAppDir = lib.hasInfix "$out/resources/icon.png" package.drvAttrs.installPhase;
       namesIcon = lib.hasInfix "Icon=deepseek-harness" package.drvAttrs.installPhase;
       execResolvesThroughPath = lib.hasInfix "Exec=deepseek-harness %U" package.drvAttrs.installPhase;
-      noStorePath = !lib.hasInfix "/nix/store" package.drvAttrs.installPhase;
+      # Scoped to the entry+icon install region: build tooling (the asar patch script) legitimately
+      # interpolates a store path earlier in installPhase, and the intent is only that the shipped
+      # entry/icon carry none.
+      noStorePath = !lib.hasInfix "/nix/store" (lib.head (lib.tail (lib.splitString "<<'desktop'" package.drvAttrs.installPhase)));
     };
     expected = {
       entry = true;

@@ -19,6 +19,15 @@ let
   # (support.nix's rawFeaturePkgs). Only pname and outPath are forced, so nothing is built.
   raw = s.rawFeaturePkgs;
   rawPkgs = lib.attrValues raw;
+  # Production installs the graphics-wrapped layer for GPU apps (lib/graphics.nix, composed in
+  # the feature home.nix), so "a feature derivation reaches PATH" accepts the raw derivation or
+  # its wrapper, by the name each reports.
+  graphicsWith =
+    ((import ../lib/graphics.nix {inherit lib;})
+      {
+        pkgs = s.pkgs.unstable;
+        mesa = s.pkgs.unstable.mesa;
+      }).wrap;
 
   # Two features no real host enables (hm-ghostty and hm-pi). The zram tier of nixos-swap has
   # no host either and is covered by fixture hosts in tests/swap.nix.
@@ -52,12 +61,6 @@ let
   # host enables is the host's business — so the companion check below keeps this from going
   # vacuous on a host with no GUI feature at all.
   installed = installedIn cfg.home.packages;
-  wrappedOnce = pkg: let
-    ps = installed pkg;
-  in
-    ps
-    == []
-    || (lib.length ps == 1 && (lib.head ps).outPath != pkg.outPath);
 
   # Home Manager's own module set cannot be evaluated standalone (its
   # modules/default.nix needs the builder's `configuration` argument), and every
@@ -122,9 +125,12 @@ let
       (lib.hasInfix "kernel.yama.ptrace_scope" cfg.home.activation.bravePtraceHint.data
         && lib.hasInfix "sudo sysctl kernel.yama.ptrace_scope=1" cfg.home.activation.bravePtraceHint.data))
     (ck "this host installs at least one package from a feature derivation"
-      (lib.any (pkg: installed pkg != []) rawPkgs))
-    (ck "every package from a feature derivation is wrapped and on PATH exactly once"
-      (lib.all wrappedOnce rawPkgs))
+      (lib.any (pkg: installed pkg != [] || installed (graphicsWith pkg) != []) rawPkgs))
+    # Installation contract only: a feature package reaches PATH at most once. Whether a feature
+    # wraps its package is wrap.nix's contract (brave's wrap is the graphics helper, not nixGL),
+    # not pinned here.
+    (ck "every installed feature package reaches PATH exactly once"
+      (lib.all (pkg: let ps = installed pkg; in ps == [] || lib.length ps == 1) rawPkgs))
 
     # The two features no real host enables yet: pig lands on PATH unwrapped (a plain binary, not a
     # GPU app), ghostty lands wrapped exactly once.

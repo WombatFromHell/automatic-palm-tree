@@ -6,11 +6,29 @@
 # fixture cannot fake, and a patchelf failure fails the build itself rather than an assertion
 # here. `brave-browser` is faked faithfully: the deb ships it as a #!/bin/bash script, and a
 # script whose shebang still points at /bin/bash is a browser that will not start off NixOS.
+# The GL/VA/gbm/EGL/Vulkan pins live in lib/graphics.nix and land on a symlinkJoin'd layer
+# the feature home.nix composes around the package, so this fixture proves both layers: the
+# package wrapper keeps only deb-specific needs (scrubbed xdg-utils, driverLink, flags), and
+# the wrapped layer carries the five discovery pins into the same mesa the package rpath
+# lists. The pins are --set, not --set-default (a stale pin inherited from an old generation
+# must not outrank the new wrapper's), and the xdg-utils brave shells out to is a copy that
+# unsets all five, so xdg-open children never inherit them (handoff review items 2 and 3).
+# Declarative makeWrapper prefixes only, no --run script and no host library paths
+# (features/hm-brave/NOTES.md).
 #
 # Gated by tests/run.sh on the build's exit status, not on an evaluated value.
 let
   s = import ./support.nix;
-  inherit (s) pkgs unstablePackage;
+  inherit (s) pkgs unstablePackage lib;
+
+  # The production composition: hm-brave's home.nix wraps the package with the shared
+  # helper, against the same unstable mesa the package builds with.
+  graphicsWith = pkg:
+    ((import ../lib/graphics.nix {inherit lib;}) {
+      pkgs = pkgs.unstable;
+      mesa = pkgs.unstable.mesa;
+    }).wrap
+    pkg;
 
   # A real store ELF: patchelf needs real ELF bytes, and every patched file has to be one. It
   # also has to *run* after patchelf replaces its rpath with the browser's library list, which
@@ -72,16 +90,19 @@ let
     });
 
   plain = underTest {};
+  # The feature-composed layer: the package wrapped by lib/graphics.nix, as production wires it.
+  wrapped = graphicsWith plain;
   # Flags arrive from programs.chromium's override as one string. The `$(id)` and the quote are
   # the injection: substituted unescaped they execute at build time.
   flagged = underTest {commandLineArgs = "--password-store=basic --flag=$(id) --quote=\"x\"";};
 in
   pkgs.runCommand "brave-store-layout" {
-    dependsOn = [plain flagged];
+    dependsOn = [plain flagged wrapped];
     nativeBuildInputs = [pkgs.patchelf];
   } ''
     set -e
     P=${plain}
+    G=${wrapped}
     W=${flagged}
 
     # The app lives under opt/. bin/ entries are wrappers, not symlinks: they carry the GL
@@ -93,9 +114,74 @@ in
     test ! -L "$P/bin/brave-browser"
     grep -qa "$P/opt/brave.com/brave/brave" "$P/bin/brave"
     grep -qa "$P/opt/brave.com/brave/brave-browser" "$P/bin/brave-browser"
-    grep -qa xdg-utils "$P/bin/brave"
+    grep -qa xdg-utils-scrubbed "$P/bin/brave"
     # The GPU driver directory, which is what addDriverRunpath's setup hook hands the wrapper.
     grep -qa "${pkgs.addDriverRunpath.driverLink}/lib" "$P/bin/brave"
+    # The package layer must NOT carry the discovery pins: they live once in lib/graphics.nix,
+    # and a copy here would be a second definition to keep in sync (and a second mesa path).
+    for w in "$P/bin/brave" "$P/bin/brave-browser"; do
+      if grep -qaE 'LIBGL_DRIVERS_PATH|GBM_BACKENDS_PATH|LIBVA_DRIVERS_PATH|__EGL_VENDOR|VK_DRIVER_FILES' "$w"; then
+        echo "GPU pins duplicated into the package wrapper: $w"
+        exit 1
+      fi
+    done
+
+    # The wrapped layer carries all five, as absolute paths into the same mesa the package
+    # rpath lists. --set, not --set-default: after a flake bump, a long-lived process that
+    # inherited stale pins from the old generation must not outrank the new wrapper's pins
+    # (--set-default would let the stale value win; once that generation is GC'd the paths
+    # dangle and EGL falls back to software). A user override means editing the wrapper.
+    # Off NixOS, mesa's compile-time driver path (/run/opengl-driver) is absent, so discovery
+    # is pinned here instead of falling through to host scan dirs (/etc/glvnd,
+    # /usr/share/vulkan/icd.d). radeon_icd is AMD-only; the non-NixOS hosts are AMD-only.
+    M=${pkgs.unstable.mesa}
+    for w in "$G/bin/brave" "$G/bin/brave-browser"; do
+      grep -qaE "LIBGL_DRIVERS_PATH=[^ ]*$M/lib/dri" "$w"
+      grep -qaE "GBM_BACKENDS_PATH=[^ ]*$M/lib/gbm" "$w"
+      grep -qaE "LIBVA_DRIVERS_PATH=[^ ]*$M/lib/dri" "$w"
+      grep -qaE "__EGL_VENDOR_LIBRARY_FILENAMES=[^ ]*$M/share/glvnd/egl_vendor.d/50_mesa.json" "$w"
+      grep -qaE "VK_DRIVER_FILES=[^ ]*$M/share/vulkan/icd.d/radeon_icd.x86_64.json" "$w"
+    done
+    # The --set-default form (VAR falls back to an inherited value) would let a stale value win.
+    for w in "$G/bin/brave" "$G/bin/brave-browser"; do
+      for v in LIBGL_DRIVERS_PATH GBM_BACKENDS_PATH LIBVA_DRIVERS_PATH __EGL_VENDOR_LIBRARY_FILENAMES VK_DRIVER_FILES; do
+        if grep -qF "''${v}=\''${{v}-" "$w"; then
+          echo "--set-default (stale-inheritable) form for $v in $w"
+          exit 1
+        fi
+      done
+    done
+
+    # The xdg-open scrub: brave's PATH prefix points at a copy of xdg-utils whose wrapper
+    # unsets all five discovery pins, so xdg-open children never inherit them.
+    X=${plain.passthru.xdgUtilsScrubbed}
+    for v in LIBGL_DRIVERS_PATH GBM_BACKENDS_PATH LIBVA_DRIVERS_PATH __EGL_VENDOR_LIBRARY_FILENAMES VK_DRIVER_FILES; do
+      grep -qa "unset $v" "$X/bin/xdg-open"
+    done
+
+    # Behavioral, not just text: the scrub strips the var from xdg-open's children. xdg-open's
+    # generic mode honors $BROWSER and, with no default https handler in the sandbox, falls
+    # through to it; plain xdg-open would pass VK_DRIVER_FILES through, the scrubbed copy must not.
+    DUMP=$PWD/dump.sh
+    printf '#!${pkgs.stdenv.shell}\necho "[''${VK_DRIVER_FILES-ABSENT}]" > "$OUT"\n' > "$DUMP"
+    chmod +x "$DUMP"
+    rm -f "$PWD/leak.txt"
+    OUT="$PWD/leak.txt" VK_DRIVER_FILES=x BROWSER="$DUMP" \
+      "$X/bin/xdg-open" https://example.com >/dev/null 2>&1 || true
+    got=$(cat "$PWD/leak.txt" 2>/dev/null || echo NOT-RAN)
+    if [ "$got" != "[ABSENT]" ]; then
+      echo "scrubbed xdg-open leaked VK_DRIVER_FILES to child: $got"
+      exit 1
+    fi
+    # The layers compose: the outer wrapper execs the package's own wrapper, which execs the
+    # fixture app (`patch`).
+    "$G/bin/brave" --version | grep -q 'GNU patch'
+    for w in "$P/bin/brave" "$P/bin/brave-browser" "$G/bin/brave" "$G/bin/brave-browser"; do
+      if grep -qa -e '/usr/lib64' -e 'brave-host-va' "$w"; then
+        echo "host GL/VA paths leaked into $w"
+        exit 1
+      fi
+    done
     # The wrapper is compiled, so prove it runs: the fixture's app is `patch`.
     "$P/bin/brave" --version | grep -q 'GNU patch'
 

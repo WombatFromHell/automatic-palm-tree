@@ -71,6 +71,7 @@ let
   duplicateHosts = (hostsAt ./fixtures/duplicate).discoveredHosts;
   derivedNameHosts = (hostsAt ./fixtures/derivedname).discoveredHosts;
   rejectHosts = (hostsAt ./fixtures/reject).discoveredHosts;
+  gpuVendorHosts = (hostsAt ./fixtures/gpuvendor).discoveredHosts;
 
   # A host that lists a kernel feature AND pins the kernel in its own nixosModules file. The
   # module system would report "defined multiple times" with two store paths and no host name;
@@ -312,6 +313,15 @@ in {
     expectedError = {
       type = "ThrownError";
       msg = "The option `boot' does not exist";
+    };
+  };
+  # lib/graphics.nix pins one AMD Vulkan ICD; a host declaring a non-AMD gpuVendor must be
+  # rejected at evaluation time rather than silently shipping a hidden ICD.
+  testNonAmdGpuVendorThrows = {
+    expr = gpuVendorHosts.intel;
+    expectedError = {
+      type = "ThrownError";
+      msg = "AMD Vulkan ICD";
     };
   };
 

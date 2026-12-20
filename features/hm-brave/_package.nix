@@ -8,6 +8,7 @@
   gnupg,
   xdg-utils,
   lib,
+  pkgs,
   tackPins,
   pinnedAssetPlatform,
   commandLineArgs ? "",
@@ -24,6 +25,7 @@
   gtk3,
   libdrm,
   libgbm,
+  libglvnd,
   libnotify,
   libpulseaudio,
   libsecret,
@@ -42,6 +44,7 @@
   libxrender,
   libxscrnsaver,
   libxtst,
+  mesa,
   nspr,
   nss,
   pango,
@@ -53,6 +56,21 @@
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. Brave's release tag is `v<version>`,
   # so pins.toml declares the asset template and tag shape, and `tack update` moves the pin.
   pin = tackPins._meta.brave;
+
+  # xdg-open scrub: brave shells out to xdg-open through the wrapper's PATH prefix, so the
+  # copy it calls unsets the five discovery pins -- xdg-open children never inherit them.
+  # The variable list is the one definition in lib/graphics.nix (handoff review item 3).
+  graphics = (import ../../lib/graphics.nix {inherit lib;}) {inherit pkgs mesa;};
+  xdgUtilsScrubbed = pkgs.symlinkJoin {
+    name = "xdg-utils-scrubbed";
+    paths = [xdg-utils];
+    nativeBuildInputs = [makeWrapper];
+    postBuild = ''
+      for f in $out/bin/*; do
+        wrapProgram "$f" ${lib.concatMapStringsSep " " (v: "--unset ${v}") graphics.vars}
+      done
+    '';
+  };
 
   inherit (pin) version;
 
@@ -108,6 +126,7 @@ in
       gtk3
       libdrm
       libgbm
+      libglvnd
       libnotify
       libpulseaudio
       libsecret
@@ -126,6 +145,7 @@ in
       libxrender
       libxscrnsaver
       libxtst
+      mesa
       nspr
       nss
       pango
@@ -167,6 +187,13 @@ in
       cp -R opt "$out/opt"
       cp -R usr/share "$out/share"
 
+      # The GL/VA stack (mesa, libglvnd, libva) is in the rpath because brave dlopens it:
+      # nixpkgs' glibc loader never reads the host's ld.so.cache, so on non-NixOS hosts the
+      # host's own GL libs are unreachable anyway -- and useless even if exposed, because
+      # DT_RUNPATH is not transitive: the host libs' own deps (libdrm & co) resolve against
+      # their empty RUNPATH and die. nixpkgs' mesa/glvnd/va dirs are self-consistent (their
+      # RUNPATHs carry libdrm etc.) and contain no general-purpose libs, so nothing else gets
+      # shadowed. NixOS still prefers /run/opengl-driver/lib via the wrapper's LD_LIBRARY_PATH.
       rpath="${lib.makeLibraryPath ([stdenv.cc.cc] ++ finalAttrs.buildInputs)}"
       interp="$(cat "$NIX_CC/nix-support/dynamic-linker")"
 
@@ -195,14 +222,19 @@ in
       install -Dm644 "$out/opt/brave.com/brave/product_logo_128.png" \
         "$out/share/icons/hicolor/128x128/apps/brave-browser.png"
 
-      # Always wrapped, one code path: the GPU driver dir (/run/opengl-driver/lib on NixOS,
-      # nixGL's driver elsewhere) and xdg-utils belong in the environment whether or not
-      # flags are set. Both entry points carry the flags, because the launcher script execs the
-      # binary beside it rather than $out/bin/brave.
+      # Always wrapped, one code path: the scrubbed xdg-utils on PATH (brave shells out) and
+      # the NixOS driver link (inert off NixOS, where /run/opengl-driver does not exist; on
+      # NixOS it is the sanctioned driver dir). The driverLink entry is the only
+      # LD_LIBRARY_PATH manipulation here (a fixture asserts it is present). The GPU
+      # discovery pins (dri/gbm/VA/EGL/Vulkan) are deliberately NOT here: they live once in
+      # lib/graphics.nix, and the feature home.nix composes that helper around this package,
+      # so every wrapped GUI app shares one definition against one mesa pin. Both entry
+      # points carry the flags, because the launcher script execs the binary beside it
+      # rather than $out/bin/brave.
       for name in brave brave-browser; do
         makeWrapper "$out/opt/brave.com/brave/$name" "$out/bin/$name" \
           --prefix LD_LIBRARY_PATH : "${addDriverRunpath.driverLink}/lib" \
-          --prefix PATH : "${lib.makeBinPath [xdg-utils]}" \
+          --prefix PATH : "${lib.makeBinPath [xdgUtilsScrubbed]}" \
           ${addFlags}
       done
 
@@ -218,4 +250,7 @@ in
       sourceProvenance = [lib.sourceTypes.binaryNativeCode];
       platforms = [pinnedAssetPlatform];
     };
+    # The fixture (tests/brave-layout.nix) greps the scrubbed copy's wrapper text; exposing it
+    # here keeps one definition of the scrub instead of a second copy in the test.
+    passthru.xdgUtilsScrubbed = xdgUtilsScrubbed;
   })

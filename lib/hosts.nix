@@ -126,10 +126,17 @@
     autoModules = autoDiscoverModules isDir hostDir;
     evaluatedConfig = validateHost path (builtins.attrNames autoModules.homeModules);
     enrichedHost = enrichHost evaluatedConfig autoModules;
+    # lib/graphics.nix pins one AMD Vulkan ICD; a host that is not AMD would have that ICD
+    # hide the real one (and lose decode). Keyed on the host's declared gpuVendor so the
+    # AMD-only assumption fails loudly at evaluation time instead of shipping silently.
+    gpuVendorGuard =
+      if evaluatedConfig.gpuVendor == "amd"
+      then true
+      else throw "host '${name}' declares gpuVendor '${evaluatedConfig.gpuVendor}', but lib/graphics.nix pins a single AMD Vulkan ICD (radeon_icd.x86_64.json). Parameterize the ICD there for a non-AMD host, or set gpuVendor = \"amd\".";
   in
-    evaluatedConfig
-    // enrichedHost
-    // {inherit name;};
+    builtins.seq gpuVendorGuard (evaluatedConfig
+      // enrichedHost
+      // {inherit name;});
 
   # Hosts are keyed by their own name (`name` above, the same name `<user>@<host>`
   # uses), not by file name, so every public output agrees on one host name.

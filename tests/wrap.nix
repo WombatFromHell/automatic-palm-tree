@@ -1,6 +1,8 @@
-# The nixGL wrap around a derived package: active on a non-NixOS host, disabled on a NixOS
-# one. Eval-only — derivations are compared by outPath, never built (pathExists on a
-# derivation would force a build, so store-layout facts live in tests/appdir.nix instead).
+# The nixGL wrap around a derived package: active on a non-NixOS host, disabled on a NixOS one —
+# except hm-brave, which opts out of nixGL entirely (its wrap is lib/graphics.nix, composed in
+# the feature home.nix on both hosts); zed and ghostty remain the nixGL-wrapped examples.
+# Eval-only — derivations are compared by outPath, never built (pathExists on a derivation would
+# force a build, so store-layout facts live in tests/appdir.nix instead).
 let
   s = import ./support.nix;
   inherit (s) lib ck suite unstablePackage;
@@ -17,6 +19,13 @@ let
   # The derivation before the wrap, called the way production does (support.nix's rawFeaturePkgs):
   # tackPins comes from the overlay, and hm-brave reads pkgs.unstable.
   raw = s.rawFeaturePkgs;
+  # The production wrap hm-brave's home.nix composes, for the exact-artifact assertion below.
+  graphicsWith =
+    ((import ../lib/graphics.nix {inherit lib;})
+      {
+        pkgs = s.pkgs.unstable;
+        mesa = s.pkgs.unstable.mesa;
+      }).wrap;
 
   # hm-brave wraps its bin entries unconditionally, so flags are the only difference between
   # this derivation and the raw one.
@@ -58,7 +67,10 @@ let
   featureNames = map (n: raw.${n}.pname) names;
 
   # Identity or a distinct derivation, per feature, on one side.
-  side = cfg: wrapped: lib.all (n: ((pkgOf cfg).${n}.outPath != raw.${n}.outPath) == wrapped) names;
+  side = cfg: wrapped: ns: lib.all (n: ((pkgOf cfg).${n}.outPath != raw.${n}.outPath) == wrapped) ns;
+  # The nixGL wrap contract applies to the wrapped examples only; brave's wrap is the graphics
+  # helper, asserted separately below on both hosts.
+  nonBrave = lib.filter (n: n != "brave") names;
 in
   suite "wrap" [
     # Both disable paths are asserted, so the identity check cannot pass vacuously: hm-nixgl
@@ -74,14 +86,24 @@ in
     (ck "wrapGpu is identity on a NixOS host"
       (lib.all (n: (nixosHost.lib.nixGL.wrapGpu raw.${n}).outPath == raw.${n}.outPath) names))
 
-    (ck "every wrapped package is used unwrapped on a NixOS host" (side nixosHost false))
+    (ck "every wrapped package is used unwrapped on a NixOS host" (side nixosHost false nonBrave))
 
     # The wrapping branch must produce a different derivation and keep the package's identity,
     # or the program options would read resources from a path that does not exist.
     (ck "wrapGpu returns a distinct derivation on a non-NixOS host"
       (lib.all (n: (standalone.lib.nixGL.wrapGpu raw.${n}).outPath != raw.${n}.outPath) names))
 
-    (ck "every wrapped package is wrapped on a non-NixOS host" (side standalone true))
+    # zed + ghostty still nixGL-wrap. Asserted per feature so the branch is a real check.
+    (ck "zed and ghostty are wrapped on a non-NixOS host"
+      (lib.all (n: (pkgOf standalone).${n}.outPath != raw.${n}.outPath) ["zed" "ghostty"]))
+
+    # hm-brave opts out of nixGL; its package is the exact graphics-wrapped artifact on both
+    # hosts (the helper is host-independent). If a nixGL wrap were ever composed back in, the
+    # outPath would differ from this.
+    (ck "hm-brave is graphics-wrapped, not nixGL-wrapped, on both hosts"
+      ((pkgOf standalone).brave.outPath
+        == (graphicsWith raw.brave).outPath
+        && (pkgOf nixosHost).brave.outPath == (graphicsWith raw.brave).outPath))
 
     # The house helper must be Home Manager's wrapper, not a hardcoded one: it delegates to
     # lib.nixGL.wrap, which is the function Home Manager picks from defaultWrapper below.
@@ -104,11 +126,11 @@ in
 
     # The commandLineArgs override is an option value, so the branch is asserted as one: the
     # flag reaches programs.chromium and the overridden package keeps its identity. Wrapped vs
-    # plain is carried by the checks above (the package option is a distinct derivation here,
-    # identity on the NixOS side), because a wrapper keeps pname and version - names alone
+    # plain is carried by the checks above (zed/ghostty's package options are distinct here,
+    # brave's is the graphics artifact on both sides), because a wrapper keeps pname and version -
     # cannot tell them apart, and reading finalPackage.outPath forces Home Manager's whole
     # chromium override chain (~300MB on top of Brave's dependency closure).
-    (ck "programs.chromium applies the commandLineArgs override to a wrapped package"
+    (ck "programs.chromium applies the commandLineArgs override to the package"
       (lib.head standalone.programs.chromium.commandLineArgs
         == "--password-store=basic"
         && (finalBrave standalone).pname == raw.brave.pname

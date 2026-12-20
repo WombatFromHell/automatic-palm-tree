@@ -50,7 +50,9 @@ tests/configs.nix checks 33
 tests/home.nix checks 24
 tests/mounts.nix checks 8
 tests/outputs.nix checks 15
-tests/wrap.nix checks 15
+# 15 -> 16: hm-brave opts out of nixGL (host GL); wrap.nix now pins brave's identity alongside the
+# zed/ghostty wrap, one check more.
+tests/wrap.nix checks 16
 # 9 -> 10: the floor was set one short of what the suite counts; floors ratchet up, so the ledger
 # moves with the suite.
 tests/ccache.nix checks 10
@@ -60,7 +62,7 @@ tests/dsh.nix attrs 8
 tests/iets.nix attrs 8
 tests/filesystems.nix attrs 54
 # 52 -> 53: c75077a added testHostRecordWithoutSystemDerivesDefault; the ledger never moved.
-tests/loader.nix attrs 53
+tests/loader.nix attrs 54
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
 # 15 -> 14: testBraveDerivationReadsTheResolver was a value snapshot of the pinned version, already

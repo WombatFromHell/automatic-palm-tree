@@ -6,8 +6,21 @@
 }: let
   cfg = config.features.brave-browser;
   basePackage = pkgs.unstable.callPackage ./_package.nix {};
-
-  bravePackage = config.lib.nixGL.wrapGpu basePackage;
+  # GPU driver discovery is one shared definition (lib/graphics.nix), pinned to the same
+  # unstable mesa basePackage builds against -- see the helper's contract and NOTES.md.
+  graphics =
+    (import ../../lib/graphics.nix {inherit lib;})
+    {
+      pkgs = pkgs.unstable;
+      mesa = pkgs.unstable.mesa;
+    };
+  # HM's chromium module calls `package.override` when commandLineArgs is set (our
+  # passwordStore path), and a symlinkJoin'd wrapper has no `override`. Re-compose the
+  # graphics layer over every override so it always sits on the final base package.
+  bravePackage = let
+    wrap = p: graphics.wrap p // {override = f: wrap (p.override f);};
+  in
+    wrap basePackage;
 in {
   options.features.brave-browser = {
     enable = lib.mkEnableOption "Privacy-oriented browser for Desktop and Laptop, built on Chromium" // {default = true;};
@@ -25,8 +38,10 @@ in {
     };
   };
   config = lib.mkIf cfg.enable {
-    # programs.chromium installs cfg.finalPackage into home.packages itself, so adding
-    # bravePackage here would put the same store path on PATH twice.
+    # programs.chromium installs cfg.finalPackage into home.packages itself, so adding basePackage
+    # here would put the same store path on PATH twice. No nixGL and no host libs: the package
+    # carries the nixpkgs GL/VA stack in its rpath, and the graphics helper pins driver
+    # discovery to the same mesa -- see NOTES.md.
     programs.chromium = {
       enable = true;
       package = bravePackage;
