@@ -102,11 +102,19 @@ url = "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{vers
 type = "fixed"
 tag = "v{version}"
 
+# The fork's release asset, not a source tree: the tag names the release and its suffix names the
+# commit it was built from, and the lock's sha256 is the zip's bytes, so url plus hash is the
+# whole identity of what ships. unpack = "file" keeps the download as the zip itself; the
+# derivation unpacks it (the features/hm-dsh shape). The tag's suffix is a named placeholder, so
+# `tack update yazi` tracks the newest tag of the v{version}-{commit} line -- newest version first,
+# ties within the top ten by commit date, first whose asset is actually served. The placeholder
+# matches any alphanumeric suffix, not just a six-digit shortcode: the served-asset check and the
+# fork's tagging discipline are what keep discovery on its release line.
 [inputs.yazi]
-url = "github:rylos/yazi?rev=5d3800e6abcc0b924daaca0cf0c33ebab26fc97c"
-type = "fetch"
-fetch_mode = "build"
-frozen = "5d3800e6abcc0b924daaca0cf0c33ebab26fc97c"
+url = "https://github.com/WombatFromHell/yazi-enhanced/releases/download/v{version}-{commit}/yazi-x86_64-unknown-linux-musl.zip"
+type = "fixed"
+unpack = "file"
+tag = "v{version}-{commit}"
 
 [inputs.ank]
 url = "https://github.com/haksolot/ank/releases/download/{tag}/ank-{version}-x86_64-unknown-linux-musl.tar.gz"

@@ -4,9 +4,7 @@
 # attribute rather than a separate file. Nothing here builds a real package: the exceptions are
 # tests/appdir.nix, which builds a synthetic AppDir fixture and downloads nothing,
 # tests/shellwrap.nix, which builds the two writeShellApplication wrappers so nixpkgs' shellcheck
-# runs on the text that ships, tests/yazi-install.nix, which unpacks the pinned yazi sources
-# and re-runs their postInstall — nothing compiles and no crate is fetched; the archive (~15 MB)
-# plus installShellFiles and imagemagick are what it pulls, and tests/pinned-release.nix, which
+# runs on the text that ships, and tests/pinned-release.nix, which
 # builds modules/packages/pinned-release.nix over a stub asset this file writes.
 #
 # The drive tier -- tests/terraform.bats on real filesystems and the VM fixture host -- is NOT run by
@@ -241,7 +239,7 @@ rm -rf "$serial"
 # scope, so a ballooning suite is killed by the cap instead of swapping the machine, and a failing
 # suite still prints its own diff while the others keep running (nix's exit status is the verdict).
 #
-# home/mounts/wrap force a host config and outputs forces the flake outputs. The nine builds check
+# home/mounts/wrap force a host config and outputs forces the flake outputs. The eight builds check
 # what a derivation puts in its $out, which is not an evaluated value: appdir re-runs
 # hm-ghostty's real installPhase against a synthetic AppDir (src is a placeholder, so no AppImage is
 # ever fetched); dsh-appdir re-runs hm-dsh's real installPhase over a synthetic AppDir (src is
@@ -250,7 +248,6 @@ rm -rf "$serial"
 # synthetic .deb built by dpkg-deb, where a copy of a store ELF stands in for the patched binary
 # (patchelf needs real ELF bytes); brave-pin mocks the fixed pins and runs verify.sh;
 # shellwrap is the shipped writeShellApplication text, which writeShellApplication shellchecks;
-# yazi-install unpacks the real pinned sources and re-runs hm-yazi's real postInstall;
 # pinned-release builds modules/packages/pinned-release.nix over a stub asset it writes itself;
 # iets-classic builds features/hm-iets/_classic.nix over a stub nix and asserts the PATH layout.
 # polystrata-router runs hm-polystrata's shipped fragment writer over stub run configs and checks the YAML it lands: text assertions cannot see a jq syntax error inside the quoted program.
@@ -259,7 +256,7 @@ rm -rf "$serial"
 # and asserts nothing, so it is not run. methyl-test joins as its own job: it ships no Home Manager
 # generation, so its checks read a config none of the other hosts' checks can share.
 #
-# The lane is split by what the command does. The nine fixture builds are the smallest jobs
+# The lane is split by what the command does. The eight fixture builds are the smallest jobs
 # (0.3-1.65s, <=423MB) and were holding slots behind 736-1004MB evals, so they go first, inside
 # their own subshell: `jobs -r` cannot see a subshell's jobs, so the heavy lane's throttle never
 # counts them, and each build still gets its own scope and its own verdict line. The heavy eval
@@ -282,7 +279,6 @@ wave_jobs=(
   "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link -f tests/brave-pin.nix"
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link -f tests/shellwrap.nix"
   "polystrata-router|tests/polystrata-router.nix [fragment writer smoke]|nix build --no-link -f tests/polystrata-router.nix"
-  "yazi-install|tests/yazi-install.nix [postInstall fixture]|nix build --no-link -f tests/yazi-install.nix"
   "configs-methyl|tests/configs.nix [methyl]|env TEST_HOST=methyl nix eval --impure --file tests/configs.nix"
   "configs-methyl-nixos|tests/configs.nix [methyl-nixos]|env TEST_HOST=methyl-nixos nix eval --impure --file tests/configs.nix"
   "configs-propyl|tests/configs.nix [propyl]|env TEST_HOST=propyl nix eval --impure --file tests/configs.nix"

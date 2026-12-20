@@ -146,8 +146,8 @@ in {
   };
 
   # Version comes off the lock, read through the package set the way production reads it. Only
-  # `drvAttrs.version` is forced, because forcing `outPath` would fetch the crate set behind
-  # Cargo.lock (tests/ank.nix is the same reasoning).
+  # `drvAttrs.version` is forced, because forcing `outPath` would fetch the asset behind the pin
+  # (tests/ank.nix is the same reasoning).
   testMigratedDerivationsReadTheirVersionFromTheLock = {
     expr = map (n: (featurePackage n).drvAttrs.version) migrated;
     expected = map lockVersion migrated;

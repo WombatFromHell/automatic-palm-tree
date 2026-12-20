@@ -1,102 +1,54 @@
 {
   lib,
+  stdenv,
+  unzip,
   tackPins,
   pinnedAssetPlatform,
-  unstable,
 }: let
-  # The pin lives in .tack/pins.toml and .tack/pins.lock.json. pins.toml freezes the commit by rev,
-  # so nothing here auto-discovers a newer one.
+  # The pin lives in .tack/pins.toml and .tack/pins.lock.json: a release asset rather than a
+  # source tree, so the tag names the release (its suffix is the commit it was built from) and
+  # the lock's sha256 is the zip's bytes. Nothing here auto-discovers a newer one.
   pin = tackPins._meta.yazi;
-
-  # The fork's tree, plus the man pages, which upstream publishes in a separate repository
-  # (same rev nixpkgs pins for its own yazi).
-  codeSrc = tackPins.yazi;
-  manSrc = unstable.yazi-unwrapped.passthru.srcs.man_src;
-
-  # `.cargo/config.toml` aliases `cargo xtask` to the workspace's `yazi-build` member, which is
-  # how the fork builds; the archive carries it, so the alias resolves.
-  buildPhase = ''
-    runHook preBuild
-    cargo xtask build --target ${unstable.stdenv.hostPlatform.rust.rustcTarget}
-    runHook postBuild
-  '';
 in
-  unstable.rustPlatform.buildRustPackage (finalAttrs: {
+  # The fork ships static musl binaries, so nothing compiles and nothing is patchelf'd: the zip
+  # is unpacked and the two executables copied. The nixpkgs wrapper still supplies the helper
+  # binaries yazi shells out to and the wrapping (see ./home.nix).
+  stdenv.mkDerivation {
     pname = "yazi";
-    # The commit is the version; the archive carries no tag to read.
-    version = pin.rev;
-    inherit buildPhase;
+    # The version the lock names for the release, not the commit the tag suffix carries.
+    inherit (pin) version;
+    src = tackPins.yazi;
 
-    srcs = [
-      codeSrc
-      manSrc
-    ];
-    # tack hands back the unpacked tree under a dir named "source"; the sibling man_src dir is the
-    # second entry, so the root has to be named here rather than inferred.
-    sourceRoot = "source";
+    nativeBuildInputs = [unzip];
 
-    # Cargo.lock pins git sources (the fork's ratatui/termwiz), so the crate set comes from the
-    # lock file — every crate and git rev is fixed by it, which is why there is no cargoHash here.
-    cargoLock = {
-      lockFile = "${codeSrc}/Cargo.lock";
-      allowBuiltinFetchGit = true;
-    };
+    # unpack = "file" hands back the raw download, so the derivation unzips itself -- the same
+    # shape as features/hm-dsh. -j flattens the release's one top directory, whose name carries
+    # the target triple and moves with every rebuilt asset.
+    phases = ["unpackPhase" "installPhase"];
+    unpackPhase = ''unzip -j "$src"'';
 
-    env = {
-      VERGEN_GIT_SHA = pin.rev;
-      # No git metadata in the store, so vergen reads these; the fork defaults the date to epoch.
-      VERGEN_BUILD_DATE = "1970-01-01";
-      CARGO_NET_OFFLINE = "true";
-      CARGO_PROFILE_RELEASE_LTO = "thin";
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "4";
-      CARGO_PROFILE_RELEASE_DEBUG = "0";
-      CARGO_PROFILE_RELEASE_STRIP = "symbols";
-      RUSTONIG_SYSTEM_LIBONIG = true;
-    };
-
-    # The fork's crate graph pulls in onig_sys; link system oniguruma (the nixpkgs onig convention).
-    # oniguruma goes in buildInputs, not nativeBuildInputs: the pkg-config wrapper builds
-    # PKG_CONFIG_PATH from buildInputs, and that is what the onig_sys build script probes.
-    buildInputs = [
-      unstable.rust-jemalloc-sys
-      unstable.oniguruma
-    ];
-
-    nativeBuildInputs = [
-      unstable.installShellFiles
-      unstable.imagemagick
-      unstable.llvmPackages.bintools
-      unstable.pkg-config
-    ];
-
-    postInstall = ''
-      installShellCompletion --cmd yazi \
-        --bash ./assets/completions/yazi.bash \
-        --fish ./assets/completions/yazi.fish \
-        --zsh  ./assets/completions/_yazi
-
-      installShellCompletion --cmd ya \
-        --bash ./assets/completions/ya.bash \
-        --fish ./assets/completions/ya.fish \
-        --zsh  ./assets/completions/_ya
-
-      for RES in 16 24 32 48 64 128 256; do
-        mkdir -p $out/share/icons/hicolor/"$RES"x"$RES"/apps
-        magick assets/logo.png -resize "$RES"x"$RES" $out/share/icons/hicolor/"$RES"x"$RES"/apps/yazi.png
-      done
-
-      installManPage ../${manSrc.name}/yazi{.1,-config.5}
-
-      mkdir -p $out/share/applications
-      install -m644 assets/yazi.desktop $out/share/applications/
+    installPhase = ''
+      mkdir -p $out/bin
+      install -m755 yazi $out/bin/yazi
+      install -m755 ya $out/bin/ya
+      # The asset carries the MIT LICENSE beside the binaries; share/licenses/<pname> is where
+      # hm-ank and hm-pi put theirs. -D also creates share/, which the nixpkgs wrapper symlinks
+      # next to the binaries -- the asset carries no other share payload.
+      install -Dm644 LICENSE $out/share/licenses/yazi/LICENSE
     '';
 
     meta = {
-      description = "Blazing fast terminal file manager written in Rust, based on async I/O (rylos/yazi fork build)";
-      homepage = "https://github.com/rylos/yazi";
+      description = "Blazing fast terminal file manager written in Rust, based on async I/O (yazi-enhanced fork release)";
+      homepage = "https://github.com/WombatFromHell/yazi-enhanced";
+      downloadPage = "https://github.com/WombatFromHell/yazi-enhanced/releases";
+      changelog = "https://github.com/WombatFromHell/yazi-enhanced/releases";
       license = lib.licenses.mit;
+      # The nixpkgs wrapper inherits meta.maintainers from this package; the fork has no nixpkgs
+      # maintainer entry, so the list stays empty rather than naming someone nixpkgs cannot resolve.
+      maintainers = [];
       mainProgram = "yazi";
       platforms = [pinnedAssetPlatform];
       priority = 4; # prefer this override to the nixpkgs variant
+      sourceProvenance = [lib.sourceTypes.binaryNativeCode];
     };
-  })
+  }

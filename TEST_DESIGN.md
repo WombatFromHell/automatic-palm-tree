@@ -33,8 +33,6 @@ deliberate, and each proves something an eval cannot see:
   (`credsctl`, xilo's wrapper), taken from the feature modules that ship them rather
   than re-declared here, so nixpkgs' shellcheck runs on the text that ships, and the guard cannot
   pass while a module ships something the suites never exercised.
-- `tests/yazi-install.nix` — unpacks the two pinned yazi sources and re-runs their real
-  `postInstall`, so the assertion is about the revision actually pinned.
 
 `tests/terraform.bats` is the only **byte-level** proof, and it belongs to the drive tier rather than
 the default gate: `tests/run.sh --drive` runs it (verifier `drivegate`), against real `mkfs`,
@@ -50,7 +48,7 @@ flowchart TD
   R --> DV["nix develop resolves tack, disk and parallel tools<br/>curl jq nix bats parallel shellcheck shfmt nix-unit gnupg tack<br/>+ sfdisk blkid mkfs.vfat mkfs.ext4 mcopy"]
   N --> U["tests/suite.nix<br/>nix-unit test* attributes in one process<br/>filesystems, package-flags, ank, dsh, iets, piweb, pins, caches, warnings,<br/>ptrace, niri-watcher, swap, oomd, strata, llamaswap, llama, loader + tripwires;<br/>a failing attribute prints its own diff<br/>skip when nix-unit is absent from the devShell"]
   N --> G["eval suites, one process each<br/>tests/home.nix, mounts.nix, outputs.nix, wrap.nix<br/>via nix eval --impure --file"]
-  N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, dsh-appdir, pinned-release, brave-layout, brave-pin, shellwrap, yazi-install"]
+  N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, dsh-appdir, pinned-release, brave-layout, brave-pin, shellwrap"]
   N --> C["configs.nix, one host per process<br/>TEST_HOST = methyl | methyl-nixos | propyl"]
   R --> M["bootstrap.sh mocked rebuild<br/>stub sudo + stub nixos-rebuild report their own cgroup:<br/>the scope wrap is observed, not grepped; plus the no-user-bus fallback"]
   R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>strata-server (the server wrapper's argv against a stubbed store runner),<br/>floors, ci, nix-eval, brave-verify (Brave's vendored checksum proof,<br/>real gpg, throwaway keypairs), dsh-verify (the release's SHA256SUMS.txt<br/>against a throwaway asset)<br/>skip when bats is absent"]
@@ -249,7 +247,6 @@ flowchart LR
   S --> AP["tests/appdir.nix<br/>fixture build, not an eval"]
   S --> PR["tests/pinned-release.nix<br/>fixture build over a stub release asset<br/>the helper's install check is the assertion"]
   S --> BL["tests/brave-layout.nix<br/>fixture build over a synthetic rpm payload"]
-  S --> YZ["tests/yazi-install.nix<br/>fixture build over the pinned yazi sources"]
   S --> SW["tests/shellwrap.nix<br/>fixture build of credsctl + xilo-wrapped, taken from<br/>the feature modules that ship them<br/>the build's exit status is the shellcheck, and the marker-substituted<br/>wrapper it produces is what tests/xilo.bats drives"]
   S --> SU["tests/suite.nix<br/>nix-unit attrset merged from the value-tier files (filesystems,<br/>package-flags, ank, dsh, iets, piweb, pins, caches, warnings, ptrace,<br/>niri-watcher, swap, oomd, strata, llamaswap, llama, loader), plus tripwires<br/>that make an empty suite file impossible to pass vacuously"]
   SU --> L
@@ -398,9 +395,6 @@ flowchart TD
   end
   subgraph brave["brave-layout.nix — fixture build"]
     BR1["features/hm-brave/_package.nix's real installPhase over a synthetic rpm payload:<br/>the app lands under opt/, bin/ symlinks to it (Home Manager's programs.chromium reads<br/>programs.chromium.package, so a broken symlink is a browser that will not start), the two<br/>desktop entries move to share/ and lose the rpm's absolute Exec, the icon goes where the<br/>desktop search paths look, and the rpm's usr/ is gone. The payload's binaries are copies of<br/>a store ELF because patchelf refuses a text file — the one thing the fixture cannot fake"]
-  end
-  subgraph yazi["yazi-install.nix — fixture build"]
-    YZ1["features/hm-yazi/_package.nix's real postInstall over the two pinned sources:<br/>buildPhase and installPhase replaced and every Rust input dropped, so nothing<br/>compiles and no crate is fetched — completion files land in share/ from the<br/>revision actually pinned, which is what a bump would break"]
   end
   subgraph shellwrap["shellwrap.nix — fixture build"]
     SW1["credsctl.sh and xilo.sh wrapped exactly as the feature modules ship<br/>them — taken from the modules, not re-declared, so a module that ships something<br/>else fails here: writeShellApplication's checkPhase is the assertion, xilo's store<br/>path is a placeholder so nothing upstream is fetched, and the built output is grepped<br/>for the substituted marker. runtimeInputs are asserted too — jq, sops, age and<br/>ssh-to-age for credsctl, and no askpass helper among them, since<br/>ssh-to-age never reads SSH_ASKPASS"]
@@ -611,7 +605,7 @@ flowchart TD
   N --> N6["other architectures: every host is x86_64-linux,<br/>so the per-system pin boundaries are not exercised"]
   N --> N7["assertion text: NixOS assertions are data on .config.assertions,<br/>they never throw at eval, so we assert the collected list"]
   N --> N8["warnings observed at eval: they go to the CLI, not into a derivation log.<br/>The build tier fails them via modules/warnings-gate.nix"]
-  N --> N9["store layouts beyond the three proven: hm-ghostty's AppDir, hm-brave's rpm<br/>and hm-yazi's completion layout. ank, piweb, xilo, zed, dmemcg, korthos,<br/>lsfg and pig unpack real vendor assets whose fixture would have to download<br/>them; each checks its own layout at build time through installCheckPhase"]
+  N --> N9["store layouts beyond the two proven: hm-ghostty's AppDir and hm-brave's rpm.<br/>ank, piweb, xilo, yazi, zed, dmemcg, korthos,<br/>lsfg and pig unpack real vendor assets whose fixture would have to download them"]
 ```
 
 The `features/*/_package.nix` derivations are covered on their **input** side by
@@ -619,10 +613,9 @@ The `features/*/_package.nix` derivations are covered on their **input** side by
 version a migrated derivation reads, and the bytes the three Brave pins carry. What a derivation then does
 with that asset is build-tier: `tests/appdir.nix` proves hm-ghostty's relocation by re-running its
 installPhase over a synthetic AppDir, `tests/brave-layout.nix` proves hm-brave's rpm layout by
-re-running its installPhase over a synthetic rpm payload, `tests/yazi-install.nix` proves hm-yazi's
-completion, man and icon layout by re-running its postInstall over the sources actually pinned, and
-the wrap is proven at eval by `tests/wrap.nix`. The rest (`hm-ank`, `hm-piweb`,
-`hm-xilo`, `hm-zed`, `nixos-dmemcg`, `nixos-korthos`, `nixos-lsfg`, `hm-pi`) unpack assets
+re-running its installPhase over a synthetic rpm payload, and the wrap is proven at eval by
+`tests/wrap.nix`. The rest (`hm-ank`, `hm-piweb`, `hm-xilo`, `hm-yazi`, `hm-zed`,
+`nixos-dmemcg`, `nixos-korthos`, `nixos-lsfg`, `hm-pi`) unpack assets
 whose fixture would have
 to download them, so they stay input-side only; hm-pi additionally stamps on `pig version` and runs
 its `pi` wrapper in its own `installCheckPhase`, so a wrong asset, or a wrapper that does not move

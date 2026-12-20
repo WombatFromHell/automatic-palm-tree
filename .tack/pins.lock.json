@@ -30,7 +30,7 @@
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos/2b58843114047c298284b21a738a7dcdf6317851",
     "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
-    "yazi": "github:rylos/yazi?rev=5d3800e6abcc0b924daaca0cf0c33ebab26fc97c",
+    "yazi": "https://github.com/WombatFromHell/yazi-enhanced/releases/download/v{version}-{commit}/yazi-x86_64-unknown-linux-musl.zip",
     "zed": "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
   },
   "ank": {
@@ -322,17 +322,12 @@
     "version": "2.0.5"
   },
   "yazi": {
-    "type": "github",
-    "owner": "rylos",
-    "repo": "yazi",
-    "rev": "5d3800e6abcc0b924daaca0cf0c33ebab26fc97c",
-    "narHash": "sha256-H30QmE+/zzrkpCPXfxbYwXBwbJuSpyP8yUqdeinwlvg=",
-    "lastModified": 1794868321,
-    "archive": {
-      "hash": "sha256-RlMcTwAS7nrrgEmHTBWyO/izSs6k/C1Uir4PlcSnrPY=",
-      "outHash": "sha256-4Ekd4L/Zk82FVJXfQ88ihcQiBogtECj1ope1bzHSubQ="
-    },
-    "public": true
+    "type": "fixed",
+    "url": "https://github.com/WombatFromHell/yazi-enhanced/releases/download/v26.9.1-462e26/yazi-x86_64-unknown-linux-musl.zip",
+    "sha256": "sha256-784RVtY8lp23BZU5G5KPTx2j6aHMV4i35fnr6KDp2r8=",
+    "unpack": "file",
+    "tag": "v26.9.1-462e26",
+    "version": "26.9.1"
   },
   "zed": {
     "type": "fixed",

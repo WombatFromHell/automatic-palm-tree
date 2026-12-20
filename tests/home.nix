@@ -151,12 +151,13 @@ let
         && lib.hasInfix " version | grep -q" pig.drvAttrs.installCheckPhase
         && !(lib.hasInfix "--version" pig.drvAttrs.installCheckPhase)))
 
-    # The pinned fork build is what the program module installs. The upstream wrapper inherits
-    # pname/version from the unwrapped package, so `version` reads back as the pinned commit.
-    # Only `version` is forced: forcing outPath would fetch the crate set behind Cargo.lock.
-    (ck "programs.yazi installs the pinned fork build"
+    # The pinned release build is what the program module installs. The upstream wrapper inherits
+    # pname/version from the unwrapped package, so `version` reads back as the version the lock
+    # names for the release. Only `version` is forced: forcing outPath would fetch the zip behind
+    # the pin.
+    (ck "programs.yazi installs the pinned release build"
       (cfg.programs.yazi.enable
-        && (cfg.programs.yazi.package.version == s.pkgs.tackPins._meta.yazi.rev)))
+        && (cfg.programs.yazi.package.version == s.pkgs.tackPins._meta.yazi.version)))
 
     # The CLI reaches PATH through home.packages, exactly once, carrying the tag version the lock
     # version. This is the `~/.cargo/bin` promise in eval form: the package is a store derivation,

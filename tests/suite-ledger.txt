@@ -2,7 +2,7 @@
 # kind is assert (an assert_* call in a bats suite), checks (a ck "…" call in an eval-tier suite)
 # or attrs (a test* attribute run by nix-unit). Floors are the counts measured today and ratchet up
 # only: deleting a check is a deliberate edit to this file, so it shows up in the diff.
-# Build suites (appdir, pinned-release, brave-layout, brave-pin, shellwrap, yazi-install) are absent
+# Build suites (appdir, pinned-release, brave-layout, brave-pin, shellwrap) are absent
 # on purpose -- they assert by throwing inside a build, so there is no count to floor.
 tests/bootstrap.bats assert 23
 tests/build-harness.bats assert 6
