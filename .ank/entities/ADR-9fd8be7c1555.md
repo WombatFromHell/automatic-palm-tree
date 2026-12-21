@@ -5,7 +5,7 @@ slug: hm-nixgl-is-deprecated-gui-gpu-discovery-comes-f
 title: "hm-nixgl is deprecated: GUI GPU discovery comes from lib/graphics.nix or the host's own mesa, and nixGL is deleted when its consumers hit zero"
 created: 2026-12-21T02:11:13Z
 author: josh@methyl-bazzite
-status: proposed
+status: accepted
 scope:
   - lib/graphics.nix
   - hosts/methyl-base/standalone.nix
@@ -15,8 +15,13 @@ scope:
 constraint: |
   No host adopts hm-nixgl newly; a GUI feature package gets GPU driver discovery from lib/graphics.nix (five --set pins over a stack that resolves nixpkgs mesa through its RUNPATH) or unwrapped from the host's own mesa, and hm-nixgl plus its wrap-test branch are deleted once its last consumer migrates.
 supersedes: ADR-ce747878a9fb
+ratified: f05dc7533899
+anchor: f5e56bde83da31ff46d348bc9d32cfde1e337653
+verified:
+  - by: josh@methyl-bazzite
+    at: 2026-12-21T02:12:29Z
 schema: 4
-version: 1
+version: 2
 ---
 
 nixGL is the repo's retired GPU route for non-NixOS hosts. Evidence per consumer, read from the tree:

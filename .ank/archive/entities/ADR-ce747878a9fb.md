@@ -5,7 +5,7 @@ slug: nixgl-supplies-gpu-drivers-only-where-the-host-h
 title: nixGL supplies GPU drivers only where the host has none
 created: 2026-11-04T16:49:27Z
 author: josh@methyl-bazzite
-status: accepted
+status: superseded
 scope:
   - features/hm-nixgl/home.nix
   - modules/defaults/home-manager.nix
@@ -17,7 +17,7 @@ verified:
   - by: WombatFromHell@users.noreply.github.com
     at: 2026-11-04T18:06:15Z
 schema: 4
-version: 2
+version: 3
 ---
 
 Setting packages on a NixOS host pulls foreign Mesa into the system closure, so packages is null
