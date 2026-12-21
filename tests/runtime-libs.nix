@@ -51,4 +51,19 @@ in
     # name that rots in any _libs.nix fails here rather than at the next deploy.
     (ck "every _libs inventory resolves in its build set"
       (lib.all (i: lib.all (d: lib.isDerivation d) (lib.attrVals i.names i.p)) inventories))
+    # The tie between the two modules: the mesa lib/graphics.nix pins is the mesa this package's
+    # rpath carries, so the drivers it names resolve against the libraries the browser dlopens.
+    # Both read pkgs.unstable.mesa, and neither may name another.
+    (ck "the graphics pins name the mesa this package's rpath carries"
+      (let
+        mesaLib = "${lib.getOutput "lib" p.mesa}";
+        toks = lib.strings.splitString ":" (lib.makeLibraryPath ([p.stdenv.cc.cc] ++ resolved));
+        g = core.graphics "amd";
+        pins = [
+          g.env.LIBGL_DRIVERS_PATH
+          g.env.GBM_BACKENDS_PATH
+          g.env.__EGL_VENDOR_LIBRARY_FILENAMES
+        ];
+      in
+        lib.all (v: lib.hasPrefix mesaLib v) pins && lib.any (t: lib.hasPrefix mesaLib t) toks))
   ]

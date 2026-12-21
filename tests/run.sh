@@ -251,6 +251,7 @@ rm -rf "$serial"
 # pinned-release builds modules/packages/pinned-release.nix over a stub asset it writes itself;
 # iets-classic builds features/hm-iets/_classic.nix over a stub nix and asserts the PATH layout.
 # polystrata-router runs hm-polystrata's shipped fragment writer over stub run configs and checks the YAML it lands: text assertions cannot see a jq syntax error inside the quoted program.
+# graphics-smoke runs the real Vulkan loader against the mesa the table pins, so the pins are proven to steer driver discovery (and to replace it, not join it) rather than merely to name paths that exist; lavapipe stands in for a GPU, so no hardware is required.
 # configs.nix evaluates one host per process (see its header): forcing the hosts into one eval
 # needs ~4GB, which is over the cap, so they are separate jobs here. support.nix is a fixture library
 # and asserts nothing, so it is not run. methyl-test joins as its own job: it ships no Home Manager
@@ -274,6 +275,7 @@ wave_jobs=(
   "runtime-libs|tests/runtime-libs.nix|nix eval --impure --file tests/runtime-libs.nix"
   "prebuilt-elf|tests/prebuilt-elf.nix|nix eval --impure --file tests/prebuilt-elf.nix"
   "wrap|tests/wrap.nix|nix eval --impure --file tests/wrap.nix"
+  "graphics|tests/graphics.nix|nix eval --impure --file tests/graphics.nix"
   "appdir|tests/appdir.nix [fixture build]|nix build --no-link -f tests/appdir.nix"
   "dsh-appdir|tests/dsh-appdir.nix [fixture build]|nix build --no-link -f tests/dsh-appdir.nix"
   "pinned-release|tests/pinned-release.nix [fixture build]|nix build --no-link -f tests/pinned-release.nix"
@@ -282,6 +284,7 @@ wave_jobs=(
   "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link -f tests/brave-pin.nix"
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link -f tests/shellwrap.nix"
   "polystrata-router|tests/polystrata-router.nix [fragment writer smoke]|nix build --no-link -f tests/polystrata-router.nix"
+  "graphics-smoke|tests/graphics-smoke.nix [real Vulkan loader]|nix build --no-link -f tests/graphics-smoke.nix"
   "configs-methyl|tests/configs.nix [methyl]|env TEST_HOST=methyl nix eval --impure --file tests/configs.nix"
   "configs-methyl-nixos|tests/configs.nix [methyl-nixos]|env TEST_HOST=methyl-nixos nix eval --impure --file tests/configs.nix"
   "configs-propyl|tests/configs.nix [propyl]|env TEST_HOST=propyl nix eval --impure --file tests/configs.nix"

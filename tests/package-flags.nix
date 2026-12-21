@@ -13,7 +13,11 @@ in {
   # reports Layer 1 = Namespace with PID/network namespaces and seccomp-BPF TSYNC). Forcing
   # installPhase is what forces `addFlags`, which is where the guard sits.
   testBraveRefusesNoSandboxFlag = {
-    expr = (brave {commandLineArgs = "--no-sandbox --password-store=basic";}).installPhase;
+    expr =
+      (brave {
+        gpuVendor = "amd";
+        commandLineArgs = "--no-sandbox --password-store=basic";
+      }).installPhase;
     expectedError = {
       type = "ThrownError";
       msg = "brave-bin refuses --no-sandbox";

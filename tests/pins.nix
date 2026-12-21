@@ -6,6 +6,12 @@
 let
   s = import ./support.nix;
   inherit (s) lib pins pinsToml featurePackage;
+  # hm-brave takes `gpuVendor` as a required argument, so it is the one feature that cannot be
+  # called with `{}`: it goes through support.nix's production-shaped call, the rest take nothing.
+  featurePkg = n:
+    if n == "brave"
+    then s.rawFeaturePkgs.brave
+    else featurePackage n;
 
   # The lock's own JSON: the resolver reads it the same way, so the archive bytes it hands a
   # derivation are checked against the declaration that produced them, not against a re-fetch.
@@ -149,14 +155,14 @@ in {
   # `drvAttrs.version` is forced, because forcing `outPath` would fetch the asset behind the pin
   # (tests/ank.nix is the same reasoning).
   testMigratedDerivationsReadTheirVersionFromTheLock = {
-    expr = map (n: (featurePackage n).drvAttrs.version) migrated;
+    expr = map (n: (featurePkg n).drvAttrs.version) migrated;
     expected = map lockVersion migrated;
   };
 
   # The asset url carries the architecture as a literal, so the derivation has to say which system
   # it built for: `meta.platforms` is what nixpkgs refuses a mismatched host on.
   testPinnedAssetDerivationsDeclareOnePlatform = {
-    expr = map (n: (featurePackage n).meta.platforms) assetPins;
+    expr = map (n: (featurePkg n).meta.platforms) assetPins;
     expected = lib.replicate (lib.length assetPins) ["x86_64-linux"];
   };
 
@@ -254,7 +260,7 @@ in {
   # the pin. splitString, not hasInfix: Nix refuses a store path inside a regex pattern.
   testBraveVerifyTakesPinnedStorePaths = {
     expr = let
-      verify = (featurePackage "brave").drvAttrs.verifyPhase;
+      verify = (featurePkg "brave").drvAttrs.verifyPhase;
       words = lib.splitString " " verify;
     in {
       # fetchFixed resolves to a store path, not a derivation, so these coerce.

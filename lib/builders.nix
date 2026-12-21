@@ -180,7 +180,7 @@
             (mkUserHomeModule {inherit user host;})
             # HM's gpu module defaults to enabled on genericLinux and injects the
             # checkExistingGpuDrivers hook plus a non-nixos-gpu setup package; the sanctioned
-            # driver route here is the host's mesa (ADR-9d68080282c2), so switch it off.
+            # driver route here is the host's mesa (ADR-9fd8be7c1555), so switch it off.
             {
               targets.genericLinux.enable = lib.mkDefault true;
               targets.genericLinux.gpu.enable = false;

@@ -315,13 +315,18 @@ in {
       msg = "The option `boot' does not exist";
     };
   };
-  # lib/graphics.nix pins one AMD Vulkan ICD; a host declaring a non-AMD gpuVendor must be
-  # rejected at evaluation time rather than silently shipping a hidden ICD.
-  testNonAmdGpuVendorThrows = {
-    expr = gpuVendorHosts.intel;
+  # The gpuVendor fact picks lib/graphics.nix's discovery row, so the schema types it: a
+  # supported vendor loads, an unknown one is refused here rather than reaching a wrapper as a
+  # missing attribute.
+  testIntelGpuVendorLoads = {
+    expr = gpuVendorHosts.intel.gpuVendor;
+    expected = "intel";
+  };
+  testUnknownGpuVendorIsRefused = {
+    expr = gpuVendorHosts.powerpc;
     expectedError = {
       type = "ThrownError";
-      msg = "AMD Vulkan ICD";
+      msg = "is not of type";
     };
   };
 

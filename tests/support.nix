@@ -59,6 +59,9 @@ let
     name = "fixture";
     system = "x86_64-linux";
     inherit isNixOS;
+    # The fleet default, filled by lib/hosts.nix from the schema on a real host; a suite that
+    # exercises another vendor overrides it (`// {gpuVendor = "intel"}`).
+    gpuVendor = "amd";
     features = featureNames;
     users.josh = {isAdmin = isNixOS;};
     osUsernames = ["josh"];
@@ -89,19 +92,20 @@ let
   # (hm-brave reads pkgs.unstable, hm-zed picks the noFHS variant). Written once for wrap.nix,
   # home.nix and configs.nix; forcing only pname/outPath builds nothing.
   rawFeaturePkgs = {
-    brave = unstablePackage "brave" {};
+    brave = unstablePackage "brave" {gpuVendor = "amd";};
     zed = (featurePackage "zed").noFHS;
     ghostty = featurePackage "ghostty";
   };
-  # The production graphics wrap hm-brave's home.nix composes (lib/graphics.nix, pinned to the
-  # same unstable set + mesa the package builds against), for suites that compare against the
-  # wrapped artifact. Lazy: a suite that never names it pays nothing.
-  graphicsWith =
-    ((import ../lib/graphics.nix {inherit lib;})
-      {
-        pkgs = pkgsSet.unstable;
-        mesa = pkgsSet.unstable.mesa;
-      }).wrap;
+  # The whole graphics helper (lib/graphics.nix), against the unstable set hm-brave builds on: a
+  # suite asserts the same pins the production wrapper ships, instead of restating them. Lazy.
+  # The whole graphics helper (lib/graphics.nix) for one vendor, against the unstable set hm-brave
+  # builds on: a suite asserts the same pins the production wrapper ships, instead of restating
+  # them. Lazy, and the vendor is required -- there is no default row to fall back to.
+  graphics = vendor:
+    (import ../lib/graphics.nix {inherit lib;}) {
+      pkgs = pkgsSet.unstable;
+      inherit vendor;
+    };
 
   # The Home Manager config a host's `josh` user ends up with, on both sides of the builder: a
   # standalone host builds a homeConfiguration, a NixOS host has the same config under
@@ -228,7 +232,7 @@ let
     then "OK ${name} (${toString (builtins.length checks)} checks)"
     else throw "${name}: FAILED ${lib.concatStringsSep ", " failed}";
 in {
-  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs graphicsWith;
+  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs graphics;
   hosts = hostsAt root;
   pkgs = pkgsSet;
 }

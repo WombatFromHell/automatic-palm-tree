@@ -5,23 +5,9 @@
   ...
 }: let
   cfg = config.features.brave-browser;
-  basePackage = pkgs.unstable.callPackage ./_package.nix {};
-  # GPU driver discovery is one shared definition (lib/graphics.nix), pinned to the same
-  # unstable mesa basePackage builds against -- see the helper's contract and NOTES.md.
-  graphics =
-    (import ../../lib/graphics.nix {inherit lib;})
-    {
-      pkgs = pkgs.unstable;
-      mesa = pkgs.unstable.mesa;
-    };
-  # HM's chromium module calls `package.override` when commandLineArgs is set (our
-  # passwordStore path), and a symlinkJoin'd wrapper has no `override`. Re-compose the
-  # graphics layer over every override: each level re-adds its own override over the result,
-  # so the wrap always sits on the final base package and chained overrides stack.
-  bravePackage = let
-    compose = p: graphics.wrap p // {override = f: compose (p.override f);};
-  in
-    compose basePackage;
+  basePackage = pkgs.unstable.callPackage ./_package.nix {
+    gpuVendor = config.flakeHost.gpuVendor;
+  };
 in {
   options.features.brave-browser = {
     enable = lib.mkEnableOption "Privacy-oriented browser for Desktop and Laptop, built on Chromium" // {default = true;};
@@ -45,7 +31,7 @@ in {
     # discovery to the same mesa -- see NOTES.md.
     programs.chromium = {
       enable = true;
-      package = bravePackage;
+      package = basePackage;
       commandLineArgs = lib.optional (cfg.passwordStore != null) "--password-store=${cfg.passwordStore}";
     };
     fonts.fontconfig.enable = true;

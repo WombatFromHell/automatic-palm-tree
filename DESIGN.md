@@ -218,7 +218,7 @@ flowchart LR
   subgraph Standalone["Standalone host"]
     S["homeConfigurations.&lt;user&gt;@&lt;host&gt;"] --> SM["hostModules + targets.genericLinux.enable"]
   end
-  UM --> HM["home-manager modules<br/>graphics wrap composed in hm-brave (lib/graphics.nix)"]
+  UM --> HM["home-manager modules<br/>graphics pins exported to hm-brave's wrapper (lib/graphics.nix)"]
   SM --> HM
 ```
 
@@ -285,13 +285,13 @@ and `hm-zed`); below the threshold the list stays inline in `_package.nix`. `hm-
 predates the contract and keeps its own patchelf calls: it rewrites the same interpreter
 string, but its rpath (glibc + the bundled ROCm dirs) is a different contract.
 
-Prebuilt binaries get no wrapper — nixGL is deleted (ADR-9d68080282c2). `hm-brave` is the one
-feature composed over `lib/graphics.nix`: a symlinkJoin layer that `--set`s the five GL/VA
-discovery pins onto the same unstable mesa the package rpath lists, over a package that already
-scrubs its own `xdg-utils` copy (`features/hm-brave/NOTES.md`). Because `programs.chromium`
-overrides its package whenever `features.brave-browser.passwordStore` is set, the feature
-re-composes the graphics layer over every override, so the wrap always sits on the final base
-package and chained overrides stack. `hm-zed` and `hm-ghostty` install their raw `_package.nix`
+Prebuilt binaries get no wrapper — nixGL is deleted (ADR-9fd8be7c1555). `hm-brave` is the one
+feature that consumes `lib/graphics.nix`: the helper exports `makeWrapperArgs` and the package
+sets its GL/VA discovery pins inside its own wrapper, onto the same unstable mesa the package
+rpath lists, over a package that already scrubs its own `xdg-utils` copy
+(`features/hm-brave/NOTES.md`). The pins are arguments to the one derivation rather than a
+layer composed around it, so `programs.chromium`'s `.override` when
+`features.brave-browser.passwordStore` is set keeps the wrapper it was built with. There is no `graphics.wrap`: a symlinkJoin wrapper sugar sat here with no caller and no test, and its reason for existing — preserving a wrapped package's `pname`/`version` so identity suites could compare base against wrapper — died with the composition it protected. `makeWrapperArgs` is the whole surface; a package the flake does not own re-derives a dozen lines from it when one appears. `hm-zed` and `hm-ghostty` install their raw `_package.nix`
 derivation into their program options and `hm-dsh` into `home.packages`, so each program module
 installs its package exactly once and nothing lands in `home.packages` twice.
 

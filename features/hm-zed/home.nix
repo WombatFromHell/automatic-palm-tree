@@ -12,10 +12,10 @@
     if cfg.useFHS
     then zed-custom.fhs
     else zed-custom.noFHS;
-  # GPU discovery stays on the host's mesa for now: the graphics helper's wrap is queued for zed
-  # behind the terminal spawn-point scrub (.pi/HANDOFF-graphics-env-leak.md item 1). When that
-  # closes, wrap over pkgs.unstable.mesa -- the prebuilt-elf contract covers this patchelf'd
-  # binary, and the _libs.nix inventory grows mesa + glvnd with it.
+  # GPU discovery stays on the host's mesa, deliberately (decision 2026-12-21): zed is unwrapped,
+  # so it injects no driver env and leaks nothing into its shell/LSP/task children. A wrap was
+  # queued behind a terminal spawn-point scrub and is dropped -- see
+  # .pi/HANDOFF-graphics-env-leak.md item 1 for why pinning cannot be made env-free.
 in {
   options.features.zed-editor = {
     enable = lib.mkEnableOption "Zed-Preview high-performance code editor" // {default = true;};

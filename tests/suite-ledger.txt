@@ -2,8 +2,8 @@
 # kind is assert (an assert_* call in a bats suite), checks (a ck "…" call in an eval-tier suite)
 # or attrs (a test* attribute run by nix-unit). Floors are the counts measured today and ratchet up
 # only: deleting a check is a deliberate edit to this file, so it shows up in the diff.
-# Build suites (appdir, pinned-release, brave-layout, brave-pin, shellwrap) are absent
-# on purpose -- they assert by throwing inside a build, so there is no count to floor.
+# Build suites (appdir, pinned-release, brave-layout, brave-pin, shellwrap, graphics-smoke) are
+# absent on purpose -- they assert by throwing inside a build, so there is no count to floor.
 tests/bootstrap.bats assert 23
 tests/build-harness.bats assert 6
 tests/cache-check.bats assert 13
@@ -42,13 +42,13 @@ tests/terraform.bats assert 284
 tests/xilo.bats assert 33
 # 28 -> 33: methyl-test is the payload the push tier installs, so configs.nix guards the minimal
 # deployable environment it ships (channels, no docs, networkd, root's drive-login password, defaults).
-# 33 -> 32: the nixGL-null check goes with hm-nixgl (ADR-9d68080282c2).
+# 33 -> 32: the nixGL-null check goes with hm-nixgl (ADR-9fd8be7c1555).
 tests/configs.nix checks 32
 # 21 -> 22: hm-pi (the PiG asset) is checked at eval too -- the wrapper and the subcommand stamp are
 # read off the derivation's shell, since forcing outPath would download the asset.
 # 22 -> 24: the router's prune is checked on a real host and on two fixtures differing only in
 # router.enable, so an inferred allowlist cannot silently stop covering a listed backend.
-# 24 -> 21: hm-nixgl's three real-host checks go with the module (ADR-9d68080282c2).
+# 24 -> 21: hm-nixgl's three real-host checks go with the module (ADR-9fd8be7c1555).
 # 21 -> 22: HM's gpu module off on standalone homes -- it injects the checkExistingGpuDrivers
 # hook and a non-nixos-gpu setup package; the host's mesa is the sanctioned route.
 tests/home.nix checks 22
@@ -56,8 +56,8 @@ tests/mounts.nix checks 8
 tests/outputs.nix checks 15
 # 15 -> 16: hm-brave opts out of nixGL (host GL); wrap.nix now pins brave's identity alongside the
 # zed/ghostty wrap, one check more.
-# 16 -> 6: nixGL is gone (ADR-9d68080282c2); wrap.nix keeps the graphics-wrap and identity contract.
-tests/wrap.nix checks 6
+# 16 -> 6: nixGL is gone (ADR-9fd8be7c1555); wrap.nix keeps the graphics-wrap and identity contract.
+tests/wrap.nix checks 7
 # 9 -> 10: the floor was set one short of what the suite counts; floors ratchet up, so the ledger
 # moves with the suite.
 tests/ccache.nix checks 10
@@ -66,17 +66,26 @@ tests/ccache.nix checks 10
 tests/therock.nix checks 3
 # 2 -> 3: the resolution check went data-driven over every feature's _libs.nix (hm-brave and
 # hm-zed), and the file moved chromium-runtime -> runtime-libs to say what it now covers.
-tests/runtime-libs.nix checks 3
+tests/runtime-libs.nix checks 4
 # The patchelf contract (lib/prebuilt-elf.nix): rpath shape + interpreter snippet.
 tests/prebuilt-elf.nix checks 2
+# The discovery-pin contract (lib/graphics.nix and lib/gpu-vendors.nix): the amd row pinned name by
+# name, every pin and manifest resolving in the pinned mesa, intel's two Vulkan manifests and its
+# VA driver from intel-media-driver, nvidia's row absent, the enum derived from the table's own
+# names, and the scrub and makeWrapperArgs covering every row's names. A bad vendor is the
+# gpuVendor option type's job, asserted in tests/loader.nix. The loader itself is exercised in
+# tests/graphics-smoke.nix, which builds.
+# 4 -> 13: the rows are checked against the pinned set rather than against a list of expected
+# strings, so each vendor's differing pins are their own check.
+tests/graphics.nix checks 13
 tests/ank.nix attrs 3
 tests/caches.nix attrs 14
 tests/dsh.nix attrs 8
 tests/iets.nix attrs 8
 tests/filesystems.nix attrs 54
 # 52 -> 53: c75077a added testHostRecordWithoutSystemDerivesDefault; the ledger never moved.
-# 54 -> 53: features.nixgl.wrapper is gone with hm-nixgl (ADR-9d68080282c2).
-tests/loader.nix attrs 53
+# 54 -> 53: features.nixgl.wrapper is gone with hm-nixgl (ADR-9fd8be7c1555).
+tests/loader.nix attrs 54
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
 # 15 -> 14: testBraveDerivationReadsTheResolver was a value snapshot of the pinned version, already

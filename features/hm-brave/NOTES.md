@@ -9,8 +9,9 @@ on NixOS and on standalone hosts (Bazzite).
 
 1. **No sudo, no bespoke script: a declarative nixpkgs-only stack, in two layers.** The package
    carries the GL/VA stack in its rpath (GL via RUNPATH) and wraps only deb-specific needs
-   (xdg-utils, driverLink, flags). The five driver-discovery pins live once in `lib/graphics.nix`
-   — a pure helper any GUI feature wraps its package with, pinned to the same unstable mesa —
+   (xdg-utils, driverLink, flags). The driver-discovery pins live once in
+   `lib/gpu-vendors.nix`, keyed by the host's `gpuVendor`, and `lib/graphics.nix` turns a row
+   into wrapper args against the same unstable mesa —
    so every wrapped app shares one definition against one mesa. VA ships inside nixpkgs mesa
    (radeonsi_drv_video.so; our non-NixOS hosts are AMD-only). The host VA farm that existed in an
    earlier slice was deleted: it only existed because nixpkgs' stack was assumed not to cover VA;
@@ -83,7 +84,8 @@ Package layer — `makeWrapper` always runs, no script body:
 - `PATH` ← xdg-utils (brave shells out).
 - `--add-flags` when the feature overrides them.
 
-Graphics layer — `lib/graphics.nix` (symlinkJoin + `wrapProgram`, composed in home.nix):
+Graphics pins — `lib/graphics.nix` over the `lib/gpu-vendors.nix` row for the host's
+`gpuVendor`, exported as `makeWrapperArgs` the package's own wrapper sets:
 
 - `LIBGL_DRIVERS_PATH` / `LIBVA_DRIVERS_PATH` ← `${mesa}/lib/dri`: nixpkgs mesa's DRI and VA
   drivers (radeonsi on AMD).
@@ -95,7 +97,7 @@ Graphics layer — `lib/graphics.nix` (symlinkJoin + `wrapProgram`, composed in 
   ICD discovery pinned to the same mesa, so neither falls through to host scan dirs
   (`/etc/glvnd`, `/usr/share/vulkan/icd.d`) where a host-built driver could be dlopened.
 
-The five discovery pins use `--set` (absolute store paths, never append a host value, and a stale
+The discovery pins use `--set` (absolute store paths, never append a host value, and a stale
 pin inherited from an old generation cannot outrank the new wrapper's); only `LD_LIBRARY_PATH`/`PATH`
 prefix, since inheritance there is intended.
 
@@ -104,11 +106,12 @@ prefix, since inheritance there is intended.
 `LD_LIBRARY_PATH` is the only var that extends library _search_ — the one that can poison a host
 child's whole resolution. Off-NixOS ours contains only `${driverLink}/lib`, a path that does not
 exist on the host (inert), and on NixOS it is the sanctioned driver dir; nothing here ever
-prefixes nixpkgs lib dirs onto it. The five discovery vars are absolute store paths, not search
+prefixes nixpkgs lib dirs onto it. The discovery vars are absolute store paths, not search
 extensions: a child cannot pick up a nixpkgs lib _through_ them, and glvnd's dlopen of
 `libGLX_mesa` goes via the vendor JSON's absolute paths, not RUNPATH search. The one residual —
 the vars inheriting into `xdg-open` children — is scrubbed: brave's wrapper PATH points at a
-store copy of xdg-utils that `--unset`s all five (`xdgUtilsScrubbed` in `_package.nix`), so
+store copy of xdg-utils that `--unset`s every row's names (`scrubbedXdgUtils` in
+`lib/graphics.nix`), so
 xdg-open children never see them.
 
 Rejected alternatives: tmpfiles `/run/opengl-driver` symlink (cleaner leakage, but a root-owned

@@ -26,12 +26,18 @@ let
     # Named for what it gates (ADR-a742baa1): true means a layout may partition the
     # whole drive; false means a layout may declare only partitions NixOS owns.
     ownsWholeDisk = optLib.boolOpt "Whether this host's drive is NixOS's alone, so a gpt layout may partition it." false;
-    gpuVendor = optLib.strOpt ''
-      The host's GPU vendor. lib/graphics.nix pins a single AMD Vulkan ICD
-      (radeon_icd.x86_64.json), so a host that is not AMD would have that ICD hide the
-      real one and lose decode. lib/hosts.nix rejects a non-amd value at evaluation
-      time; declared as a fact so the AMD-only assumption is loud, not implicit.
-    '' "amd";
+    # Typed from the driver table's own names (lib/gpu-vendors.nix takes the packages a row names
+    # as arguments, so attrNames of it forces nothing), so a vendor lib/graphics.nix cannot pin is
+    # not a legal value here -- and adding a row makes it legal without touching this file.
+    gpuVendor = lib.mkOption {
+      type = lib.types.enum (lib.attrNames (import ./gpu-vendors.nix {}));
+      description = ''
+        The host's GPU vendor. lib/graphics.nix keys its discovery pins by this: each row names the
+        Vulkan manifest, VA driver and EGL vendor the hardware needs. Declared as a fact and typed
+        from the table, so a host cannot reach a wrapper with a vendor the table does not know.
+      '';
+      default = "amd";
+    };
     users = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
         options = {

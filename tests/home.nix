@@ -19,9 +19,9 @@ let
   # (support.nix's rawFeaturePkgs). Only pname and outPath are forced, so nothing is built.
   raw = s.rawFeaturePkgs;
   rawPkgs = lib.attrValues raw;
-  # Production installs the graphics-wrapped layer for GPU apps (lib/graphics.nix, composed in
-  # the feature home.nix; support.nix's graphicsWith), so "a feature derivation reaches PATH"
-  # accepts the raw derivation or its wrapper, by the name each reports.
+  # Production installs hm-brave's own derivation for its GPU app -- the pins are arguments to it
+  # (lib/graphics.nix, fed by the host's gpuVendor fact) -- so "a feature derivation reaches PATH"
+  # matches the raw derivation by the name each reports.
 
   # Two features no real host enables (hm-ghostty and hm-pi). The zram tier of nixos-swap has
   # no host either and is covered by fixture hosts in tests/swap.nix.
@@ -109,15 +109,15 @@ let
       (lib.hasInfix "kernel.yama.ptrace_scope" cfg.home.activation.bravePtraceHint.data
         && lib.hasInfix "sudo sysctl kernel.yama.ptrace_scope=1" cfg.home.activation.bravePtraceHint.data))
     (ck "this host installs at least one package from a feature derivation"
-      (lib.any (pkg: installed pkg != [] || installed (s.graphicsWith pkg) != []) rawPkgs))
+      (lib.any (pkg: installed pkg != []) rawPkgs))
     # Installation contract only: a feature package reaches PATH at most once. Whether a feature
-    # wraps its package is wrap.nix's contract (brave's wrap is the graphics helper),
-    # not pinned here.
+    # carries the GPU pins is wrap.nix's contract (hm-brave passes gpuVendor to its own
+    # derivation), not pinned here.
     (ck "every installed feature package reaches PATH exactly once"
       (lib.all (pkg: let ps = installed pkg; in ps == [] || lib.length ps == 1) rawPkgs))
 
     # The two features no real host enables yet: pig and ghostty both land on PATH unwrapped,
-    # exactly once (nixGL is gone -- ADR-9d68080282c2).
+    # exactly once (nixGL is gone -- ADR-9fd8be7c1555).
     (ck "a fixture host asking for hm-ghostty gets the package unwrapped exactly once"
       ((lib.length (fxInstalled raw.ghostty))
         == 1

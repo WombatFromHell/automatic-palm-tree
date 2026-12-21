@@ -1,10 +1,11 @@
-# How GUI feature packages reach the profile: hm-brave through the graphics helper
-# (lib/graphics.nix), zed and ghostty unwrapped -- nixGL is gone (ADR-9d68080282c2).
+# How GUI feature packages reach the profile: hm-brave carries the GPU discovery pins as arguments
+# to its own derivation (lib/graphics.nix), zed and ghostty unwrapped -- nixGL is gone
+# (ADR-9fd8be7c1555).
 # Eval-only — derivations are compared by outPath, never built (pathExists on a derivation would
 # force a build, so store-layout facts live in tests/appdir.nix instead).
 let
   s = import ./support.nix;
-  inherit (s) lib ck suite unstablePackage graphicsWith;
+  inherit (s) lib ck suite unstablePackage;
 
   # A fixture Home Manager config over typed host facts, built by lib/builders.nix through
   # support.nix's hmCfg. Sets passwordStore, the one path where Home Manager overrides the
@@ -12,12 +13,15 @@ let
   gpuFeatures = ["hm-brave" "hm-zed" "hm-ghostty"];
   fixture = {brave-browser.passwordStore = "basic";};
   host = s.hmCfg (s.fixtureHost false gpuFeatures fixture);
+  # The same host with a non-amd GPU: the gpuVendor fact has to reach the pins the wrapper sets.
+  intelHost = s.hmCfg (s.fixtureHost false gpuFeatures fixture // {gpuVendor = "intel";});
   # The derivation each feature calls in its raw form, the way production does (support.nix's
   # rawFeaturePkgs): tackPins comes from the overlay, and hm-brave reads pkgs.unstable.
   raw = s.rawFeaturePkgs;
   # hm-brave wraps its bin entries unconditionally, so flags are the only difference between
   # this derivation and the raw one.
   braveWithArgs = unstablePackage "brave" {
+    gpuVendor = "amd";
     commandLineArgs = "--password-store=basic";
   };
 
@@ -38,10 +42,16 @@ let
   featureNames = map (n: raw.${n}.pname) names;
 in
   suite "wrap" [
-    # hm-brave's package is the exact graphics-wrapped artifact. If a wrap were ever composed
-    # around it again, the outPath would differ from this.
-    (ck "hm-brave is graphics-wrapped"
-      ((pkgOf host).brave.outPath == (graphicsWith raw.brave).outPath))
+    # hm-brave's package IS the raw derivation: the pins are arguments to it, not a wrapper
+    # composed around it, so there is no second store path to keep in step with the first.
+    (ck "hm-brave is the raw derivation, pins included"
+      ((pkgOf host).brave.outPath == raw.brave.outPath))
+
+    # The vendor fact is load-bearing: the wrapper names the manifest the host's hardware needs,
+    # so an intel host is not handed the radeon one, which would hide the real driver.
+    (ck "the package pins the manifest the host's gpuVendor names"
+      (lib.hasInfix "radeon_icd.x86_64.json" (pkgOf host).brave.drvAttrs.installPhase
+        && lib.hasInfix "intel_icd.x86_64.json" (pkgOf intelHost).brave.drvAttrs.installPhase))
 
     # zed and ghostty reach their program options as-is: no wrap, no helper.
     (ck "zed and ghostty are unwrapped"

@@ -10,24 +10,29 @@
   pkgs,
   tackPins,
   pinnedAssetPlatform,
-  # The mesa pin the graphics contract needs for the xdg-open scrub (same set buildInputs
-  # resolves from, so the two cannot diverge).
-  mesa,
   # Runtime library inventory, overridable as one unit.
   chromiumRuntime ? import ./_libs.nix,
   # One definition: the names resolve through `pkgs` (the set callPackage fills) and the rpath
   # is built from the same list, so the two cannot diverge.
   buildInputs ? lib.attrVals (chromiumRuntime.linked ++ chromiumRuntime.dlopened) pkgs,
   commandLineArgs ? "",
+  # The host's GPU vendor (flakeHost.gpuVendor): picks the row in lib/gpu-vendors.nix. Required --
+  # the pins have to follow the host's hardware, and a default would pin the wrong vendor silently.
+  gpuVendor,
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. Brave's release tag is `v<version>`,
   # so pins.toml declares the asset template and tag shape, and `tack update` moves the pin.
   pin = tackPins._meta.brave;
 
-  # The graphics contract (the five pins + the xdg-open scrub copy) lives in lib/graphics.nix;
-  # brave shells out to xdg-open through the wrapper's PATH prefix, so it puts the scrubbed
-  # copy there (handoff review item 3).
-  graphics = (import ../../lib/graphics.nix {inherit lib;}) {inherit pkgs mesa;};
+  # The GPU discovery pins and the xdg-open scrub copy live in lib/graphics.nix. This package
+  # builds its own wrapper, so it consumes the pins as arguments instead of being wrapped after the
+  # fact: one instantiation, so the mesa in the rpath and the mesa in the pins cannot drift, and
+  # Home Manager's `.override` calls need no shim. It puts the scrubbed xdg-utils on PATH because
+  # brave shells out to xdg-open (handoff review item 3).
+  graphics = (import ../../lib/graphics.nix {inherit lib;}) {
+    inherit pkgs;
+    vendor = gpuVendor;
+  };
 
   # The patchelf contract (one rpath, one interpreter), shared with hm-zed.
   elf = (import ../../lib/prebuilt-elf.nix {inherit lib;}) {inherit stdenv buildInputs;};
@@ -134,19 +139,17 @@ in
       install -Dm644 "$out/opt/brave.com/brave/product_logo_128.png" \
         "$out/share/icons/hicolor/128x128/apps/brave-browser.png"
 
-      # Always wrapped, one code path: the scrubbed xdg-utils on PATH (brave shells out) and
-      # the NixOS driver link (inert off NixOS, where /run/opengl-driver does not exist; on
-      # NixOS it is the sanctioned driver dir). The driverLink entry is the only
-      # LD_LIBRARY_PATH manipulation here (a fixture asserts it is present). The GPU
-      # discovery pins (dri/gbm/VA/EGL/Vulkan) are deliberately NOT here: they live once in
-      # lib/graphics.nix, and the feature home.nix composes that helper around this package,
-      # so every wrapped GUI app shares one definition against one mesa pin. Both entry
-      # points carry the flags, because the launcher script execs the binary beside it
-      # rather than $out/bin/brave.
+      # Always wrapped, one code path: the scrubbed xdg-utils on PATH (brave shells out), the
+      # NixOS driver link (inert off NixOS, where /run/opengl-driver does not exist; on NixOS it is
+      # the sanctioned driver dir) and the host's GPU discovery pins from lib/graphics.nix. The
+      # driverLink entry is the only LD_LIBRARY_PATH manipulation here (a fixture asserts it is
+      # present). Both entry points carry the pins and the flags, because the launcher script execs
+      # the binary beside it rather than $out/bin/brave.
       for name in brave brave-browser; do
         makeWrapper "$out/opt/brave.com/brave/$name" "$out/bin/$name" \
           --prefix LD_LIBRARY_PATH : "${addDriverRunpath.driverLink}/lib" \
           --prefix PATH : "${lib.makeBinPath [graphics.scrubbedXdgUtils]}" \
+          ${lib.escapeShellArgs graphics.makeWrapperArgs} \
           ${addFlags}
       done
 
