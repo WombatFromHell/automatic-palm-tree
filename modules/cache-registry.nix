@@ -28,8 +28,8 @@ let
       note = "nix-community builds (CachyOS kernels among them).";
     };
     xilopkgs = {
-      url = "https://xilo.nanogoblin.duckdns.org/c/default/xilopkgs?priority=50";
-      publicKey = "xilopkgs:t7bPM4c3zgmTCtV7XYCDTGiShoplykV8ZhQnEbukaFU=";
+      url = "https://xilo.nanogoblin.duckdns.org/c/default/nixpkgs?priority=50";
+      publicKey = "nixpkgs:ypC60ck2IQSIYt7JsSz4s4zaCNM39eYrXDYdUzIbR4w=";
       note = "Chilled nixpkgs rebuilt through our overlay.";
     };
     wombatfromhell = {
