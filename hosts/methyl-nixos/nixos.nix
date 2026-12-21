@@ -8,6 +8,10 @@
 in {
   imports = [./hardware-configuration.nix];
 
+  # The /run/opengl-driver farm stays on the host's stable pin: DRI drivers are dlopened into
+  # this host's stable-set apps (niri, DMS), and mesa's glibc must match the dlopening process's
+  # loader (lib/graphics.nix contract). An unstable-built GUI app does not use the farm -- it pins
+  # driver discovery itself through lib/graphics.nix.
   hardware.graphics.enable = true;
   services.openssh.enable = true;
   features = {

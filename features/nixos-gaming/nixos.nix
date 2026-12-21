@@ -13,6 +13,9 @@ in {
     protonfetcher
     #
     gamescope
+    # Unstable surface for this feature's own stack; the /run/opengl-driver farm (hardware.graphics
+    # below) stays on the stable pin because steam/gamescope build against it -- mesa's glibc must
+    # match the dlopening process's loader (lib/graphics.nix contract).
     pkgs.unstable.mesa
     protonplus
     steam-run
