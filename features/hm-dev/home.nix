@@ -8,8 +8,6 @@
     [
       # Dev tools
       alejandra
-      ansible
-      ansible-lint
       aria2
       bats
       gh
@@ -19,7 +17,6 @@
       pkgs.unstable.lazydocker
       nil
       nixd
-      npins
       python314
       ruff
       shellcheck
