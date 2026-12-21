@@ -23,7 +23,7 @@
     "pi": "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
     "polystrata-engine": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz",
-    "polystrata-terminal": "github:simplexai-labs/PolyStrata?ref=v0.2.20-poly.15",
+    "polystrata-terminal": "github:simplexai-labs/PolyStrata",
     "radiance": "git+https://codeberg.org/StillDeadcode/radiance",
     "strata": "github:WombatFromHell/Strata?ref=staging",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
@@ -240,14 +240,16 @@
     "type": "github",
     "owner": "simplexai-labs",
     "repo": "PolyStrata",
-    "rev": "d729601e0ee36f772df3b39a35c6ef296f0e8745",
-    "narHash": "sha256-e6o4tLAGYfGAHAr9ENjc/xoNROVxGSMcK1aPtbNsfTY=",
-    "lastModified": 1797326371,
+    "rev": "bb3381bda362cfac82dd15ae5ff791f95672f9ce",
+    "narHash": "sha256-6K4ubdL4iwUQClHrZZannAqCcYHZc03VtUNB27sLZlw=",
+    "lastModified": 1797521835,
     "archive": {
-      "hash": "sha256-BML4KJkOpDx29B8RV0QUZnE8H46g7UVOJzp5mgN+J2E=",
-      "outHash": "sha256-v6Dw2VVesCAxVPlOCeLDl1l7iQnrlUXougDbXq/LlUY="
+      "hash": "sha256-kvlGz5haJeaihP+oYOy3P2oorHFY294d2FjjZbyZveA=",
+      "outHash": "sha256-QY1TRd8dVdYy8or2goVF7jm7ZmwTDr88X2Tri8aojhU="
     },
-    "public": true
+    "public": true,
+    "tag": "v0.2.20-poly.16",
+    "version": "0.2.20"
   },
   "radiance": {
     "type": "git",

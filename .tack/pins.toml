@@ -160,19 +160,22 @@ frozen = "cd983510a4617bdcb7ac01cf4a10e2a98d111def"
 # 10.2 runtime bundled in rocm/lib), not a source build. The asset name carries the release's src
 # hash, which no tag derives, so `tack update` cannot discover it: a bump is the hand act of
 # replacing this url with the new release's asset. BUILD.json inside names the git commit the
-# release was built from; polystrata-terminal pins that same tag so engine and Terminal stay
-# in lockstep.
+# release was built from; polystrata-terminal tracks the newest final release tag instead, so
+# lockstep is kept by updating Terminal after an engine bump.
 [inputs.polystrata-engine]
 url = "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz"
 type = "fixed"
 unpack = "file"
 
 # The Terminal (strata.py CLI + serve/server.py) at the release's own tag, for the API server the
-# router proxies to. Copied into the store and run on nix Python; never compiled.
+# router proxies to. Copied into the store and run on nix Python; never compiled. Tag-discovered:
+# v{version}-poly.{build} matches final releases only (rc/hotfix suffixes fail the exact shape),
+# so `tack update polystrata-terminal` moves to the newest final.
 [inputs.polystrata-terminal]
-url = "github:simplexai-labs/PolyStrata?ref=v0.2.20-poly.15"
+url = "github:simplexai-labs/PolyStrata"
 type = "fetch"
-frozen = "d729601e0ee36f772df3b39a35c6ef296f0e8745"
+tag = "v{version}-poly.{build}"
+frozen = "bb3381bda362cfac82dd15ae5ff791f95672f9ce"
 [inputs.therock-nixos]
 url = "github:lithinnon/therock-nixos/2b58843114047c298284b21a738a7dcdf6317851"
 type = "fetch"
