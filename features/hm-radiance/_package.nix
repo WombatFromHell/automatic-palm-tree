@@ -31,7 +31,7 @@
 
   engines = stdenv.mkDerivation (finalAttrs: {
     pname = "radiance";
-    version = "2.10.1";
+    version = tackPins._meta.radiance.version; # the pin's tag, not a restated literal
     src = tackPins.radiance; # the pinned tree as-is; vendored deps only, no FetchContent fetch
 
     # gcc's "format" hardening makes -Wformat-security an error, and arch/inkling2 hands a runtime

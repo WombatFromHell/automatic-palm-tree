@@ -24,7 +24,7 @@
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
     "polystrata-engine": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz",
     "polystrata-terminal": "github:simplexai-labs/PolyStrata?ref=v0.2.20-poly.15",
-    "radiance": "git+https://codeberg.org/StillDeadcode/radiance?ref=v2.10.1",
+    "radiance": "git+https://codeberg.org/StillDeadcode/radiance",
     "strata": "github:WombatFromHell/Strata?ref=staging",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos/2b58843114047c298284b21a738a7dcdf6317851",
@@ -250,14 +250,14 @@
   "radiance": {
     "type": "git",
     "url": "https://codeberg.org/StillDeadcode/radiance",
-    "ref": "refs/tags/v2.10.1",
-    "rev": "fb0b4a3cfdf4f810592f1bdb3d02dd1f10fa8949",
-    "narHash": "sha256-uQNVrr6s1XsGuLx3ZbGCosD1MQHF11Cn+5QlarCI/Z8=",
-    "lastModified": 1797439321,
+    "ref": "refs/tags/v2.11.0",
+    "rev": "127f164786e107d2c93c7021d9711db1c06a4a43",
+    "narHash": "sha256-t4rxZSSPslRESKN2pv9AbktVE1OG8JdGkL+D+lG9z2k=",
+    "lastModified": 1797692166,
     "patched": {
-      "path": "/nix/store/aszdd9ivrhbdwdzz5qnxlfx48i6w56zk-source",
-      "narHash": "sha256-S6tWxbiYScB7lju1FE0IfULPwBastM3kQNWgU+Zpcyw=",
-      "lastModified": 1797439321,
+      "path": "/nix/store/8l2n0kcgl0fc6ahk3xnd6isycka039ql-source",
+      "narHash": "sha256-W8iH0p7ivsP6BYO3eZcRBXzyCHE4hdFnw3/ce9e7qFM=",
+      "lastModified": 1797692166,
       "patches": [
         {
           "source": "patches/radiance/moe-q-gated-trellis.patch",
@@ -265,8 +265,10 @@
           "sha256": "18cd1e59b7149386698ae195746dc074f9ef4232d92bc695bd93c84bd3adcabb"
         }
       ],
-      "diff": "293b25b562c8b65e703629112c283e1743720d6234ebe5106963a2727c820cc6"
-    }
+      "diff": "8e40563444919252c347f1d84b3538f9347295c9063244d4b304b46579eaee3d"
+    },
+    "tag": "v2.11.0",
+    "version": "2.11.0"
   },
   "strata": {
     "type": "github",

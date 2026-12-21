@@ -1,7 +1,7 @@
 diff --git a/arch/common/rad_block_moe_q.h b/arch/common/rad_block_moe_q.h
 --- a/arch/common/rad_block_moe_q.h
 +++ b/arch/common/rad_block_moe_q.h
-@@ -1992,7 +1992,7 @@
+@@ -2067,7 +2067,7 @@
          (wq[0] % RAD_SCALE_GROUP) == 0 && (wq[1] % RAD_SCALE_GROUP) == 0 &&
          !std::strcmp(gact, "silu") && c.swiglu_limit == 0.0 && c.swiglu_step == 0 &&
          c.swiglu_alpha == 0.0 && c.situ_gate_cap == 0.0 && c.situ_up_cap == 0.0 &&
