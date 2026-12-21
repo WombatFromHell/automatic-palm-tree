@@ -83,7 +83,15 @@
       while IFS= read -r -d "" f; do
         isELF "$f" || continue
         rp=$(patchelf --print-rpath "$f" 2>/dev/null) || continue
-        new=''${rp//"$from"/"$to"}
+        # Replace the exact rpath entry, never a substring: a longer entry sharing the prefix
+        # (lib64, libexec) is left alone, and the SDK text grep in installCheck then fails the
+        # build loudly rather than the rewrite bending it into a path that does not exist.
+        new=""
+        IFS=: read -ra entries <<< "$rp"
+        for e in "''${entries[@]}"; do
+          if [ "$e" = "$from" ]; then e="$to"; fi
+          new=''${new:+$new:}$e
+        done
         [ "$new" = "$rp" ] || patchelf --set-rpath "$new" "$f"
       done < <(find "$out" -type f -print0)
       # The installed cmake config has no consumer in the repo, and its baked-in SDK path is a text
