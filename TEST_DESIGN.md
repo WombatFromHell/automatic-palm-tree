@@ -177,13 +177,11 @@ built, that mode `push` uploads the generation already active in a profile — s
 no build flag, and no scope that activates on a remote host. Local activation runs as root
 (`switch-to-configuration`) or as the user
 (home-manager's argument-less `activate`), that a remote deploy copies then sshs and never touches
-this host's profile, and that `--with-xilo` pushes once and activates nothing — a push needs a
-credential, so the stubbed suite covers the three sources `_push` resolves: an agenix secrets file
-(`XILO_SECRETS` points at a temp file, asserted through a recording-only `sudo` stub because the
-elevation prefix puts `~/.nix-profile/bin` ahead of the stub dir), the systemd-creds user credentials
-`XILO_URL`/`XILO_TOKEN`/`XILO_CACHE` (`CREDENTIALS_DIRECTORY` points at a temp dir with a stub
-`systemd-creds`, and a corrupt one must fail loudly), and xilo's saved profile when neither is
-present. The stub `nix build` writes a closure at the `--out-link` it was handed, so activation
+this host's profile, and that `--with-xilo` pushes once and activates nothing. A push names no
+credential of its own: the stubbed suite asserts the push path by argv, `xilo-push` handing
+`xilo-wrapped` the resolved closure and, when a bare token names one, that record in front of it.
+Resolving a record is credsctl's job and is `tests/creds.bats`' proof, not this suite's. The stub
+`nix build` writes a closure at the `--out-link` it was handed, so activation
 is driven for real instead of grepped for.
 
 It also covers the `nhm`/`nos` recipes, which hand build and activation to `nh`: the suite pins the
@@ -213,13 +211,15 @@ has and a terminal does not.
 
 The wrapper's behaviour is specified in DESIGN.md's credential-records section; this paragraph
 lists only what the gate proves. `tests/xilo.bats` runs `features/hm-xilo/xilo.sh` with
-`XILO_PROGRAM` standing in for the CLI, so the seam is asserted from the outside: the wrapper picks
-one file per key in priority order (`.sops.json` ahead of `.sops.yaml`, `.cred` last), adds the
-bundle record `XILO.sops.json`/`XILO.sops.yaml` in any case once, fills only the variables xilo did
-not already have, then execs `credsctl decrypt --env <names> -- <CLI>` — argv, the child's
-environment, and the CLI's exit status asserted against a stub CLI, never inferred. The wrapper
-names no `systemd-creds`, KWallet, `SSH_ASKPASS` or `DISPLAY`, asserted by grepping the script
-itself; with no `credsctl` on PATH the environment passes through untouched. The store path the
+`XILO_PROGRAM` standing in for the CLI, so the seam is asserted from the outside: the wrapper names
+one record — `XILO` by default, or the one before `--` — and execs `credsctl decrypt --env <record>
+-- <CLI> <args>`, with argv, the child's environment and the CLI's exit status asserted against a
+stub CLI, never inferred. A record credsctl cannot find (2) or cannot decrypt (3) stops the run.
+Which of a record's keys acts is asserted the same way: `cache`, `token` and `gc` hand the CLI the
+record's `XILO_ADMIN_TOKEN` when it holds one, and `status`, `push`, `use`, `login` and `fsck` hand
+it `XILO_TOKEN` even when the manage key is there to be picked up.
+The wrapper names no `systemd-creds`, KWallet, `SSH_ASKPASS` or `DISPLAY`, asserted by grepping the
+script itself; with no `credsctl` on PATH it says so and exits 1. The store path the
 _shipped_ form bakes in is `tests/shellwrap.nix`'s job: it builds hm-xilo's own wrapper over a
 placeholder CLI and asserts the `__XILO_PROGRAM__` marker was substituted, so a wrapper that execs
 a literal nothing can run fails the gate instead of a person's first `xilo push`.

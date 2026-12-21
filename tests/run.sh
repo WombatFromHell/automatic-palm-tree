@@ -393,7 +393,7 @@ fi
 # (recipients from the rules file, the key by command, field edits re-encrypted to the record's own
 # recipients) is the same kind of thing, so tests/creds-sops.bats joins them and its real tier runs
 # actual sops.
-# xilo-wrapped is the same shape: which records it asks credsctl for, in what order, and that the
+# xilo-wrapped is the same shape: which record it names, what `--` does to that boundary, and that the
 # CLI's own argv and exit status survive, so tests/xilo.bats joins them.
 # install.sh is staged destruction: which step asks for a yes, what a scripted run refuses, and that
 # prepare leaves the partition table byte-identical, so tests/install.bats joins them on stubs.

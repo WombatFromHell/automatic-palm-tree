@@ -1,84 +1,52 @@
 #!/usr/bin/env bash
-# xilo-wrapped — the real xilo CLI plus its credentials.
+# xilo-wrapped — the real xilo CLI plus one credsctl record.
 #
-# Use it for anything that needs a token (`xilo-wrapped push ...`, `xilo-wrapped status`);
-# plain `xilo` is the unmodified upstream CLI.
+#   xilo-wrapped <record> -- <xilo args...>     this record's credentials
+#   xilo-wrapped <xilo args...>                 the default record, XILO
 #
-# XILO_URL, XILO_CACHE and XILO_TOKEN are filled from credsctl records before the CLI runs. Which
-# records exist is asked of credsctl (`credsctl list`), because credsctl owns the store location
-# (CREDS_DIR, CREDENTIALS_DIRECTORY, CREDS_ROOT) — spelling a path here would guess a store credsctl
-# never reads; hm-njust's xilo-push delegates the same way. Per-key records win, and a key stored in both
-# backends is asked for as <key>.sops.json: naming the backend is explicit, and sops decrypts far
-# cheaper than the Varlink/polkit hop systemd-creds pays (the measured cost of each is in credsctl's
-# header). A sops record may be either shape — .sops.json is asked for ahead of .sops.yaml, and both
-# cost the same, because the plaintext credsctl reads is json either way. What no per-key record covers
-# is filled from the bundle record XILO.sops.json or XILO.sops.yaml — any case, since its fields are
-# exactly these variable names — in one decrypt for the whole set. A variable you exported yourself
-# wins, so the bundle is skipped whenever you exported one of them (its fields would replace your
-# value); an unreadable store or no record leaves your environment alone and xilo's own saved profile
-# authenticates. Without credsctl on PATH the wrapper says so — hm-xilo ships on a host that lists
-# only it, where records on disk would otherwise be ignored. Secrets never reach stdout or your shell:
-# credsctl execs the CLI with them in its environment only, and list reports names, never values.
+# The record names the credential, and everything after `--` reaches the CLI untouched. The one thing
+# decided here is which of the record's keys acts: a command the CLI marks as admin (cache, token,
+# gc) runs as the record's XILO_ADMIN_TOKEN when it has one, since that key may not push and the
+# push key cannot administer. A record without it acts as its own token — the server's 401 is the
+# answer, not the wrapper's guess. A missing `--` is not guessed: the default record runs and the
+# CLI is the one to reject the unknown command, rather than the wrapper silently swapping scope.
+# The record's own fields win, but credsctl hands the child the caller's environment too, so an
+# inherited XILO_ADMIN_TOKEN counts as the record's: a stale export is the caller's own doing.
 #
-# Exit codes are xilo's, except one: a record that exists but cannot be decrypted is credsctl's 3, and
-# running xilo on a credential that is not live is worse than failing, so that failure is passed on.
+# Resolving a name to a record is credsctl's job: it owns the store location (CREDS_DIR,
+# CREDENTIALS_DIRECTORY, CREDS_ROOT), so a path is never spelled here, and it reports a name it
+# cannot find. One record, one decrypt. Secrets live in the CLI's environment only — never in argv,
+# never on stdout, never in your shell — and a record that cannot be read is credsctl's failure
+# (2 with no such record, 3 for one it cannot decrypt): running xilo on a credential that is not
+# live is worse than failing. Plain `xilo` beside this is the unmodified CLI, for `xilo login` and
+# the rest of upstream's surface.
 set -uo pipefail
 
 # XILO_PROGRAM stands in for the store path in tests; the packaged wrapper has it baked in.
 real="${XILO_PROGRAM:-__XILO_PROGRAM__}"
 
-names=()
-exported=0
-declare -A record=()
-have_credsctl=0
-if command -v credsctl >/dev/null 2>&1; then
-  have_credsctl=1
-  # One process that decrypts nothing: the names credsctl lists are the names it can read, and a store
-  # it cannot read (exit 1 or 3) lists nothing — the same as no record.
-  # shortcut: a record name containing a space would be read as its first word, since list prints one
-  # name per line; credential names here are variable names, which never contain one.
-  while read -r name _; do
-    [[ -n $name ]] && record["$name"]=1
-  done < <(credsctl list 2>/dev/null)
+record=XILO
+[[ ${1-} == -- ]] && shift
+[[ ${2-} == -- ]] && {
+  record="$1"
+  shift 2
+}
+
+# Without it a record could not be named at all, and `command not found` would not say that.
+if ! command -v credsctl >/dev/null 2>&1; then
+  echo 'xilo-wrapped: no credsctl on PATH — hm-creds ships it, and it owns the credential store' >&2
+  exit 1
 fi
 
-for key in XILO_URL XILO_CACHE XILO_TOKEN; do
-  # Counted, not flagged: the notice below needs to know whether anything at all was supplied.
-  [[ -n ${!key:-} ]] && {
-    exported=$((exported + 1))
-    continue
-  }
-  # json before yaml (same cost, json read first), systemd-creds last. A plain store lists a .cred
-  # file under its own name, a systemd store under the bare name systemd-creds mounted; both are
-  # asked for bare. Per-key records stay exact-case: there the filename IS the variable, so a
-  # lowercase one would fill a variable xilo never reads.
-  for suffix in .sops.json .sops.yaml .cred ""; do
-    [[ -v record["$key$suffix"] ]] && {
-      names+=("$key${suffix/.cred/}")
-      break
-    }
-  done
-done
+# The swap runs in the child, where the record's fields are. The quotes below are the child's to
+# expand, not this shell's.
+# shellcheck disable=SC2016
+swap_admin='if [ -n "${XILO_ADMIN_TOKEN:-}" ]; then export XILO_TOKEN=$XILO_ADMIN_TOKEN; fi; exec "$@"'
 
-# The bundle is asked for by the name credsctl listed (its fields are the variables, so its case is
-# free) and prepended, so a per-key record appended after it overrides the same variable.
-bundle_json="" bundle_yaml=""
-if [[ $exported == 0 && ${#names[@]} -lt 3 ]]; then
-  for name in "${!record[@]}"; do
-    case "${name,,}" in
-    xilo.sops.json) [[ -z $bundle_json ]] && bundle_json="$name" ;;
-    xilo.sops.yaml) [[ -z $bundle_yaml ]] && bundle_yaml="$name" ;;
-    esac
-  done
-fi
-bundle="${bundle_json:-$bundle_yaml}"
-[[ -n $bundle ]] && names=("$bundle" "${names[@]}")
+# The CLI's own help marks its admin surface: these commands take `--token`, an admin token. The
+# rule reads argv[1] and nothing ahead of it. shortcut: a global flag first (`--config f cache info`)
+# is not seen and the swap is skipped; upgrade only if a custom config is ever run that way.
+cmd=("$real" "$@")
+[[ ${1-} =~ ^(cache|token|gc)$ ]] && cmd=(sh -c "$swap_admin" xilo "$real" "$@")
 
-# Nothing can be asked for and something is still missing: name the fallback, once. A caller who
-# exported all three variables has nothing to look for, so this stays silent.
-[[ $have_credsctl == 0 && ${#names[@]} -eq 0 && $exported -lt 3 ]] &&
-  printf 'xilo-wrapped: no credsctl on PATH — hm-creds ships it; xilo runs on your environment alone\n' >&2
-
-# A decrypt that fails is credsctl's own failure, not a reason to run the CLI on a stale credential.
-[[ ${#names[@]} -gt 0 ]] && exec credsctl decrypt --env "${names[@]}" -- "$real" "$@"
-exec "$real" "$@"
+exec credsctl decrypt --env "$record" -- "${cmd[@]}"

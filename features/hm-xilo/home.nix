@@ -14,12 +14,11 @@
   # wrapper without fetching the asset. Parenthesised: application binds tighter than `or`, so
   # without them the `{}` of callPackage would be applied to the pin.
   cli = args.cli or (pkgs.callPackage ./_package.nix {});
-  # Credential wrapper for the commands that need a token: XILO_URL/XILO_CACHE/XILO_TOKEN come
-  # from credsctl records when there is one (a variable you exported yourself wins), otherwise
-  # your environment is passed through and xilo's saved profile authenticates. It execs the CLI by
-  # store path rather than through PATH, which would find the wrapper itself. Plain `xilo` is the
-  # release binary beside it, untouched, so upstream behaviour stays available and nothing is
-  # shadowed.
+  # Credential wrapper for the commands that need a token: one credsctl record — `XILO` by default,
+  # or any other named before `--` — fills XILO_URL/XILO_CACHE/XILO_TOKEN from the store credsctl
+  # owns, and the CLI runs with them in its environment only. It execs the CLI by store path rather
+  # than through PATH, which would find the wrapper itself. Plain `xilo` is the release binary beside
+  # it, untouched, so upstream behaviour stays available and nothing is shadowed.
   wrapped = pkgs.writeShellApplication {
     name = "xilo-wrapped";
     # The script lives beside this file so it is testable on its own (tests/xilo.bats); the

@@ -32,14 +32,14 @@ tests/install-prepare.bats assert 22
 # cu/ca are generations only — `--no-gc` too, because nh's own defaults run a store GC, which is what
 # deleted caches out from under a `njust ca`; cc* add that GC plus `--optimise`, cc*f drop
 # `--keep-one`. One assertion per alias plus the scope a caller passes over the alias's own.
-tests/njust.bats assert 242
+tests/njust.bats assert 239
 tests/nix-eval.bats assert 8
 # then 264 -> 276 and 61 -> 67: a recipe may declare a btrfs subvolume tree, so terraform.sh stages
 # exactly what it declares and lib/filesystems.nix derives the mounts from it; both suites assert the
 # new shapes and the refusals. Then 276 -> 284: --emit reads that tree off what is mounted on the
 # drive, and refuses to invent one when nothing is mounted.
 tests/terraform.bats assert 284
-tests/xilo.bats assert 42
+tests/xilo.bats assert 33
 # 28 -> 33: methyl-test is the payload the push tier installs, so configs.nix guards the minimal
 # deployable environment it ships (channels, no docs, networkd, root's drive-login password, defaults).
 # 33 -> 32: the nixGL-null check goes with hm-nixgl (ADR-9d68080282c2).

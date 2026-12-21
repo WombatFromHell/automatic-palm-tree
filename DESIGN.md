@@ -524,27 +524,32 @@ that file under a `~/.config` this repo keeps `0700`. KDE's own askpass call is
 that raises a dialog on demand.
 
 xilo's seam is one line: `features/hm-xilo` adds `xilo-wrapped` beside upstream's own
-`programs.xilo` package. The wrapper asks `credsctl list` for the records it still needs — no
-store path of its own — then execs `credsctl decrypt --env <those names> -- <the upstream CLI>`,
-filling only the variables xilo did not already have.
+`programs.xilo` package, and its whole job is `xilo-wrapped [<record> --] <xilo args...>`: name one
+credsctl record — `XILO` when you name none — and exec `credsctl decrypt --env <record> -- <CLI> <args>`.
 
-**Backend choice.** A suffix on a name names the backend, so `XILO_URL.sops.json` is preferred
-over `XILO_URL.cred` for the same key, and a bundle record (`XILO.sops.json`, whose field names
-are the variables) fills every key nothing else covers. That is the reason to prefer sops here: one
-decrypt fills the whole set, where systemd-creds costs one decrypt per secret; systemd-creds stays
-the backend for secrets a unit mounts.
+The one thing it decides is which of the record's keys acts. `cache`, `token` and `gc` — the
+commands whose own help calls `--token` an admin token — run as the record's
+`XILO_ADMIN_TOKEN` when it holds one, because a manage key may not push and a push key
+cannot administer; `status`, `push`, `use` and `fsck` act as `XILO_TOKEN` whatever else
+the record carries, and a record with no manage key acts as itself rather than failing.
 
-**Why listing makes the two agree.** `CREDS_DIR`, `CREDS_ROOT` and `CREDENTIALS_DIRECTORY` all
-reach `xilo-wrapped` through `credsctl`, so the wrapper and `credsctl` agree without either knowing
-the other, and a unit still sets `CREDENTIALS_DIRECTORY` (its `CredKey`/`CredExec` chain) rather
-than `CREDS_DIR`.
+**Backend choice.** A suffix on a name names the backend, and a record's fields are the variables
+the CLI reads, so one sops record fills a whole call: `XILO.sops.yaml` holding `XILO_URL`,
+`XILO_CACHE` and `XILO_TOKEN` is one decrypt, where systemd-creds costs one per secret. That is the
+reason to prefer sops for a cache credential; systemd-creds stays the backend for a secret a unit
+mounts.
 
-**Failure semantics.** With no record or an unreadable store the environment passes through
-untouched and xilo's own saved profile authenticates, so plain `xilo` is never shadowed; a record
-that exists but cannot be decrypted stops the run rather than running xilo on a credential that is
-not live. hm-creds is a host's own line to write — the feature list is the gate, no enable flag —
-so a host that lists hm-xilo alone gets one stderr line naming the fallback instead of a wrapper
-that quietly ignores its records.
+**Why naming makes the two agree.** The wrapper resolves nothing: it hands the name to `credsctl`,
+which owns the store, so `CREDS_DIR`, `CREDS_ROOT` and `CREDENTIALS_DIRECTORY` reach it without the
+wrapper knowing, and a name credsctl cannot find is its own exit 2. A unit still sets
+`CREDENTIALS_DIRECTORY` (its `CredKey`/`CredExec` chain) rather than `CREDS_DIR`.
+
+**Failure semantics.** A record that cannot be read is credsctl's failure — exit 2 with no such
+record, 3 for one it cannot decrypt — and stops the run rather than running xilo on a credential
+that is not live; plain `xilo` beside the wrapper keeps upstream's saved profile for anyone who
+wants it. hm-creds is a host's own line to write — the feature list is the gate, no enable flag —
+so a host that lists hm-xilo alone gets one stderr line naming the missing script instead of a
+wrapper that fails with `command not found`.
 
 The gate pins all of it: `tests/creds.bats` and `tests/creds-sops.bats` drive the scripts against
 PATH stubs that record argv — the flags `systemd-creds`, `sops`, `age-keygen` and `ssh-to-age`

@@ -11,8 +11,14 @@ let
   # hm-brave builds on pkgs.unstable, hm-zed on the loader's set). attrVals throws by name on
   # a missing attribute, so a typo in any inventory fails this eval with the missing name.
   inventories = [
-    { p = pkgs.unstable; names = rt.linked ++ rt.dlopened; }
-    { p = pkgs; names = zt.libs; }
+    {
+      p = pkgs.unstable;
+      names = rt.linked ++ rt.dlopened;
+    }
+    {
+      p = pkgs;
+      names = zt.libs;
+    }
   ];
   # The set the brave package builds against (support.nix: hm-brave's callPackage target).
   p = pkgs.unstable;
