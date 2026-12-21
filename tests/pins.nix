@@ -28,7 +28,7 @@ let
   lockVersion = n: pins._meta.${n}.version or pins._meta.${n}.rev;
 
   # Pins whose derivation this suite forces, plus the ones tests/dsh.nix and tests/piweb.nix own.
-  migrated = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets"];
+  migrated = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "tmux"];
 
   # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
   assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "polystrata" "dsh"];
