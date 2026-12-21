@@ -28,6 +28,7 @@
     "strata": "github:WombatFromHell/Strata?ref=staging",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos",
+    "tmux": "github:tmux/tmux?rev=f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05",
     "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
     "yazi": "https://github.com/WombatFromHell/yazi-enhanced/releases/download/v{version}-{commit}/yazi-x86_64-unknown-linux-musl.zip",
     "zed": "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
@@ -293,6 +294,19 @@
     "archive": {
       "hash": "sha256-hLM4P7K/kDh7CP5UrQenU04IHuGFHz9gmQaW15WdjqQ=",
       "outHash": "sha256-VCP9YWqRkymLqehOXT1PP++2R+KaINyzJL7fKFSlgN0="
+    },
+    "public": true
+  },
+  "tmux": {
+    "type": "github",
+    "owner": "tmux",
+    "repo": "tmux",
+    "rev": "f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05",
+    "narHash": "sha256-35P4OQ1sSR5fJ+XHr8kSflMtdHjzfeGiJoDjf01mjuc=",
+    "lastModified": 1797607795,
+    "archive": {
+      "hash": "sha256-yzlb6pF8Pt8dx2RDgfBpblR3H4DMo2YtLbPLiyvFKl8=",
+      "outHash": "sha256-JQhH7xz+hm/50MMnMxhfpY/HR95hUVNiC9mRsxBCc7c="
     },
     "public": true
   },

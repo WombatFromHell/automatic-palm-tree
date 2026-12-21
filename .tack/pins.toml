@@ -193,3 +193,13 @@ url = "codeberg:StillDeadcode/radiance"
 type = "fetch"
 tag = "v{version}"
 frozen = "127f164786e107d2c93c7021d9711db1c06a4a43"
+
+# hm-tmux builds tmux from this tree, so the pin is a source fetch, not a release asset:
+# fetch_mode = "build" keeps the download at build time, so evaluating a config never fetches.
+# The url carries the rev and `frozen` names it: the ref this feature was frozen to, so a bump is
+# a hand decision, never a `tack update`.
+[inputs.tmux]
+url = "github:tmux/tmux?rev=f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05"
+type = "fetch"
+fetch_mode = "build"
+frozen = "f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05"
