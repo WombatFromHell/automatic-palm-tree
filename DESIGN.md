@@ -218,7 +218,7 @@ flowchart LR
   subgraph Standalone["Standalone host"]
     S["homeConfigurations.&lt;user&gt;@&lt;host&gt;"] --> SM["hostModules + targets.genericLinux.enable"]
   end
-  UM --> HM["home-manager modules<br/>nixGL wrappers from defaults/home-manager.nix"]
+  UM --> HM["home-manager modules<br/>graphics wrap composed in hm-brave (lib/graphics.nix)"]
   SM --> HM
 ```
 
@@ -265,9 +265,9 @@ An asset pin may be a binary upstream never ships: `hm-ghostty` pins the pkgforg
 AppImage and its `_package.nix` unpacks it (`--appimage-extract`) into the store as an AppDir —
 static launcher, bundled libs, and the resource trees Home Manager's `programs.ghostty` reads
 (`share/ghostty`, `share/terminfo`, `share/bat`, `share/glib-2.0/schemas`, `share/systemd/user`,
-`share/dbus-1/services`). Nothing is compiled and nothing is patchelf'd; the launcher resolves its
-own AppDir from `/proc/self/exe` and exports the resource and driver search paths from there, so
-the only dependency injected at runtime is GPU drivers, via `config.lib.nixGL.wrapGpu`. The
+`share/dbus-1/services`). Nothing is compiled, nothing is patchelf'd, and nothing wraps it: the
+launcher resolves its own AppDir from `/proc/self/exe` and exports the resource and driver search
+paths from there, so the feature installs the raw derivation and nothing is injected at runtime. The
 AppDir's desktop entry and icon are moved to `share/applications` and `share/icons/hicolor`, which
 is where Home Manager's profile (`~/.nix-profile/share`, already on `XDG_DATA_DIRS`) surfaces them
 for app launchers and `update-desktop-database`; the entry's `Exec=ghostty` resolves through the
@@ -285,22 +285,15 @@ and `hm-zed`); below the threshold the list stays inline in `_package.nix`. `hm-
 predates the contract and keeps its own patchelf calls: it rewrites the same interpreter
 string, but its rpath (glibc + the bundled ROCm dirs) is a different contract.
 
-Every feature that ships a prebuilt binary calls one helper, `config.lib.nixGL.wrapGpu`
-(`modules/defaults/home-manager.nix`), and each side of the disable is explicit: it is identity when
-Home Manager has no nixGL namespace, and identity when `targets.genericLinux.nixGL.packages` is null
-(Home Manager's own wrapper is a no-op on null, which is the shape a NixOS host has). When the wrap
-does happen it delegates to Home Manager's `lib.nixGL.wrap`, which picks
-`wrappers.${targets.genericLinux.nixGL.defaultWrapper}`, so the driver set follows the host
-rather than a hardcoded Mesa: `features/hm-nixgl` declares `features.nixgl.wrapper` (`mesa` by
-default; `nvidia`/`nvidiaPrime` on an Nvidia host, which needs the config built with `--impure`
-and has not been run on a box with an Nvidia GPU). `features/hm-nixgl` supplies packages only when
-`flakeHost.isNixOS` is false — on NixOS the system already provides GL/EGL/drivers, and setting
-packages there would pull foreign Mesa into the closure. The three callers (`hm-brave`, `hm-zed`,
-`hm-ghostty`) install through their program module (`programs.chromium` installs `finalPackage`,
-`programs.zed-editor` installs `package`, `programs.ghostty` installs `package`), so none of them
-adds a second copy to `home.packages`. `hm-brave` takes `commandLineArgs` because
-`programs.chromium` overrides its package whenever `features.brave-browser.passwordStore` is set;
-with no flags its bin entries stay plain symlinks.
+Prebuilt binaries get no wrapper — nixGL is deleted (ADR-9d68080282c2). `hm-brave` is the one
+feature composed over `lib/graphics.nix`: a symlinkJoin layer that `--set`s the five GL/VA
+discovery pins onto the same unstable mesa the package rpath lists, over a package that already
+scrubs its own `xdg-utils` copy (`features/hm-brave/NOTES.md`). Because `programs.chromium`
+overrides its package whenever `features.brave-browser.passwordStore` is set, the feature
+re-composes the graphics layer over every override, so the wrap always sits on the final base
+package and chained overrides stack. `hm-zed` and `hm-ghostty` install their raw `_package.nix`
+derivation into their program options and `hm-dsh` into `home.packages`, so each program module
+installs its package exactly once and nothing lands in `home.packages` twice.
 
 ## Input boundary
 

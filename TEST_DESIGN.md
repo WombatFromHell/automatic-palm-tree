@@ -233,7 +233,7 @@ llama-swap binary's fork/exec path against a stub model and transient units, so 
 
 ```mermaid
 flowchart LR
-  S["tests/support.nix<br/>lib, pins (the .tack input set), pinsToml, flake outputs, features, hosts,<br/>hostLib, hostsAt(dir), featuresAt(dir), pkgs (nixpkgs + tackPins overlay),<br/>fs (lib/filesystems.nix), featurePackage(name)/unstablePackage(name, args), rawFeaturePkgs,<br/>ck, suite, bareEval,<br/>assertWarnStubs, desktopStubs, failingAssertions,<br/>pkgName/pkgNamed/hasPkg/countPkg,<br/>fixtureHost(isNixOS, featureNames, featureValues),<br/>hmCfg(host) and nixosCfg(host)<br/>which route fixtures through lib/builders.nix"] --> L["tests/loader.nix"]
+  S["tests/support.nix<br/>lib, pins (the .tack input set), pinsToml, flake outputs, features, hosts,<br/>hostLib, hostsAt(dir), featuresAt(dir), pkgs (nixpkgs + tackPins overlay),<br/>fs (lib/filesystems.nix), featurePackage(name)/unstablePackage(name, args), rawFeaturePkgs,<br/>graphicsWith (the lib/graphics.nix composition), ck, suite, bareEval,<br/>assertWarnStubs, desktopStubs, failingAssertions,<br/>pkgName/pkgNamed/hasPkg/countPkg,<br/>fixtureHost(isNixOS, featureNames, featureValues),<br/>hmCfg(host) and nixosCfg(host)<br/>which route fixtures through lib/builders.nix"] --> L["tests/loader.nix"]
   S --> CA["tests/caches.nix<br/>bare module eval of modules/caches.nix"]
   S --> WA["tests/warnings.nix<br/>bare module eval of modules/warnings-gate.nix"]
   S --> PT["tests/ptrace.nix<br/>bare module eval of features/hm-brave/nixos.nix,<br/>boot.kernel.sysctl stubbed: the value is a default,<br/>not a force, so mkDefault and a plain assignment win"]
@@ -243,7 +243,7 @@ flowchart LR
   S --> F["tests/filesystems.nix"]
   S --> M["tests/mounts.nix"]
   S --> PI["tests/pins.nix"]
-  S --> WR["tests/wrap.nix<br/>nixGL wrap around a derived package"]
+  S --> WR["tests/wrap.nix<br/>graphics wrap around a derived package"]
   S --> AP["tests/appdir.nix<br/>fixture build, not an eval"]
   S --> PR["tests/pinned-release.nix<br/>fixture build over a stub release asset<br/>the helper's install check is the assertion"]
   S --> BL["tests/brave-layout.nix<br/>fixture build over a synthetic rpm payload"]
@@ -346,14 +346,14 @@ flowchart TD
     C3["gating: gaming stack only on methyl; gnome/qemu/btrfs only on methyl-nixos;<br/>kait2en+fprintd only on propyl; korthos methyl-only; dms everywhere;<br/>absence read from namespace/systemd-unit/option, never by scanning the package list;<br/>the positive side of every absence signal is asserted too, so absence is not vacuous;<br/>the swap tier is zswap (zram off) and the tier's tuning arrived, on all three (ADR-56394370887f)"]
     C4["cache gate: flakeCache.ready everywhere;<br/>substituters/keys counts == enabled caches;<br/>the caches each host's features actually require (nix-community, kait2en,<br/>wombatfromhell only where niri-spicy is on)"]
     C5["kernel: which kernel each host boots, incl. the kait2en kernel<br/>the feature pins rather than boot.kernelPackages"]
-    C6["nixGL disabled: packages null for josh, which is what makes lib.nixGL.wrapGpu<br/>identity; the GUI features hand their pinned pname+version to the program options<br/>(identity by name, not outPath — forcing outPath pulls Brave's whole dependency<br/>closure, ~470MB per host); the PATH-once half lives in wrap/home,<br/>because counting home.packages forces every package name"]
+    C6["the GUI features hand their pinned pname+version to the program options<br/>(brave's identity by name, not outPath — forcing outPath pulls Brave's whole<br/>dependency closure, ~470MB per host); the PATH-once half lives in wrap/home,<br/>because counting home.packages forces every package name"]
     C7["drive parity (ADR-b77ec913151f, ADR-62773e12d275): recipe.owns == flakeHost.ownsWholeDisk;<br/>every mount the recipe names agrees on device and fsType; every other mount is a btrfs<br/>subvolume of the labelled root the recipe creates; neither a disko feature nor a disko input survives;<br/>systemd-boot with canTouchEfiVariables per host; /boot is vfat; /var/log neededForBoot;<br/>and the subvolume tree the generated hardware-configuration.nix declares is reproduced"]
     C8["nix.package is upstream Nix, not Lix (a Lix evaluator costs ~450MB more per host config);<br/>wl-watcher execs store paths only, and installs what its script calls"]
   end
   subgraph home["home.nix — forces the standalone HM config"]
     H1["builder facts: username, homeDirectory, genericLinux target;<br/>plus a fixture host asking for two features no real host lists (hm-ghostty, hm-pi),<br/>each of which must reach PATH exactly once"]
     H2["features + packages the profile and the host contribute;<br/>hm-base ships packages, not program flags;<br/>expectations come from the host's own module and from what the config installs,<br/>so a host gaining or losing a feature stays green"]
-    H3["nixGL wrapper names; packages set on this non-NixOS host;<br/>the host uses the default wrapper (mesa); every package from a feature derivation<br/>is wrapped (outPath differs from _package.nix's) and on PATH exactly once,<br/>with a companion check that at least one is installed so this cannot go vacuous"]
+    H3["feature derivations reach PATH by the name each reports — raw or graphics-wrapped<br/>(brave's wrap is the graphics helper, zed and ghostty identity), at most once,<br/>with a companion check that at least one is installed so this cannot go vacuous;<br/>a fixture host asking for hm-ghostty gets it unwrapped exactly once"]
   end
   subgraph outputs["outputs.nix — reads the output attrsets"]
     O1["outputs are configurations, checks, apps and a devShell;<br/>cache-check, style and mdrender are runnable apps whose scripts are read back"]
@@ -384,8 +384,8 @@ flowchart TD
     PN2["every frozen pin names the rev the lock resolved; migrated derivations read their<br/>version from the lock; pinned asset derivations declare one platform"]
     PN3["the three Brave pins agree on one version, carry the bytes they replaced, are declared<br/>as tagged release assets, and the derivation plus verify.sh read the resolver's store paths"]
   end
-  subgraph wrap["wrap.nix — nixGL around derived packages"]
-    WR1["three fixture configs built by lib/builders.nix itself (support.fixtureHost + hmCfg,<br/>so a builder change breaks this suite): a NixOS side, a<br/>standalone side with the default wrapper, and a standalone side setting<br/>features.nixgl.wrapper = nvidiaPrime (hm-nixgl, hm-brave, hm-zed, hm-ghostty in all three).<br/>hm-nixgl sets packages only on the non-NixOS side; wrapGpu is identity there and returns<br/>a distinct derivation here, and delegates to Home Manager's own lib.nixGL.wrap; defaultWrapper<br/>follows the host's option (mesa on both default sides, nvidiaPrime when set) — the Nvidia<br/>wrapper itself cannot be forced here, because nixGL's Nvidia wrapper reads the host driver<br/>version and gets null. pname and version survive the wrap; programs.chromium's<br/>commandLineArgs branch fires on both sides and the overridden package keeps its<br/>pname/version, and wrapGpu stays identity on the overridden derivation on the NixOS side<br/>(the branch is an option value, so it is asserted as one rather than by forcing Home<br/>Manager's chromium override chain); each package reaches home.packages exactly once;<br/>brave's .drv wraps its bin entries only when commandLineArgs are set;<br/>the wrapped Ghostty still links the AppDir (`cp -rs`) and execs its launcher through<br/>nixGL's combined wrapper, so its /proc/self/exe AppDir resolution survives the wrap"]
+  subgraph wrap["wrap.nix — graphics wrap around derived packages"]
+    WR1["one fixture config built by lib/builders.nix itself (support.fixtureHost + hmCfg,<br/>so a builder change breaks this suite), standalone with passwordStore set (hm-brave,<br/>hm-zed, hm-ghostty): brave's package is the exact graphics-wrapped artifact (outPath<br/>equality against support.nix's graphicsWith, the lib/graphics.nix composition);<br/>zed and ghostty reach their program options as-is; the commandLineArgs branch<br/>fires and the overridden package keeps its pname/version (the branch is an option<br/>value, so it is asserted as one rather than by forcing Home Manager's chromium<br/>override chain); brave's bin entries are always wrapped and carry flags only when<br/>a module sets them (the flags land as one escapeShellArg'd --add-flags argument);<br/>each package reaches home.packages exactly once; and the features drive their<br/>program options"]
   end
   subgraph appdir["appdir.nix — fixture build"]
     AD1["features/hm-ghostty/_package.nix's real installPhase against a synthetic AppDir built<br/>from one tree table (kept, relocated, dropped, left alone):<br/>bin/ghostty kept and executable, AppRun / sharun / dash / .env / .DirIcon and<br/>bin/*.hook dropped, desktop entry and icon moved into share/ not copied,<br/>the resource trees left alone, and upstream's /tmp/EKFs= rewrite confined to<br/>the four bundled paths that carry it (lib/libfontconfig.so.1.17.0, lib/libglycin_ng.so,<br/>lib/libgtk-4.so.1.2400.1, shared/bin/ghostty) — anything else carrying one fails"]
@@ -396,8 +396,8 @@ flowchart TD
   subgraph brave["brave-layout.nix — fixture build"]
     BR1["features/hm-brave/_package.nix's real installPhase over a synthetic deb payload:<br/>the app lands under opt/, the bin/ entries are wrappers (not symlinks), the two<br/>desktop entries move to share/ and lose the deb's absolute Exec, the icon goes where the<br/>desktop search paths look, and the deb's usr/ is gone. Both layers are proved: the<br/>package wrapper keeps only deb-specific needs (a scrubbed xdg-utils copy that unsets the<br/>five discovery pins, driverLink, flags), and the lib/graphics.nix layer composed around it<br/>--set the five pins onto the same mesa the package rpath lists. The payload's binaries are<br/>copies of a store ELF because patchelf refuses a text file — the one thing the fixture<br/>cannot fake, and a patchelf failure fails the build itself"]
   end
-  subgraph chromiumrt["chromium-runtime.nix — eval"]
-    CR1["features/hm-brave/_libs.nix: the linked/dlopened split is a disjoint, non-empty<br/>partition, and every name resolves in the package set the package builds against<br/>(attrVals throws by name, so a typo fails the eval with the missing name) and roots a<br/>token on the rpath — the dlopened half is invisible to ldd, so this is its eval-tier proof"]
+  subgraph chromiumrt["runtime-libs.nix — eval"]
+    CR1["every feature _libs.nix: the linked/dlopened split is a disjoint, non-empty<br/>partition, and every name resolves in the package set the package builds against<br/>(attrVals throws by name, so a typo fails the eval with the missing name) and roots a<br/>token on the rpath — the dlopened half is invisible to ldd, so this is its eval-tier<br/>proof; the resolution check is data-driven over hm-brave's and hm-zed's inventories"]
   end
   subgraph prebuiltelf["prebuilt-elf.nix — eval"]
     PE1["lib/prebuilt-elf.nix over a synthetic buildInputs: the rpath carries the compiler and<br/>every build input as a token rooted at its lib output — the shape both consumers interpolate —<br/>and the interpreter is the $NIX_CC snippet, not a frozen store path"]
@@ -427,7 +427,6 @@ flowchart LR
     R11["skipIfMissing without what (ConditionPathExists needs the device)"]
     R15["mountsFromRecipe refuses a mount with no label, two partitions mounting<br/>the same path, and a mounted partition with no filesystem — all three name<br/>a device the drive would not have"]
     R12["two kernel-pinning features on one host<br/>(boot.kernelPackages would be defined twice)<br/>and the same collision when the host pins it in its own nixos.nix"]
-    R13["features.nixgl.wrapper outside Home Manager's wrapper enum<br/>(the wrong driver set is a runtime failure, not an eval one)"]
     R14["suite tripwires: an empty suite file and a duplicated attribute<br/>name both fail, so a suite cannot pass by contributing nothing"]
   end
 ```
@@ -463,7 +462,7 @@ the suite is governed by five rules.
 - **Shape once, novelty per feature.** The shape of a feature module is proven generically:
   `loader.nix` (discovery and merge), `configs.nix` (gating and ownership across every nixos
   feature), `home.nix` (home-feature shape on the real host and fixture hosts, derived from the
-  host's own module, so a host gaining or losing a feature stays green), `wrap.nix` (the nixGL
+  host's own module, so a host gaining or losing a feature stays green), `wrap.nix` (the graphics
   wrap pattern), `outputs.nix` (flake outputs) and `pinned-release.nix` (the build-tier helper
   over every caller shape). A new per-feature test must prove novel wiring or a feature-specific
   value — a wrong `depsHash`, a wrong sysctl key, a router field — that the pattern suites would
