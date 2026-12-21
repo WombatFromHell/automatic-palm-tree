@@ -32,7 +32,7 @@ tests/install-prepare.bats assert 22
 # cu/ca are generations only — `--no-gc` too, because nh's own defaults run a store GC, which is what
 # deleted caches out from under a `njust ca`; cc* add that GC plus `--optimise`, cc*f drop
 # `--keep-one`. One assertion per alias plus the scope a caller passes over the alias's own.
-tests/njust.bats assert 239
+tests/njust.bats assert 244
 tests/nix-eval.bats assert 8
 # then 264 -> 276 and 61 -> 67: a recipe may declare a btrfs subvolume tree, so terraform.sh stages
 # exactly what it declares and lib/filesystems.nix derives the mounts from it; both suites assert the

@@ -300,6 +300,27 @@ njust() { PATH="$stubs:$PATH" HOME="$stubs" XDG_RUNTIME_DIR="$stubs" just --just
   assert_no_call '--with-xilo'
 }
 
+# A deploy recipe's bare token is the target host, so the record arrives as a flag and `_deploy`
+# hands it to xilo-push, which takes it the way xilo-wrapped does.
+@test "--record names the credsctl record for a deploy push" {
+  run njust hm-push --record XILO_NIXPKGS
+  [ "$status" -eq 0 ]
+  assert_call "^xilo-wrapped XILO_NIXPKGS -- push $stubs/hm-result$"
+  assert_no_call '^nix .*XILO_NIXPKGS'
+}
+
+@test "--record is refused where nothing is pushed, and needs a value" {
+  run njust hm-build --record XILO_NIXPKGS
+  [ "$status" -eq 1 ]
+  assert_out 'pushes nothing'
+  run njust nhm --record XILO_NIXPKGS
+  [ "$status" -eq 1 ]
+  assert_out 'never pushes'
+  run njust hm-push --record
+  [ "$status" -eq 1 ]
+  assert_out "'--record' needs a value"
+}
+
 @test "hm-push and os-push build then push, activating nothing" {
   run njust hm-push
   [ "$status" -eq 0 ]
@@ -682,7 +703,7 @@ njust() { PATH="$stubs:$PATH" HOME="$stubs" XDG_RUNTIME_DIR="$stubs" just --just
   d="$(mktemp -d)"
   mkdir -p "$d/closure"
   ln -sfn "$d/closure" "$d/link"
-  PATH="$stubs:$PATH" just --justfile "$justfile" xilo-push XILO_NAS "$d/link"
+  PATH="$stubs:$PATH" just --justfile "$justfile" xilo-push --record XILO_NAS "$d/link"
   assert_call "^xilo-wrapped XILO_NAS -- push $d/closure$"
   rm -rf "$d"
 }
@@ -872,7 +893,7 @@ njust() { PATH="$stubs:$PATH" HOME="$stubs" XDG_RUNTIME_DIR="$stubs" just --just
 @test "xilo-push refuses a flag and a second closure" {
   run njust xilo-push hm -k
   [ "$status" -eq 1 ]
-  assert_out 'takes no flags'
+  assert_out 'belongs to a build recipe'
   assert_no_call '^xilo-wrapped'
   d="$(mktemp -d)"
   mkdir -p "$d/a" "$d/b"
@@ -883,17 +904,20 @@ njust() { PATH="$stubs:$PATH" HOME="$stubs" XDG_RUNTIME_DIR="$stubs" just --just
   rm -rf "$d"
 }
 
-# A bare token that is neither a scope, an absolute path nor a generation id is the record, in the
-# wrapper's own order: `<record> -- push <closure>`, minus the `--` this recipe does not need.
-@test "xilo-push reads a bare non-scope token as the record" {
+# The record is a flag here too: a bare token is a closure or a generation, so `--record` is the only
+# way to name one, on every push recipe.
+@test "xilo-push takes the record only as a flag" {
   d="$(mktemp -d)"
   mkdir -p "$d/closure"
   run njust xilo-push propyl "$d/closure"
-  assert_call "^xilo-wrapped propyl -- push $d/closure$"
-  run njust xilo-push XILO_A XILO_B "$d/closure"
+  [ "$status" -eq 1 ]
+  assert_out 'not hm or os'
+  run njust xilo-push --record XILO_A --record XILO_B "$d/closure"
   [ "$status" -eq 1 ]
   assert_out 'one record'
-  assert_no_call 'xilo-wrapped XILO_A'
+  run njust xilo-push --record
+  [ "$status" -eq 1 ]
+  assert_out "'--record' needs a value"
   rm -rf "$d"
 }
 # A target names a generation this host does not have active; a flag belongs to a build.

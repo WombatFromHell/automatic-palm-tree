@@ -179,9 +179,10 @@ no build flag, and no scope that activates on a remote host. Local activation ru
 (home-manager's argument-less `activate`), that a remote deploy copies then sshs and never touches
 this host's profile, and that `--with-xilo` pushes once and activates nothing. A push names no
 credential of its own: the stubbed suite asserts the push path by argv, `xilo-push` handing
-`xilo-wrapped` the resolved closure and, when a bare token names one, that record in front of it.
-Resolving a record is credsctl's job and is `tests/creds.bats`' proof, not this suite's. The stub
-`nix build` writes a closure at the `--out-link` it was handed, so activation
+`xilo-wrapped` the resolved closure and, when `--record` names one, that record in front of it.
+Resolving a record is credsctl's job and is `tests/creds.bats`' proof, not this suite's, and every
+push recipe spells it `--record NAME` — a bare token means a closure, a generation or a target
+host. The stub `nix build`
 is driven for real instead of grepped for.
 
 It also covers the `nhm`/`nos` recipes, which hand build and activation to `nh`: the suite pins the

@@ -384,7 +384,7 @@ _resolve out_link:
 # Scope only says where the default profile lives: `_resolve` walks profile
 # -> generation link -> store path, so an id, a profile and a bare closure are the same call.
 # Push has no client, so `--dry-run` previews here and every other flag belongs to a build recipe.
-# Push a closure to the xilo cache: any closure path (store path, profile, generation link); hm or os pushes that scope's active generation, optionally by generation id. A leading bare token that is none of those is the credsctl record to push with, named the way `xilo-wrapped` takes it.
+# Push a closure to the xilo cache: any closure path (store path, profile, generation link); hm or os pushes that scope's active generation, optionally by generation id. The credsctl record to push with is `--record NAME`, as on every other push recipe.
 xilo-push *args:
     #!/usr/bin/env bash
     set -uf pipefail
@@ -394,23 +394,24 @@ xilo-push *args:
     target=""
     record=""
     dry=false
-    for a in "${arr[@]}"; do
+    for ((i = 0; i < ${#arr[@]}; i++)); do
+        a="${arr[i]}"
         case "$a" in
         --dry-run) dry=true ;;
-        -*) echo "Error: xilo-push uploads one closure and takes no flags; '$a' belongs to a build recipe" >&2; exit 1 ;;
+        --record)
+            (( i + 1 < ${#arr[@]} )) || { echo "Error: '--record' needs a value" >&2; exit 1; }
+            [[ -z "$record" ]] || { echo "Error: xilo-push pushes with one record; '--record' twice" >&2; exit 1; }
+            record="${arr[i + 1]}"; i=$((i + 1)) ;;
+        -*) echo "Error: xilo-push uploads one closure and takes --dry-run and --record; '$a' belongs to a build recipe" >&2; exit 1 ;;
         hm|os)
             [[ "$seen_scope" == false ]] || { echo "Error: xilo-push uploads one closure; '$a' is a second scope" >&2; exit 1; }
             scope="$a"; seen_scope=true ;;
         *)
+            [[ -z "$target" ]] || { echo "Error: xilo-push uploads one closure; '$a' is a second one" >&2; exit 1; }
             # A closure is absolute, an id is the digits `list-hm`/`list-os` print; anything else is
-            # the record `xilo-wrapped` decrypts, which is the only other thing this recipe reads.
-            if [[ "$a" == /* || "$a" =~ ^[0-9]+$ ]]; then
-                [[ -z "$target" ]] || { echo "Error: xilo-push uploads one closure; '$a' is a second one" >&2; exit 1; }
-                target="$a"
-            else
-                [[ -z "$record" ]] || { echo "Error: xilo-push pushes with one record; '$a' is a second one" >&2; exit 1; }
-                record="$a"
-            fi ;;
+            # a scope nobody can push to.
+            [[ "$a" == /* || "$a" =~ ^[0-9]+$ ]] || { echo "Error: push scope '$a' is not hm or os; pass --record NAME, a closure path or a generation id" >&2; exit 1; }
+            target="$a" ;;
         esac
     done
     command -v xilo-wrapped > /dev/null 2>&1 || { echo "Error: no xilo-wrapped on PATH — enable the hm-xilo feature to push" >&2; exit 1; }
@@ -483,6 +484,7 @@ _deploy scope="hm" mode="switch" *args:
     set -uf pipefail
     arr=({{ args }})
     tgt=""
+    record=""
     flags=()
     dry=false
     push=false
@@ -494,6 +496,11 @@ _deploy scope="hm" mode="switch" *args:
         --dry-run) dry=true ;;
         # Helper-level: push the built closure to the xilo cache, never a client flag.
         --with-xilo) push=true ;;
+        # The credsctl record to push with. A flag, not a bare token: here a bare token is the
+        # target host, so every push recipe spells it the same way.
+        --record)
+            (( i + 1 < ${#arr[@]} )) || { echo "Error: '--record' needs a value" >&2; exit 1; }
+            record="${arr[i + 1]}"; i=$((i + 1)) ;;
         # `build` strips `--sudo`; `rebuild` is already wrapped in sudo and nixos-rebuild
         # has no such flag, so it must not be forwarded there.
         --sudo) [[ "{{ scope }}" == rebuild ]] || flags+=("$a") ;;
@@ -533,6 +540,9 @@ _deploy scope="hm" mode="switch" *args:
     push)      push=true ;;
     *) echo "Error: unknown deploy mode '{{ mode }}'" >&2; exit 1 ;;
     esac
+    # A record with nothing to push would be silently ignored, which is the one outcome worse
+    # than an error: you would believe the named cache got the closure.
+    [[ -z "$record" || "$push" == true ]] || { echo "Error: --record names the credsctl record to push with; this recipe pushes nothing" >&2; exit 1; }
     # --dry-run is a client flag only where something is built; a mode that builds nothing
     # previews instead of forwarding a flag the client cannot use.
     [[ "$dry" == true && "$builds" == true ]] && flags+=("--dry-run")
@@ -616,7 +626,9 @@ _deploy scope="hm" mode="switch" *args:
     # Push after activation: a cache push is a convenience, and a cache that rejects the
     # token must never stop your config from applying. Build-only modes push, no activation.
     if [[ "$push" == true ]]; then
-        just --justfile "{{ justfile() }}" xilo-push "$push_arg" || { echo "Error: xilo push failed for $link" >&2; exit 1; }
+        rec=()
+        [[ -n "$record" ]] && rec=(--record "$record")
+        just --justfile "{{ justfile() }}" xilo-push "${rec[@]}" "$push_arg" || { echo "Error: xilo push failed for $link" >&2; exit 1; }
     fi
 
 # --- home-manager ------------------------------------------------------------
@@ -683,7 +695,6 @@ os-deploy-nas *args: (_deploy "nas" "boot" args)
 # fills named parameters positionally, so a delegation has to supply something.
 rebuild *args: (_deploy "rebuild" "switch" args)
 
-
 # --- nh ----------------------------------------------------------------------
 # The same scope x mode story handed to nh instead of `nix build`: nh resolves the attribute,
 # builds, elevates and activates, and keeps its result in its own temp dir. njust only builds the
@@ -713,6 +724,7 @@ _nh kind sub *args:
         --sudo) ;;
         # nh leaves its result in a temp dir, so there is nothing to push.
         --with-xilo) { echo "Error: --with-xilo needs a build out-link; nh keeps its own result — push what is active with 'njust os-push-active', or build with 'njust os-build --with-xilo'" >&2; exit 1; } ;;
+        --record) { echo "Error: --record names the credsctl record to push with; nh keeps its own result and never pushes" >&2; exit 1; } ;;
         # njust's flag, nh's own spelling: build for real, activate nothing.
         --dry-run) flags+=("--dry") ;;
         --option|--override-input)
