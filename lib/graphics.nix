@@ -15,11 +15,12 @@
 # `mesa` must be the same pin the app builds against (`pkgs.unstable.mesa` in this flake),
 # or the drivers land against a different glibc than the loader expects.
 #
-# Exports: `vars` -- the five variable names, for consumers that scrub them from other
-# wrappers (hm-brave's xdg-open scrub); `wrap` -- the symlinkJoin'd wrapper below.
+# Exports: `vars` -- the five variable names; `wrap` -- the symlinkJoin'd wrapper below;
+# `scrubbedXdgUtils` -- an xdg-utils copy whose wrappers --unset all five, for consumers
+# that shell out to xdg-open through the wrapper's PATH prefix (hm-brave).
 #
-# ponytail: these exports inherit into xdg-open children; hm-brave scrubs xdg-open itself
-# (its _package.nix puts a scrubbed xdg-utils on the wrapper PATH). Terminals need a
+# ponytail: `wrap`'s exports inherit into xdg-open children; that is why scrubbedXdgUtils
+# exists -- consumers put it on their wrapper PATH instead of xdg-utils. Terminals need a
 # spawn-point scrub of their own before ghostty/zed leave nixGL -- see
 # .pi/HANDOFF-graphics-env-leak.md item 1.
 {lib}: {
@@ -42,6 +43,19 @@
   # Note: --set/--unset overwrite; neither can restore a value a host profile had set for any
   # of the five (unlikely on Bazzite). That is an accepted edge, not a loss of host config.
   args = lib.concatStringsSep " " (lib.mapAttrsToList (k: v: "--set ${k} ${lib.escapeShellArg v}") env);
+  # xdg-open scrub: consumers that shell out to xdg-open through the wrapper's PATH prefix
+  # put this copy on PATH instead of xdg-utils, so xdg-open children never inherit the pins
+  # (handoff review item 3; the variable list is `vars`, the one definition above).
+  scrubbedXdgUtils = pkgs.symlinkJoin {
+    name = "xdg-utils-scrubbed";
+    paths = [pkgs.xdg-utils];
+    nativeBuildInputs = [pkgs.makeWrapper];
+    postBuild = ''
+      for f in $out/bin/*; do
+        wrapProgram "$f" ${lib.concatMapStringsSep " " (v: "--unset ${v}") vars}
+      done
+    '';
+  };
   wrap = pkg:
     pkgs.symlinkJoin (
       {
@@ -66,4 +80,5 @@
 in {
   inherit vars;
   inherit wrap;
+  inherit scrubbedXdgUtils;
 }

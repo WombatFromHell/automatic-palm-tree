@@ -271,6 +271,8 @@ wave_jobs=(
   "outputs|tests/outputs.nix|nix eval --impure --file tests/outputs.nix"
   "ccache|tests/ccache.nix|nix eval --impure --file tests/ccache.nix"
   "therock|tests/therock.nix|nix eval --impure --file tests/therock.nix"
+  "chromium-runtime|tests/chromium-runtime.nix|nix eval --impure --file tests/chromium-runtime.nix"
+  "prebuilt-elf|tests/prebuilt-elf.nix|nix eval --impure --file tests/prebuilt-elf.nix"
   "wrap|tests/wrap.nix|nix eval --impure --file tests/wrap.nix"
   "appdir|tests/appdir.nix [fixture build]|nix build --no-link -f tests/appdir.nix"
   "dsh-appdir|tests/dsh-appdir.nix [fixture build]|nix build --no-link -f tests/dsh-appdir.nix"

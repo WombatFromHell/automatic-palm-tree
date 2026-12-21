@@ -23,12 +23,12 @@ let
 
   # The production composition: hm-brave's home.nix wraps the package with the shared
   # helper, against the same unstable mesa the package builds with.
-  graphicsWith = pkg:
-    ((import ../lib/graphics.nix {inherit lib;}) {
+  graphics =
+    (import ../lib/graphics.nix {inherit lib;})
+    {
       pkgs = pkgs.unstable;
       mesa = pkgs.unstable.mesa;
-    }).wrap
-    pkg;
+    };
 
   # A real store ELF: patchelf needs real ELF bytes, and every patched file has to be one. It
   # also has to *run* after patchelf replaces its rpath with the browser's library list, which
@@ -91,7 +91,7 @@ let
 
   plain = underTest {};
   # The feature-composed layer: the package wrapped by lib/graphics.nix, as production wires it.
-  wrapped = graphicsWith plain;
+  wrapped = graphics.wrap plain;
   # Flags arrive from programs.chromium's override as one string. The `$(id)` and the quote are
   # the injection: substituted unescaped they execute at build time.
   flagged = underTest {commandLineArgs = "--password-store=basic --flag=$(id) --quote=\"x\"";};
@@ -154,7 +154,7 @@ in
 
     # The xdg-open scrub: brave's PATH prefix points at a copy of xdg-utils whose wrapper
     # unsets all five discovery pins, so xdg-open children never inherit them.
-    X=${plain.passthru.xdgUtilsScrubbed}
+    X=${graphics.scrubbedXdgUtils}
     for v in LIBGL_DRIVERS_PATH GBM_BACKENDS_PATH LIBVA_DRIVERS_PATH __EGL_VENDOR_LIBRARY_FILENAMES VK_DRIVER_FILES; do
       grep -qa "unset $v" "$X/bin/xdg-open"
     done

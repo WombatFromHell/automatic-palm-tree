@@ -6,71 +6,31 @@
   bash,
   dpkg,
   gnupg,
-  xdg-utils,
   lib,
   pkgs,
   tackPins,
   pinnedAssetPlatform,
-  commandLineArgs ? "",
-  alsa-lib,
-  at-spi2-atk,
-  at-spi2-core,
-  atk,
-  cairo,
-  cups,
-  dbus,
-  expat,
-  gdk-pixbuf,
-  glib,
-  gtk3,
-  libdrm,
-  libgbm,
-  libglvnd,
-  libnotify,
-  libpulseaudio,
-  libsecret,
-  libva,
-  libvdpau,
-  libx11,
-  libxcb,
-  libxcomposite,
-  libxcursor,
-  libxdamage,
-  libxext,
-  libxfixes,
-  libxi,
-  libxkbcommon,
-  libxrandr,
-  libxrender,
-  libxscrnsaver,
-  libxtst,
+  # The mesa pin the graphics contract needs for the xdg-open scrub (same set buildInputs
+  # resolves from, so the two cannot diverge).
   mesa,
-  nspr,
-  nss,
-  pango,
-  pipewire,
-  systemd,
-  vulkan-loader,
-  wayland,
+  # Runtime library inventory, overridable as one unit.
+  chromiumRuntime ? import ./_libs.nix,
+  # One definition: the names resolve through `pkgs` (the set callPackage fills) and the rpath
+  # is built from the same list, so the two cannot diverge.
+  buildInputs ? lib.attrVals (chromiumRuntime.linked ++ chromiumRuntime.dlopened) pkgs,
+  commandLineArgs ? "",
 }: let
   # The pin lives in .tack/pins.toml and .tack/pins.lock.json. Brave's release tag is `v<version>`,
   # so pins.toml declares the asset template and tag shape, and `tack update` moves the pin.
   pin = tackPins._meta.brave;
 
-  # xdg-open scrub: brave shells out to xdg-open through the wrapper's PATH prefix, so the
-  # copy it calls unsets the five discovery pins -- xdg-open children never inherit them.
-  # The variable list is the one definition in lib/graphics.nix (handoff review item 3).
+  # The graphics contract (the five pins + the xdg-open scrub copy) lives in lib/graphics.nix;
+  # brave shells out to xdg-open through the wrapper's PATH prefix, so it puts the scrubbed
+  # copy there (handoff review item 3).
   graphics = (import ../../lib/graphics.nix {inherit lib;}) {inherit pkgs mesa;};
-  xdgUtilsScrubbed = pkgs.symlinkJoin {
-    name = "xdg-utils-scrubbed";
-    paths = [xdg-utils];
-    nativeBuildInputs = [makeWrapper];
-    postBuild = ''
-      for f in $out/bin/*; do
-        wrapProgram "$f" ${lib.concatMapStringsSep " " (v: "--unset ${v}") graphics.vars}
-      done
-    '';
-  };
+
+  # The patchelf contract (one rpath, one interpreter), shared with hm-zed.
+  elf = (import ../../lib/prebuilt-elf.nix {inherit lib;}) {inherit stdenv buildInputs;};
 
   inherit (pin) version;
 
@@ -112,49 +72,6 @@ in
       makeWrapper
       patchelf
     ];
-    buildInputs = [
-      alsa-lib
-      at-spi2-atk
-      at-spi2-core
-      atk
-      cairo
-      cups
-      dbus
-      expat
-      gdk-pixbuf
-      glib
-      gtk3
-      libdrm
-      libgbm
-      libglvnd
-      libnotify
-      libpulseaudio
-      libsecret
-      libva
-      libvdpau
-      libx11
-      libxcb
-      libxcomposite
-      libxcursor
-      libxdamage
-      libxext
-      libxfixes
-      libxi
-      libxkbcommon
-      libxrandr
-      libxrender
-      libxscrnsaver
-      libxtst
-      mesa
-      nspr
-      nss
-      pango
-      # Wayland screen capture: the app dlopens libpipewire-0.3.so.0.
-      pipewire
-      systemd
-      vulkan-loader
-      wayland
-    ];
 
     src = tackPins.brave;
 
@@ -187,15 +104,10 @@ in
       cp -R opt "$out/opt"
       cp -R usr/share "$out/share"
 
-      # The GL/VA stack (mesa, libglvnd, libva) is in the rpath because brave dlopens it:
-      # nixpkgs' glibc loader never reads the host's ld.so.cache, so on non-NixOS hosts the
-      # host's own GL libs are unreachable anyway -- and useless even if exposed, because
-      # DT_RUNPATH is not transitive: the host libs' own deps (libdrm & co) resolve against
-      # their empty RUNPATH and die. nixpkgs' mesa/glvnd/va dirs are self-consistent (their
-      # RUNPATHs carry libdrm etc.) and contain no general-purpose libs, so nothing else gets
-      # shadowed. NixOS still prefers /run/opengl-driver/lib via the wrapper's LD_LIBRARY_PATH.
-      rpath="${lib.makeLibraryPath ([stdenv.cc.cc] ++ finalAttrs.buildInputs)}"
-      interp="$(cat "$NIX_CC/nix-support/dynamic-linker")"
+      # The contract lives in lib/prebuilt-elf.nix; why the dlopened GL/VA stack must be on
+      # the rpath: features/hm-brave/_libs.nix.
+      rpath="${elf.rpath}"
+      interp="${elf.linker}"
 
       # Executables need the interpreter as well as the rpath. The deb's helpers point at
       # /lib64/ld-linux-x86-64.so.2, which only exists as a host symlink -- crashpad would
@@ -234,7 +146,7 @@ in
       for name in brave brave-browser; do
         makeWrapper "$out/opt/brave.com/brave/$name" "$out/bin/$name" \
           --prefix LD_LIBRARY_PATH : "${addDriverRunpath.driverLink}/lib" \
-          --prefix PATH : "${lib.makeBinPath [xdgUtilsScrubbed]}" \
+          --prefix PATH : "${lib.makeBinPath [graphics.scrubbedXdgUtils]}" \
           ${addFlags}
       done
 
@@ -250,7 +162,4 @@ in
       sourceProvenance = [lib.sourceTypes.binaryNativeCode];
       platforms = [pinnedAssetPlatform];
     };
-    # The fixture (tests/brave-layout.nix) greps the scrubbed copy's wrapper text; exposing it
-    # here keeps one definition of the scrub instead of a second copy in the test.
-    passthru.xdgUtilsScrubbed = xdgUtilsScrubbed;
   })
