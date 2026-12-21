@@ -20,23 +20,8 @@
   gpuTargets,
   ccacheLib,
 }: let
-  # ROCm 10.2 named on purpose: README.md measures against system ROCm 7.2.4, and 10.2.0 is the
-  # manifest with a hash for gfx1201.  mkTheRock throws when a version or an arch has no hash, so
-  # an unsupported card fails at eval rather than in the compiler.
-  rock = (import "${tackPins.therock-nixos}/lib" {inherit lib;}).mkTheRock {
-    inherit pkgs;
-    gfx = gpuTargets;
-    version = "10.2.0";
-  };
-
-  # TheRock is self-contained: hipcc, headers and the BLAS libs all live under ${rock.sdk}, so no
-  # per-package -I flags and one --rocm-path.
-  hipFlags = builtins.concatStringsSep " " [
-    "-DCMAKE_HIP_COMPILER=${rock.sdk}/lib/llvm/bin/clang++"
-    "-DCMAKE_HIP_COMPILER_ROCM_ROOT=${rock.sdk}"
-    "-DCMAKE_PREFIX_PATH=${rock.sdk}"
-    "-DCMAKE_HIP_FLAGS='--rocm-path=${rock.sdk} --rocm-device-lib-path=${rock.sdk}/lib/llvm/amdgcn/bitcode'"
-  ];
+  # The shared TheRock setup: one SDK, flag list and env block for every HIP engine here.
+  therockLib = (import ../../lib/therock.nix { inherit lib; }) { inherit pkgs tackPins gpuTargets; };
 
   # README.md's measured command, spelled out even where cmake defaults to ON: a flipped default
   # has to show up here as a change, not silently change the binary.  No -DSTRATA_GGML_DIR: ggml is
@@ -56,16 +41,7 @@
     "-DCMAKE_HIP_ARCHITECTURES='${builtins.concatStringsSep ";" gpuTargets}'"
   ];
 
-  # What terminal/strata.py's preflight names (SERVER_PACKAGES): everything `serve` imports.
-  python = pkgs.python3.withPackages (ps: [
-    ps.jinja2
-    ps.pyyaml
-    ps.regex
-    ps.psutil
-    ps.requests
-    ps.numpy
-    ps.pillow
-  ]);
+  python = import ../../lib/strata-terminal.nix pkgs;
   # One derivation, two compiled geometries, and the tree beside them.  `engines` is exported as an
   # attribute so a consumer can pass the whole thing around, the name the repo flake's bundle uses.
   engines = stdenv.mkDerivation (finalAttrs: {
@@ -80,15 +56,7 @@
       pkgs.ccache
     ];
 
-    env =
-      {
-        HIP_PLATFORM = "amd";
-        HIP_COMPILER = "clang";
-        HIP_RUNTIME = "rocclr";
-        ROCM_PATH = "${rock.sdk}";
-        HIP_PATH = "${rock.sdk}";
-      }
-      // ccacheLib.env "strata"; # the bucket name follows pname, not the old pin name
+    env = therockLib.hipEnv // ccacheLib.env "strata"; # the bucket name follows pname, not the old pin name
 
     # cmake -S engine is the fork's own entry point; stdenv's own configure would guess wrong.
     dontUseCmakeConfigure = true;
@@ -96,8 +64,8 @@
     configurePhase = ''
       runHook preConfigure
       ${ccacheLib.cacheDir "strata"}
-      cmake -G Ninja -S engine -B build-flash ${commonDefs} ${hipFlags} ${ccacheLib.hipLaunchers}
-      cmake -G Ninja -S engine -B build-q4 ${commonDefs} -DSTRATA_GEOMETRY=q4_lite ${hipFlags} ${ccacheLib.hipLaunchers}
+      cmake -G Ninja -S engine -B build-flash ${commonDefs} ${therockLib.hipFlags} ${ccacheLib.hipLaunchers}
+      cmake -G Ninja -S engine -B build-q4 ${commonDefs} -DSTRATA_GEOMETRY=q4_lite ${therockLib.hipFlags} ${ccacheLib.hipLaunchers}
       runHook postConfigure
     '';
 
@@ -150,7 +118,7 @@
     # add it here; installCheck runs after fixup, so its loader trace sees this.
     postFixup = ''
       for bin in strata strata-qwen4; do
-        patchelf --add-rpath ${rock.runtime}/lib "$out/bin/$bin"
+        patchelf --add-rpath ${therockLib.rock.runtime}/lib "$out/bin/$bin"
       done
     '';
 

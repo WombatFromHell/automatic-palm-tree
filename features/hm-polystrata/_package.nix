@@ -26,16 +26,7 @@
   # The asset url is the only place the version lives: ".../releases/download/<tag>/<asset>". The
   # tag carries a `v`; the asset name's trailing hash names the release's src, not a git rev.
   version = builtins.head (builtins.match "https://github\\.com/simplexai-labs/PolyStrata/releases/download/v([^/]+)/.*" pin.url);
-  # What terminal/strata.py's preflight names (SERVER_PACKAGES): everything `serve` imports.
-  python = pkgs.python3.withPackages (ps: [
-    ps.jinja2
-    ps.pyyaml
-    ps.regex
-    ps.psutil
-    ps.requests
-    ps.numpy
-    ps.pillow
-  ]);
+  python = import ../../lib/strata-terminal.nix pkgs;
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "polystrata";

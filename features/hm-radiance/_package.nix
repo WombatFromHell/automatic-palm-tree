@@ -17,22 +17,8 @@
   gpuTargets,
   ccacheLib,
 }: let
-  # ROCm 10.2 named on purpose: 10.2.0 is the manifest with a hash for gfx1201. mkTheRock throws when
-  # a version or an arch has no hash, so an unsupported card fails at eval rather than in the compiler.
-  rock = (import "${tackPins.therock-nixos}/lib" {inherit lib;}).mkTheRock {
-    inherit pkgs;
-    gfx = gpuTargets;
-    version = "10.2.0";
-  };
-
-  # TheRock is self-contained: hipcc, headers and the BLAS libs all live under ${rock.sdk}, so no
-  # per-package -I flags and one --rocm-path (the flags hm-strata measured).
-  hipFlags = builtins.concatStringsSep " " [
-    "-DCMAKE_HIP_COMPILER=${rock.sdk}/lib/llvm/bin/clang++"
-    "-DCMAKE_HIP_COMPILER_ROCM_ROOT=${rock.sdk}"
-    "-DCMAKE_PREFIX_PATH=${rock.sdk}"
-    "-DCMAKE_HIP_FLAGS='--rocm-path=${rock.sdk} --rocm-device-lib-path=${rock.sdk}/lib/llvm/amdgcn/bitcode'"
-  ];
+  # The shared TheRock setup: one SDK, flag list and env block for every HIP engine here.
+  therockLib = (import ../../lib/therock.nix { inherit lib; }) { inherit pkgs tackPins gpuTargets; };
 
   # Spelled out even where cmake defaults agree, so a flipped default shows up as a change here. ';'
   # is a cmake list separator and a bash command separator, so the target list stays quoted.
@@ -59,15 +45,7 @@
       pkgs.ccache
     ];
 
-    env =
-      {
-        HIP_PLATFORM = "amd";
-        HIP_COMPILER = "clang";
-        HIP_RUNTIME = "rocclr";
-        ROCM_PATH = "${rock.sdk}";
-        HIP_PATH = "${rock.sdk}";
-      }
-      // ccacheLib.env "radiance";
+    env = therockLib.hipEnv // ccacheLib.env "radiance";
 
     # The tree's own CMakeLists.txt is the entry point; stdenv's configure would guess wrong.
     dontUseCmakeConfigure = true;
@@ -78,7 +56,7 @@
     configurePhase = ''
       runHook preConfigure
       ${ccacheLib.cacheDir "radiance"}
-      cmake -G Ninja -B build ${commonDefs} ${hipFlags} ${ccacheLib.hipLaunchers} -DCMAKE_INSTALL_PREFIX=$out
+      cmake -G Ninja -B build ${commonDefs} ${therockLib.hipFlags} ${ccacheLib.hipLaunchers} -DCMAKE_INSTALL_PREFIX=$out
       runHook postConfigure
     '';
 

@@ -21,24 +21,8 @@
   gpuTargets,
   ccacheLib,
 }: let
-  # TheRock named on purpose: it is the SDK hm-strata already builds against, with a hash per gfx
-  # arch. mkTheRock throws when a version or an arch has no hash, so an unsupported card fails at
-  # eval rather than in the compiler.
-  rock = (import "${tackPins.therock-nixos}/lib" {inherit lib;}).mkTheRock {
-    inherit pkgs;
-    gfx = gpuTargets;
-    version = "10.2.0";
-  };
-
-  # TheRock is self-contained: hipcc, headers and the BLAS libs all live under ${rock.sdk}, so no
-  # per-package -I flags and one --rocm-path. caldera's CMakeLists does find_package(hip REQUIRED)
-  # and locates the ROCm root from CMAKE_HIP_COMPILER, the same way Strata's does.
-  hipFlags = builtins.concatStringsSep " " [
-    "-DCMAKE_HIP_COMPILER=${rock.sdk}/lib/llvm/bin/clang++"
-    "-DCMAKE_HIP_COMPILER_ROCM_ROOT=${rock.sdk}"
-    "-DCMAKE_PREFIX_PATH=${rock.sdk}"
-    "-DCMAKE_HIP_FLAGS='--rocm-path=${rock.sdk} --rocm-device-lib-path=${rock.sdk}/lib/llvm/amdgcn/bitcode'"
-  ];
+  # The shared TheRock setup: one SDK, flag list and env block for every HIP engine here.
+  therockLib = (import ../../lib/therock.nix { inherit lib; }) { inherit pkgs tackPins gpuTargets; };
 
   # README.md's build command, corrected where it disagrees with CMakeLists.txt: the README's
   # -DAMDGPU_TARGETS is not read by this tree (grep finds no such option); cmake takes the arches
@@ -76,15 +60,7 @@
       pkgs.ccache
     ];
 
-    env =
-      {
-        HIP_PLATFORM = "amd";
-        HIP_COMPILER = "clang";
-        HIP_RUNTIME = "rocclr";
-        ROCM_PATH = "${rock.sdk}";
-        HIP_PATH = "${rock.sdk}";
-      }
-      // ccacheLib.env "caldera";
+    env = therockLib.hipEnv // ccacheLib.env "caldera";
 
     # cmake -S . is the repo's own entry point (README.md); stdenv's configure would guess wrong.
     dontUseCmakeConfigure = true;
@@ -92,7 +68,7 @@
     configurePhase = ''
       runHook preConfigure
       ${ccacheLib.cacheDir "caldera"}
-      cmake -G Ninja -S . -B build ${commonDefs} ${hipFlags} ${ccacheLib.hipLaunchers}
+      cmake -G Ninja -S . -B build ${commonDefs} ${therockLib.hipFlags} ${ccacheLib.hipLaunchers}
       runHook postConfigure
     '';
 
@@ -131,7 +107,7 @@
     # Bake TheRock's runtime onto RUNPATH so the engine finds libamdhip64/rocblas/hipblaslt with
     # no LD_LIBRARY_PATH. installCheck runs after fixup, so its loader trace sees this.
     postFixup = ''
-      patchelf --add-rpath ${rock.runtime}/lib "$out/bin/basalt"
+      patchelf --add-rpath ${therockLib.rock.runtime}/lib "$out/bin/basalt"
     '';
 
     doInstallCheck = true;

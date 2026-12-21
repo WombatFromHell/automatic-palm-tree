@@ -56,6 +56,9 @@ tests/wrap.nix checks 16
 # 9 -> 10: the floor was set one short of what the suite counts; floors ratchet up, so the ledger
 # moves with the suite.
 tests/ccache.nix checks 10
+# The shared TheRock setup (lib/therock.nix), one check per shared fact: SDK compiler, SDK-anchored
+# env, device bitcode. The engine suites carry the per-package wiring.
+tests/therock.nix checks 3
 tests/ank.nix attrs 3
 tests/caches.nix attrs 14
 tests/dsh.nix attrs 8
