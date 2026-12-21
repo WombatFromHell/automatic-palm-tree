@@ -29,10 +29,6 @@ url = "github:WombatFromHell/beryl-utils"
 [inputs.beryl-gamemode]
 url = "github:WombatFromHell/beryl-gamemode"
 
-[inputs.nixgl]
-url = "github:nix-community/nixGL"
-follows = { nixpkgs = "nixpkgs-unstable" }
-
 [inputs.niri-spicy]
 url = "github:WombatFromHell/niri-spicy-builder"
 exclude_follow = ["nixpkgs"]

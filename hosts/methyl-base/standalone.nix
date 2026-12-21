@@ -8,8 +8,6 @@ _: {
     "hm-njust"
     "hm-ank"
     #
-    "hm-nixgl"
-    #
     "hm-brave"
   ];
 }

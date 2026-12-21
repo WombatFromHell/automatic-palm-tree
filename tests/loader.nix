@@ -412,13 +412,4 @@ in {
       msg = "attribute 'system' missing";
     };
   };
-  # A wrapper name outside Home Manager's enum must fail rather than quietly fall back to mesa:
-  # the wrong driver set is a runtime failure, not an eval one.
-  testUnknownNixglWrapperThrows = {
-    expr = (s.hmCfg (s.fixtureHost false ["hm-nixgl"] {nixgl.wrapper = "nvofei";})).features.nixgl.wrapper;
-    expectedError = {
-      type = "ThrownError";
-      msg = "A definition for option `features.nixgl.wrapper' is not of type";
-    };
-  };
 }

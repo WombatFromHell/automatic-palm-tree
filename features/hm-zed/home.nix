@@ -12,8 +12,6 @@
     if cfg.useFHS
     then zed-custom.fhs
     else zed-custom.noFHS;
-
-  zedPackage = config.lib.nixGL.wrapGpu basePackage;
 in {
   options.features.zed-editor = {
     enable = lib.mkEnableOption "Zed-Preview high-performance code editor" // {default = true;};
@@ -22,7 +20,7 @@ in {
   config = lib.mkIf cfg.enable {
     programs.zed-editor = {
       enable = true;
-      package = zedPackage;
+      package = basePackage;
     };
     fonts.fontconfig.enable = true;
   };

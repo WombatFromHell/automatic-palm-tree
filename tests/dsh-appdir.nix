@@ -29,6 +29,18 @@ let
         printf 'png' > resources/icon.png
         mkdir -p resources/runtime/cli/bin
         printf '#!/bin/sh\n' > resources/runtime/cli/bin/dsh
+        # installPhase patches resources/app.asar (the window-all-closed fix), so the synthetic
+        # AppDir carries the smallest asar that patch accepts: one packed lib/main.js with the
+        # anchor exactly once. Layout per patch_asar.py's docstring.
+        python3 - <<'PY'
+        import json, struct
+        content = b'if (quitting || shellInstallerOwnsQuit || sessionEnding) return;'
+        header = {"files": {"lib": {"files": {"main.js": {"size": len(content), "offset": "0"}}}}}
+        body = json.dumps(header, separators=(",", ":")).encode()
+        pad = (-len(body)) % 4
+        payload = struct.pack("<II", 4 + len(body) + pad, len(body)) + body + b"\0" * pad
+        open("resources/app.asar", "wb").write(struct.pack("<II", 4, len(payload)) + payload + content)
+        PY
       '';
     });
 in

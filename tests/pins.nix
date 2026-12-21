@@ -141,7 +141,7 @@ in {
     };
     expected = {
       global = "nixpkgs";
-      unstable = ["nixgl"];
+      unstable = [];
     };
   };
 

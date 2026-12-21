@@ -21,7 +21,7 @@
 #
 # ponytail: `wrap`'s exports inherit into xdg-open children; that is why scrubbedXdgUtils
 # exists -- consumers put it on their wrapper PATH instead of xdg-utils. Terminals need a
-# spawn-point scrub of their own before ghostty/zed leave nixGL -- see
+# spawn-point scrub of their own before ghostty/zed take this wrap -- see
 # .pi/HANDOFF-graphics-env-leak.md item 1.
 {lib}: {
   pkgs,

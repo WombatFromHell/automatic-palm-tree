@@ -42,17 +42,20 @@ tests/terraform.bats assert 284
 tests/xilo.bats assert 42
 # 28 -> 33: methyl-test is the payload the push tier installs, so configs.nix guards the minimal
 # deployable environment it ships (channels, no docs, networkd, root's drive-login password, defaults).
-tests/configs.nix checks 33
+# 33 -> 32: the nixGL-null check goes with hm-nixgl (ADR-9d68080282c2).
+tests/configs.nix checks 32
 # 21 -> 22: hm-pi (the PiG asset) is checked at eval too -- the wrapper and the subcommand stamp are
 # read off the derivation's shell, since forcing outPath would download the asset.
 # 22 -> 24: the router's prune is checked on a real host and on two fixtures differing only in
 # router.enable, so an inferred allowlist cannot silently stop covering a listed backend.
-tests/home.nix checks 24
+# 24 -> 21: hm-nixgl's three real-host checks go with the module (ADR-9d68080282c2).
+tests/home.nix checks 21
 tests/mounts.nix checks 8
 tests/outputs.nix checks 15
 # 15 -> 16: hm-brave opts out of nixGL (host GL); wrap.nix now pins brave's identity alongside the
 # zed/ghostty wrap, one check more.
-tests/wrap.nix checks 16
+# 16 -> 6: nixGL is gone (ADR-9d68080282c2); wrap.nix keeps the graphics-wrap and identity contract.
+tests/wrap.nix checks 6
 # 9 -> 10: the floor was set one short of what the suite counts; floors ratchet up, so the ledger
 # moves with the suite.
 tests/ccache.nix checks 10
@@ -69,7 +72,8 @@ tests/dsh.nix attrs 8
 tests/iets.nix attrs 8
 tests/filesystems.nix attrs 54
 # 52 -> 53: c75077a added testHostRecordWithoutSystemDerivesDefault; the ledger never moved.
-tests/loader.nix attrs 54
+# 54 -> 53: features.nixgl.wrapper is gone with hm-nixgl (ADR-9d68080282c2).
+tests/loader.nix attrs 53
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
 # 15 -> 14: testBraveDerivationReadsTheResolver was a value snapshot of the pinned version, already

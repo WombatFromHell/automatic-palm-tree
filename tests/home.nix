@@ -32,10 +32,9 @@ let
   # Two features no real host enables (hm-ghostty and hm-pi). The zram tier of nixos-swap has
   # no host either and is covered by fixture hosts in tests/swap.nix.
   # A fixture host asks for them through the same builder, so the effect is what gets checked.
-  # hm-nixgl is part of the ask: ghostty's GPU wrapper is a no-op without it, exactly as on NixOS.
   # hm-base reads tack through the input's own package set (`flakePackages`).
   tack = s.pkgs.flakePackages.tack.x86_64-linux.tack;
-  fx = s.hmCfg (s.fixtureHost false ["hm-ghostty" "hm-nixgl" "hm-pi"] {});
+  fx = s.hmCfg (s.fixtureHost false ["hm-ghostty" "hm-pi"] {});
   # The copies of one derivation that reached a package list, by the name the package reports
   # (support.nix's pkgName). One rule, used on both sides of the builder: a fixture and a host must
   # not answer the question differently.
@@ -46,8 +45,8 @@ let
   # its router on and off: the allowlist is the only thing that differs between them.
   routed = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-strata"] {strata.router.enable = true;});
   unrouted = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-strata"] {});
-  # hm-ank is the pinned release binary, handed straight to home.packages: it is a CLI with
-  # no GPU, so there is no nixGL wrapper to look for. Identity is name + version, never outPath —
+  # hm-ank is the pinned release binary, handed straight to home.packages: it is a CLI, so there
+  # is no wrap to look for. Identity is name + version, never outPath —
   # forcing that would download the asset behind the pin, exactly as the yazi check below.
   ank = s.featurePackage "ank";
   ankPin = s.pkgs.tackPins._meta.ank;
@@ -79,8 +78,8 @@ let
     # A feature attr that exists but is disabled means the module was imported and then switched
     # off, which is a config bug rather than a host choice; and every `hm-` entry the host lists
     # must resolve to a home module, so a typo or a feature dir without a home.nix cannot be
-    # dropped silently by the loader. Attrs without an `enable` (hm-nixgl has only `wrapper`)
-    # are always active, so they count as enabled.
+    # dropped silently by the loader. Attrs without an `enable` are always active, so they count
+    # as enabled.
     (ck "every feature the configuration declares is enabled"
       (lib.all (f: cfg.features.${f}.enable or true) (lib.attrNames cfg.features)))
     (ck "the host's home features all resolve to a home module"
@@ -106,17 +105,6 @@ let
       (installed tack == [tack]))
     (ck "the age utilities sit beside the sops wrappers, so age-keygen and `sops edit` work from a shell"
       (lib.all (s.hasPkg cfg.home.packages) ["age"]))
-    (ck "hm-nixgl installs its wrappers"
-      ((cfg.lib.nixGL ? wrappers) && (lib.attrNames cfg.lib.nixGL.wrappers == ["mesa" "mesaPrime" "nvidia" "nvidiaPrime"])))
-
-    # On a non-NixOS host hm-nixgl supplies the nixGL packages itself, so the derivation that
-    # lands on PATH must differ from the plain one -- and must land exactly once, because
-    # hm-brave relies on programs.chromium installing its finalPackage rather than adding a
-    # second copy here.
-    (ck "hm-nixgl supplies nixGL packages on this non-NixOS host"
-      (!isNull cfg.targets.genericLinux.nixGL.packages))
-    (ck "this host uses the default nixGL wrapper" (cfg.targets.genericLinux.nixGL.defaultWrapper == "mesa"))
-
     # On a non-NixOS host nothing can set kernel.yama.ptrace_scope (features/hm-brave/nixos.nix
     # only exists for NixOS), so activation must tell the user to set it themselves.
     (ck "the standalone host prints a ptrace hint at activation"
@@ -127,17 +115,17 @@ let
     (ck "this host installs at least one package from a feature derivation"
       (lib.any (pkg: installed pkg != [] || installed (graphicsWith pkg) != []) rawPkgs))
     # Installation contract only: a feature package reaches PATH at most once. Whether a feature
-    # wraps its package is wrap.nix's contract (brave's wrap is the graphics helper, not nixGL),
+    # wraps its package is wrap.nix's contract (brave's wrap is the graphics helper),
     # not pinned here.
     (ck "every installed feature package reaches PATH exactly once"
       (lib.all (pkg: let ps = installed pkg; in ps == [] || lib.length ps == 1) rawPkgs))
 
-    # The two features no real host enables yet: pig lands on PATH unwrapped (a plain binary, not a
-    # GPU app), ghostty lands wrapped exactly once.
-    (ck "a fixture host asking for hm-ghostty gets the wrapped package exactly once"
+    # The two features no real host enables yet: pig and ghostty both land on PATH unwrapped,
+    # exactly once (nixGL is gone -- ADR-9d68080282c2).
+    (ck "a fixture host asking for hm-ghostty gets the package unwrapped exactly once"
       ((lib.length (fxInstalled raw.ghostty))
         == 1
-        && (lib.head (fxInstalled raw.ghostty)).outPath != raw.ghostty.outPath))
+        && (lib.head (fxInstalled raw.ghostty)).outPath == raw.ghostty.outPath))
     # One package object carries both `pi` and `pi-start`, so the count is one, not two; the version
     # One package object carries both `pig` and the `pi` wrapper, so the count is one, not two; the
     # version is the release version the pinned tag carries, which is what a bump would move.

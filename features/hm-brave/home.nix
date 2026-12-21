@@ -39,7 +39,7 @@ in {
   };
   config = lib.mkIf cfg.enable {
     # programs.chromium installs cfg.finalPackage into home.packages itself, so adding basePackage
-    # here would put the same store path on PATH twice. No nixGL and no host libs: the package
+    # here would put the same store path on PATH twice. No host libs: the package
     # carries the nixpkgs GL/VA stack in its rpath, and the graphics helper pins driver
     # discovery to the same mesa -- see NOTES.md.
     programs.chromium = {

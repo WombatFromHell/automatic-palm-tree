@@ -26,7 +26,7 @@
 
   # The unstable set carries the llama.cpp that reads these GGUFs (MTP drafting, unified KV); the
   # stable one is years behind. Vulkan needs no driver stack in the derivation: libvulkan comes from
-  # nixpkgs as a runtime dependency and the ICD is the host's own, so nothing here is nixGL-wrapped.
+  # nixpkgs as a runtime dependency and the ICD is the host's own, so nothing here is wrapped.
   # hm-strata's engine still builds on ROCm from the host set, so the two servers use different backends.
   server = pkgs.callPackage ./_package.nix {
     llama-cpp = pkgs.unstable.llama-cpp;

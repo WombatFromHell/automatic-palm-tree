@@ -28,8 +28,8 @@ let
   hasFish = cfg: builtins.match ".*fish-[0-9].*" cfg.users.users.josh.shell.outPath != null;
 
   # Which package a feature hands its program option is a name and a pin, not a store path.
-  # The derivation being *unwrapped* is proved by the nixGL check below (packages null makes
-  # lib.nixGL.wrapGpu identity) and by tests/wrap.nix's identity-on-a-NixOS-fixture check.
+  # The derivation being *unwrapped* is proved by tests/wrap.nix: brave is the exact graphics
+  # artifact, zed and ghostty are identity.
   rawBrave = s.rawFeaturePkgs.brave;
   homeCfg = cfg: cfg.home-manager.users.josh;
 
@@ -260,13 +260,6 @@ let
           || !recipe.owns
           || lib.all (p: (p.mount or "") == "" || (p.uuid or "") != "") (recipe.partitions or [])))
 
-      # --- nixGL disabled on this NixOS host ------------------------------------
-      # features/hm-nixgl sets packages only when flakeHost.isNixOS is false, and Home Manager's
-      # wrapper is a no-op on null. Asserted here rather than in tests/wrap.nix because this is
-      # the real host config the profiles build. The "exactly one PATH entry" half stays in
-      # tests/wrap.nix and tests/home.nix: counting home.packages forces every package's name,
-      # which costs ~300MB per host for a fact the fixture already proves.
-      (ck "${host}: nixGL packages are null for josh" (isNull (homeCfg cfg).targets.genericLinux.nixGL.packages))
       (ck "${host}: the GUI features hand their pinned packages to the program options"
         ((homeCfg cfg).programs.chromium.package.pname
           == rawBrave.pname

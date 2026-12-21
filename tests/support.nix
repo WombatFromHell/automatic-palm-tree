@@ -53,8 +53,8 @@ let
   };
 
   # A fixture host record shaped like lib/hosts.nix's output: featureNames are the features to
-  # import, featureValues the feature option values to set. isNixOS drives hm-nixgl's disable
-  # branch and whether josh is an admin.
+  # import, featureValues the feature option values to set. isNixOS drives whether josh is an
+  # admin.
   fixtureHost = isNixOS: featureNames: featureValues: {
     name = "fixture";
     system = "x86_64-linux";

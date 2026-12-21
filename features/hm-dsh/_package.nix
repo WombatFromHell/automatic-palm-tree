@@ -18,8 +18,8 @@
 in
   # DeepSeek Harness ships no Linux binary upstream, so this pins the community release tarball
   # and unpacks it: an Electron AppDir, copied whole into the store. Nothing compiles and nothing
-  # is patchelf'd -- the binary's libraries resolve from the store at runtime -- and the only
-  # thing injected is GPU drivers, by the nixGL wrapper the home module applies (see ./home.nix).
+  # is patchelf'd -- the binary's libraries resolve from the store at runtime -- and the AppDir
+  # carries its own GL/EGL/gbm stack, so nothing is injected.
   stdenv.mkDerivation {
     pname = "deepseek-harness";
     # The tag minus its `v`: the release's own name for the version it carries.

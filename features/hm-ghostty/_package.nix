@@ -19,8 +19,7 @@ in
   # working unpatched — the launcher is statically linked and derives its AppDir from
   # /proc/self/exe, exporting SHARUN_DIR, XDG_DATA_DIRS, TERMINFO, GSETTINGS_SCHEMA_DIR,
   # TEXTDOMAINDIR and the GL/driver search paths relative to it. So there is nothing to
-  # patchelf and nothing to makeWrapper here; GPU drivers come from the nixGL wrapper
-  # the home module applies (see ./home.nix).
+  # patchelf and nothing to makeWrapper here; GPU drivers come from the host.
   # shortcut: the AppDir's bundled libs have build-time paths rewritten to /tmp/EKFs=
   # (X11 locale, iso-codes, a bundled fontconfig conf dir). None is reachable here and
   # the launcher's own env covers locales, schemas and fonts; upgrade if UI translation
