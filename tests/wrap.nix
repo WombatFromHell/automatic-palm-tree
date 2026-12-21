@@ -4,7 +4,7 @@
 # force a build, so store-layout facts live in tests/appdir.nix instead).
 let
   s = import ./support.nix;
-  inherit (s) lib ck suite unstablePackage;
+  inherit (s) lib ck suite unstablePackage graphicsWith;
 
   # A fixture Home Manager config over typed host facts, built by lib/builders.nix through
   # support.nix's hmCfg. Sets passwordStore, the one path where Home Manager overrides the
@@ -15,14 +15,6 @@ let
   # The derivation each feature calls in its raw form, the way production does (support.nix's
   # rawFeaturePkgs): tackPins comes from the overlay, and hm-brave reads pkgs.unstable.
   raw = s.rawFeaturePkgs;
-  # The production wrap hm-brave's home.nix composes, for the exact-artifact assertion below.
-  graphicsWith =
-    ((import ../lib/graphics.nix {inherit lib;})
-      {
-        pkgs = s.pkgs.unstable;
-        mesa = s.pkgs.unstable.mesa;
-      }).wrap;
-
   # hm-brave wraps its bin entries unconditionally, so flags are the only difference between
   # this derivation and the raw one.
   braveWithArgs = unstablePackage "brave" {

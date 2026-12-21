@@ -93,6 +93,15 @@ let
     zed = (featurePackage "zed").noFHS;
     ghostty = featurePackage "ghostty";
   };
+  # The production graphics wrap hm-brave's home.nix composes (lib/graphics.nix, pinned to the
+  # same unstable set + mesa the package builds against), for suites that compare against the
+  # wrapped artifact. Lazy: a suite that never names it pays nothing.
+  graphicsWith =
+    ((import ../lib/graphics.nix {inherit lib;})
+      {
+        pkgs = pkgsSet.unstable;
+        mesa = pkgsSet.unstable.mesa;
+      }).wrap;
 
   # The Home Manager config a host's `josh` user ends up with, on both sides of the builder: a
   # standalone host builds a homeConfiguration, a NixOS host has the same config under
@@ -219,7 +228,7 @@ let
     then "OK ${name} (${toString (builtins.length checks)} checks)"
     else throw "${name}: FAILED ${lib.concatStringsSep ", " failed}";
 in {
-  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs;
+  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs graphicsWith;
   hosts = hostsAt root;
   pkgs = pkgsSet;
 }

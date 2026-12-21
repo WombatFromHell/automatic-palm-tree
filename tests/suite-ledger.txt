@@ -64,8 +64,9 @@ tests/ccache.nix checks 10
 # The shared TheRock setup (lib/therock.nix), one check per shared fact: SDK compiler, SDK-anchored
 # env, device bitcode. The engine suites carry the per-package wiring.
 tests/therock.nix checks 3
-# The Chromium runtime inventory (features/hm-brave/_libs.nix): partition + rpath contract.
-tests/chromium-runtime.nix checks 2
+# 2 -> 3: the resolution check went data-driven over every feature's _libs.nix (hm-brave and
+# hm-zed), and the file moved chromium-runtime -> runtime-libs to say what it now covers.
+tests/runtime-libs.nix checks 3
 # The patchelf contract (lib/prebuilt-elf.nix): rpath shape + interpreter snippet.
 tests/prebuilt-elf.nix checks 2
 tests/ank.nix attrs 3

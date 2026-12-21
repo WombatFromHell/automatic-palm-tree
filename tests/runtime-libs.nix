@@ -1,18 +1,24 @@
-# Eval-tier checks for features/hm-brave/_libs.nix: the runtime library inventory the prebuilt
-# Chromium deb resolves into its rpath. Nothing builds -- the module is pure data, so these
+# Eval-tier checks for every feature _libs.nix: the runtime library inventory the prebuilt
+# binaries resolve into their rpath. Nothing builds -- the modules are pure data, so these
 # checks prove the partition and the rpath contract without fetching a browser. The build-tier
 # proof (the real phases over a synthetic deb) is tests/brave-layout.nix.
 let
   core = import ./support.nix;
   inherit (core) lib ck suite pkgs;
   rt = import ../features/hm-brave/_libs.nix;
-  # The set the package builds against (support.nix: hm-brave's callPackage target).
+  zt = import ../features/hm-zed/_libs.nix;
+  # Each inventory resolves through the package set its feature builds against (support.nix:
+  # hm-brave builds on pkgs.unstable, hm-zed on the loader's set). attrVals throws by name on
+  # a missing attribute, so a typo in any inventory fails this eval with the missing name.
+  inventories = [
+    { p = pkgs.unstable; names = rt.linked ++ rt.dlopened; }
+    { p = pkgs; names = zt.libs; }
+  ];
+  # The set the brave package builds against (support.nix: hm-brave's callPackage target).
   p = pkgs.unstable;
-  # attrVals throws by name on a missing attribute, so a typo in the inventory fails this eval
-  # with the missing name -- resolution is proved by the suite reaching a verdict at all.
   resolved = lib.attrVals (rt.linked ++ rt.dlopened) p;
 in
-  suite "chromium-runtime" [
+  suite "runtime-libs" [
     # The split is a partition: both halves non-empty and nothing in both. The counts live in
     # the ledger, not here -- a dependency add is a deliberate data edit, not test churn.
     (ck "the split is a disjoint, non-empty partition"
@@ -35,4 +41,8 @@ in
           ++ map (d: "${lib.getOutput "lib" d}") resolved;
       in
         lib.all (r: lib.any (t: lib.hasPrefix r t) toks) roots))
+    # Every inventory in every feature resolves in its build set: the eval-tier proof that a
+    # name that rots in any _libs.nix fails here rather than at the next deploy.
+    (ck "every _libs inventory resolves in its build set"
+      (lib.all (i: lib.all (d: lib.isDerivation d) (lib.attrVals i.names i.p)) inventories))
   ]

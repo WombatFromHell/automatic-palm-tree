@@ -20,14 +20,8 @@ let
   raw = s.rawFeaturePkgs;
   rawPkgs = lib.attrValues raw;
   # Production installs the graphics-wrapped layer for GPU apps (lib/graphics.nix, composed in
-  # the feature home.nix), so "a feature derivation reaches PATH" accepts the raw derivation or
-  # its wrapper, by the name each reports.
-  graphicsWith =
-    ((import ../lib/graphics.nix {inherit lib;})
-      {
-        pkgs = s.pkgs.unstable;
-        mesa = s.pkgs.unstable.mesa;
-      }).wrap;
+  # the feature home.nix; support.nix's graphicsWith), so "a feature derivation reaches PATH"
+  # accepts the raw derivation or its wrapper, by the name each reports.
 
   # Two features no real host enables (hm-ghostty and hm-pi). The zram tier of nixos-swap has
   # no host either and is covered by fixture hosts in tests/swap.nix.
@@ -115,7 +109,7 @@ let
       (lib.hasInfix "kernel.yama.ptrace_scope" cfg.home.activation.bravePtraceHint.data
         && lib.hasInfix "sudo sysctl kernel.yama.ptrace_scope=1" cfg.home.activation.bravePtraceHint.data))
     (ck "this host installs at least one package from a feature derivation"
-      (lib.any (pkg: installed pkg != [] || installed (graphicsWith pkg) != []) rawPkgs))
+      (lib.any (pkg: installed pkg != [] || installed (s.graphicsWith pkg) != []) rawPkgs))
     # Installation contract only: a feature package reaches PATH at most once. Whether a feature
     # wraps its package is wrap.nix's contract (brave's wrap is the graphics helper),
     # not pinned here.
