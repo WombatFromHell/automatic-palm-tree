@@ -52,3 +52,25 @@ stub() {
   cat >"$stubs/$1"
   chmod +x "$stubs/$1"
 }
+
+# Throwaway signing keys for the suites that prove a refusal: gen_key <homedir> <name> prints the
+# fingerprint (~0.3s per key, so suites make them in setup_file), sign <homedir> <file> <asc> writes
+# a detached signature over it.
+gen_key() {
+  mkdir -p "$1"
+  chmod 700 "$1"
+  GNUPGHOME="$1" gpg --batch --no-tty --quiet --pinentry-mode loopback --passphrase '' --gen-key <<EOF 2>/dev/null
+Key-Type: RSA
+Key-Length: 2048
+Key-Usage: sign
+Name-Real: $2
+Name-Email: fixture@bats.invalid
+EOF
+  GNUPGHOME="$1" gpg --list-keys --with-colons |
+    awk -F: '/^pub:/ {p = 1; next} /^sub:/ {p = 0; next} /^fpr:/ && p {print $10}' | head -n1
+}
+
+sign() {
+  GNUPGHOME="$1" gpg --batch --no-tty --quiet --pinentry-mode loopback --passphrase '' \
+    --armor --detach-sign --output "$3" "$2" 2>/dev/null
+}

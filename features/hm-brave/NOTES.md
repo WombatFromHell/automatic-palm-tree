@@ -74,7 +74,9 @@ host symlink), `brave-browser`'s shebang to store bash, desktop `Exec=` rewritte
 `/usr/bin/…`, and extraction drops permissions (`--no-same-permissions`) because chrome-sandbox
 ships setuid root that a nixbld builder cannot chmod — the namespace sandbox doesn't need it.
 The signed checksum is verified inside the build (`verifyPhase`), not by whatever tool moves the
-pin.
+pin. When Brave re-signs an asset at an unchanged tag, `tack` still answers "unchanged" -- a fixed
+pin is keyed by its tag -- so `check-signature-drift.sh` relocks it, refusing unless the payload is
+unchanged and the signer is one of the fingerprints `_package.nix` pins.
 
 ## Wrapper strategy (dual-host, one code path)
 

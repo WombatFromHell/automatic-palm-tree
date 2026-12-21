@@ -44,6 +44,11 @@
   checksum = tackPins.brave-checksum;
   signature = tackPins.brave-checksum-asc;
 
+  # If brave-checksum-asc alone goes red at an unchanged version, Brave re-uploaded the signature
+  # (2026-12-21: every .sha256.asc at v1.101.67 was replaced while every .sha256 payload stayed).
+  # tack keys a fixed pin by its tag, so it answers "unchanged"; ./check-signature-drift.sh does the
+  # relock, and refuses unless the payload is unchanged and the signer is one pinned below.
+
   # Guard clause: --no-sandbox is never a flag this package should carry. brave://sandbox
   # reports Layer 1 = Namespace with PID/network namespaces and seccomp-BPF TSYNC, so the
   # missing SUID helper is a non-issue and --no-sandbox would only switch the sandbox off.

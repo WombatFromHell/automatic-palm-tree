@@ -38,26 +38,6 @@ make_keys() {
   GNUPGHOME="$home/pre" gpg --quiet --export --armor >"$home/pre.asc" 2>/dev/null
 }
 
-gen_key() {
-  mkdir -p "$1"
-  chmod 700 "$1"
-  GNUPGHOME="$1" gpg --batch --no-tty --quiet --pinentry-mode loopback --passphrase '' --gen-key <<EOF 2>/dev/null
-Key-Type: RSA
-Key-Length: 2048
-Key-Usage: sign
-Name-Real: $2
-Name-Email: checksums-release@brave.test
-EOF
-  GNUPGHOME="$1" gpg --list-keys --with-colons |
-    awk -F: '/^pub:/ {p = 1; next} /^sub:/ {p = 0; next} /^fpr:/ && p {print $10}' | head -n1
-}
-
-# sign <home> <checksum-file> <asc-file> — a detached signature over the checksum bytes.
-sign() {
-  GNUPGHOME="$1" gpg --batch --no-tty --quiet --pinentry-mode loopback --passphrase '' \
-    --armor --detach-sign --output "$3" "$2" 2>/dev/null
-}
-
 verify() { bash "$repo/features/hm-brave/verify.sh" "$@"; }
 @test "a checksum signed by the vendored key and matching the deb passes" {
   sign "$keys/release" "$stubs/checksum" "$stubs/checksum.asc"
