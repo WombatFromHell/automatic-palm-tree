@@ -16,11 +16,12 @@
     };
   # HM's chromium module calls `package.override` when commandLineArgs is set (our
   # passwordStore path), and a symlinkJoin'd wrapper has no `override`. Re-compose the
-  # graphics layer over every override so it always sits on the final base package.
+  # graphics layer over every override: each level re-adds its own override over the result,
+  # so the wrap always sits on the final base package and chained overrides stack.
   bravePackage = let
-    wrap = p: graphics.wrap p // {override = f: wrap (p.override f);};
+    compose = p: graphics.wrap p // {override = f: compose (p.override f);};
   in
-    wrap basePackage;
+    compose basePackage;
 in {
   options.features.brave-browser = {
     enable = lib.mkEnableOption "Privacy-oriented browser for Desktop and Laptop, built on Chromium" // {default = true;};
