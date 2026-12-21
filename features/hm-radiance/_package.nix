@@ -43,6 +43,7 @@
       pkgs.cmake
       pkgs.ninja
       pkgs.ccache
+      pkgs.patchelf
     ];
 
     env = therockLib.hipEnv // ccacheLib.env "radiance";
@@ -50,9 +51,10 @@
     # The tree's own CMakeLists.txt is the entry point; stdenv's configure would guess wrong.
     dontUseCmakeConfigure = true;
 
-    # RAD_HIP_RPATH defaults ON, so bin/radiance already carries <sdk>/lib on its RUNPATH (measured:
-    # nothing unresolved under a loader trace) and no patchelf step is needed. The prefix is passed at
-    # configure because CMAKE_INSTALL_FULL_DATADIR -- hence RAD_DEFAULT_HOME -- is computed there.
+    # RAD_HIP_RPATH defaults ON, so bin/radiance carries <sdk>/lib on its RUNPATH (measured: nothing
+    # unresolved under a loader trace); installPhase rewrites those entries to the runtime prefix
+    # below, so the ~3.34 GB compiler wheel leaves the closure. The prefix is passed at configure
+    # because CMAKE_INSTALL_FULL_DATADIR -- hence RAD_DEFAULT_HOME -- is computed there.
     configurePhase = ''
       runHook preConfigure
       ${ccacheLib.cacheDir "radiance"}
@@ -70,6 +72,19 @@
     installPhase = ''
       runHook preInstall
       DESTDIR= cmake --install build
+      # The pin's therockRuntimeRpath rewrite, scoped to this derivation: RPATH entries into the SDK
+      # become the runtime prefix (the pin's own runtime artifact, same libs minus the compiler).
+      from="${therockLib.rock.sdk}/lib" to="${therockLib.rock.runtime}/lib"
+      while IFS= read -r -d "" f; do
+        isELF "$f" || continue
+        rp=$(patchelf --print-rpath "$f" 2>/dev/null) || continue
+        new=''${rp//"$from"/"$to"}
+        [ "$new" = "$rp" ] || patchelf --set-rpath "$new" "$f"
+      done < <(find "$out" -type f -print0)
+      # The installed cmake config has no consumer in the repo, and its baked-in SDK path is a text
+      # reference: nix scans output text, so keeping it drags the 3.34 GB devel wheel back into the
+      # closure even with the rpaths rewritten.
+      rm -rf "$out/lib/cmake" "$out/lib64/cmake"
       runHook postInstall
     '';
 
@@ -88,6 +103,19 @@
       if echo "$trace" | grep -q "not found"; then
         echo "radiance: unresolved libraries:" >&2
         echo "$trace" | grep "not found" >&2
+        exit 1
+      fi
+      rp="$(patchelf --print-rpath "$out/bin/radiance")"
+      case "$rp" in
+        *"${therockLib.rock.runtime}/lib"*) ;;
+        *) echo "radiance: rpath lacks the runtime prefix: $rp" >&2; exit 1 ;;
+      esac
+      case "$rp" in
+        *"${therockLib.rock.sdk}/lib"*) echo "radiance: SDK rpath survived: $rp" >&2; exit 1 ;;
+      esac
+      if grep -rq "${therockLib.rock.sdk}" "$out"; then
+        echo "radiance: SDK store path baked into output text" >&2
+        grep -rl "${therockLib.rock.sdk}" "$out" >&2
         exit 1
       fi
       for f in kernels.rkb kernels_moe.rkb; do
