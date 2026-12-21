@@ -6,10 +6,10 @@ let
   core = import ./support.nix;
   inherit (core) lib ck suite pkgs;
   th =
-    (import ../lib/therock.nix { inherit lib; })
+    (import ../lib/therock.nix {inherit lib;})
     {
       inherit pkgs;
-      tackPins = pkgs.tackPins;
+      inherit (pkgs) tackPins;
       gpuTargets = ["gfx1201"]; # the option default every engine host names
     };
 in
@@ -21,7 +21,9 @@ in
         (lib.strings.splitString " " th.hipFlags)))
     # The env anchors every HIP variable at the SDK, so a stray system ROCm cannot leak in.
     (ck "the env anchors at the SDK"
-      (th.hipEnv.ROCM_PATH == "${th.rock.sdk}" && th.hipEnv.HIP_PATH == "${th.rock.sdk}"
+      (th.hipEnv.ROCM_PATH
+        == "${th.rock.sdk}"
+        && th.hipEnv.HIP_PATH == "${th.rock.sdk}"
         && th.hipEnv.HIP_PLATFORM == "amd"))
     # The device bitcode flag travels with the flags, so the engine finds its kernels at run time;
     # its SDK anchoring is proved by the two checks above (a literal pattern keeps this one safe).

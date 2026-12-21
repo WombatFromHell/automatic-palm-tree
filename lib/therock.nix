@@ -6,10 +6,11 @@
 # ROCm 10.2 named on purpose: 10.2.0 is the manifest with a hash for gfx1201 (hm-strata's README
 # measures against system ROCm 7.2.4). mkTheRock throws when a version or an arch has no hash, so
 # an unsupported card fails at eval rather than in the compiler.
-{ lib }:
-{ pkgs, tackPins, gpuTargets }:
-
-let
+{lib}: {
+  pkgs,
+  tackPins,
+  gpuTargets,
+}: let
   rock = (import "${tackPins.therock-nixos}/lib" {inherit lib;}).mkTheRock {
     inherit pkgs;
     gfx = gpuTargets;
@@ -36,7 +37,6 @@ let
     ROCM_PATH = "${rock.sdk}";
     HIP_PATH = "${rock.sdk}";
   };
-in
-{
+in {
   inherit rock hipFlags hipEnv;
 }

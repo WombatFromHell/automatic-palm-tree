@@ -18,7 +18,7 @@
   ccacheLib,
 }: let
   # The shared TheRock setup: one SDK, flag list and env block for every HIP engine here.
-  therockLib = (import ../../lib/therock.nix { inherit lib; }) { inherit pkgs tackPins gpuTargets; };
+  therockLib = (import ../../lib/therock.nix {inherit lib;}) {inherit pkgs tackPins gpuTargets;};
 
   # Spelled out even where cmake defaults agree, so a flipped default shows up as a change here. ';'
   # is a cmake list separator and a bash command separator, so the target list stays quoted.

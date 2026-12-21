@@ -22,7 +22,7 @@
   ccacheLib,
 }: let
   # The shared TheRock setup: one SDK, flag list and env block for every HIP engine here.
-  therockLib = (import ../../lib/therock.nix { inherit lib; }) { inherit pkgs tackPins gpuTargets; };
+  therockLib = (import ../../lib/therock.nix {inherit lib;}) {inherit pkgs tackPins gpuTargets;};
 
   # README.md's build command, corrected where it disagrees with CMakeLists.txt: the README's
   # -DAMDGPU_TARGETS is not read by this tree (grep finds no such option); cmake takes the arches

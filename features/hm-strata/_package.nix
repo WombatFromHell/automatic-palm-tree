@@ -21,7 +21,7 @@
   ccacheLib,
 }: let
   # The shared TheRock setup: one SDK, flag list and env block for every HIP engine here.
-  therockLib = (import ../../lib/therock.nix { inherit lib; }) { inherit pkgs tackPins gpuTargets; };
+  therockLib = (import ../../lib/therock.nix {inherit lib;}) {inherit pkgs tackPins gpuTargets;};
 
   # README.md's measured command, spelled out even where cmake defaults to ON: a flipped default
   # has to show up here as a change, not silently change the binary.  No -DSTRATA_GGML_DIR: ggml is
