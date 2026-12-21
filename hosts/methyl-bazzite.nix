@@ -24,6 +24,7 @@ in
           "hm-pi"
           "hm-piweb"
           "hm-radiance"
+          "hm-tmux"
           "hm-yazi"
         ];
         homeModules.josh = [myHome];
