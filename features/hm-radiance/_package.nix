@@ -52,9 +52,10 @@
     dontUseCmakeConfigure = true;
 
     # RAD_HIP_RPATH defaults ON, so bin/radiance carries <sdk>/lib on its RUNPATH (measured: nothing
-    # unresolved under a loader trace); installPhase rewrites those entries to the runtime prefix
-    # below, so the ~3.34 GB compiler wheel leaves the closure. The prefix is passed at configure
-    # because CMAKE_INSTALL_FULL_DATADIR -- hence RAD_DEFAULT_HOME -- is computed there.
+    # unresolved under a loader trace); installPhase rewrites those entries to the core prefix
+    # below, so the ~3.34 GB compiler wheel and the BLAS/DNN/FFT wheel leave the closure. The prefix
+    # is passed at configure because CMAKE_INSTALL_FULL_DATADIR -- hence RAD_DEFAULT_HOME -- is
+    # computed there.
     configurePhase = ''
       runHook preConfigure
       ${ccacheLib.cacheDir "radiance"}
@@ -73,8 +74,12 @@
       runHook preInstall
       DESTDIR= cmake --install build
       # The pin's therockRuntimeRpath rewrite, scoped to this derivation: RPATH entries into the SDK
-      # become the runtime prefix (the pin's own runtime artifact, same libs minus the compiler).
-      from="${therockLib.rock.sdk}/lib" to="${therockLib.rock.runtime}/lib"
+      # become the core prefix. The binary NEEDs only libamdhip64 + libhsa-runtime64 (both in core);
+      # the .rkb kernel packs are precompiled and hiprtc/JIT lives in core's llvm+comgr, so the
+      # runtime-only BLAS/DNN/FFT/RCCL libs and the device packs stay out of the closure.
+      # ponytail: ceiling -- if a future radiance dlopens rocblas/hipblaslt/device libs at runtime,
+      # point `to` back at ${therockLib.rock.runtime}/lib (the S1 state).
+      from="${therockLib.rock.sdk}/lib" to="${therockLib.rock.core}/_rocm_sdk_core/lib"
       while IFS= read -r -d "" f; do
         isELF "$f" || continue
         rp=$(patchelf --print-rpath "$f" 2>/dev/null) || continue
@@ -107,11 +112,12 @@
       fi
       rp="$(patchelf --print-rpath "$out/bin/radiance")"
       case "$rp" in
-        *"${therockLib.rock.runtime}/lib"*) ;;
-        *) echo "radiance: rpath lacks the runtime prefix: $rp" >&2; exit 1 ;;
+        *"${therockLib.rock.core}/_rocm_sdk_core/lib"*) ;;
+        *) echo "radiance: rpath lacks the core prefix: $rp" >&2; exit 1 ;;
       esac
       case "$rp" in
         *"${therockLib.rock.sdk}/lib"*) echo "radiance: SDK rpath survived: $rp" >&2; exit 1 ;;
+        *"${therockLib.rock.runtime}/lib"*) echo "radiance: runtime rpath survived: $rp" >&2; exit 1 ;;
       esac
       if grep -rq "${therockLib.rock.sdk}" "$out"; then
         echo "radiance: SDK store path baked into output text" >&2
