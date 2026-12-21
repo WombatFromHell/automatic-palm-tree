@@ -49,7 +49,9 @@ tests/configs.nix checks 32
 # 22 -> 24: the router's prune is checked on a real host and on two fixtures differing only in
 # router.enable, so an inferred allowlist cannot silently stop covering a listed backend.
 # 24 -> 21: hm-nixgl's three real-host checks go with the module (ADR-9d68080282c2).
-tests/home.nix checks 21
+# 21 -> 22: HM's gpu module off on standalone homes -- it injects the checkExistingGpuDrivers
+# hook and a non-nixos-gpu setup package; the host's mesa is the sanctioned route.
+tests/home.nix checks 22
 tests/mounts.nix checks 8
 tests/outputs.nix checks 15
 # 15 -> 16: hm-brave opts out of nixGL (host GL); wrap.nix now pins brave's identity alongside the

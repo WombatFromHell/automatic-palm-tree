@@ -74,6 +74,8 @@ let
     (ck "username and home directory come from the builder"
       ((cfg.home.username == "josh") && (cfg.home.homeDirectory == "/home/josh")))
     (ck "genericLinux is the target for a non-NixOS host" cfg.targets.genericLinux.enable)
+    (ck "HM's gpu module is off -- the host's mesa is the sanctioned driver route"
+      (!cfg.targets.genericLinux.gpu.enable))
 
     # A feature attr that exists but is disabled means the module was imported and then switched
     # off, which is a config bug rather than a host choice; and every `hm-` entry the host lists

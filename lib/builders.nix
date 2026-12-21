@@ -178,7 +178,13 @@
             (self + /modules/caches.nix)
             (self + /modules/nix-settings.nix)
             (mkUserHomeModule {inherit user host;})
-            {targets.genericLinux.enable = lib.mkDefault true;}
+            # HM's gpu module defaults to enabled on genericLinux and injects the
+            # checkExistingGpuDrivers hook plus a non-nixos-gpu setup package; the sanctioned
+            # driver route here is the host's mesa (ADR-9d68080282c2), so switch it off.
+            {
+              targets.genericLinux.enable = lib.mkDefault true;
+              targets.genericLinux.gpu.enable = false;
+            }
           ];
           extraSpecialArgs = inputArgs;
         };
