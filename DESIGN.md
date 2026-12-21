@@ -273,6 +273,18 @@ is where Home Manager's profile (`~/.nix-profile/share`, already on `XDG_DATA_DI
 for app launchers and `update-desktop-database`; the entry's `Exec=ghostty` resolves through the
 profile's `bin`, the same way `home.packages` puts the binary on `PATH`.
 
+Not AppImages: a `_package.nix` shipping a prebuilt ELF binary (the Chromium deb, the zed
+tarball) takes its patchelf contract from `lib/prebuilt-elf.nix` — one rpath (the compiler plus
+every build input) and one interpreter (the `$NIX_CC` snippet, read at build time from whatever
+compiler the consumer builds with) — and keeps its library inventory in a sibling `_libs.nix`:
+names only, resolved through the package set by a callPackage default into both `buildInputs`
+and the rpath, so the two cannot diverge and a missing name fails the eval by name. Repo
+convention: a package with more than six library input deps earns a `_libs.nix` (today
+`hm-brave` — split `linked`/`dlopened` so the rpath carries the GL/VA stack ldd cannot see —
+and `hm-zed`); below the threshold the list stays inline in `_package.nix`. `hm-polystrata`
+predates the contract and keeps its own patchelf calls: it rewrites the same interpreter
+string, but its rpath (glibc + the bundled ROCm dirs) is a different contract.
+
 Every feature that ships a prebuilt binary calls one helper, `config.lib.nixGL.wrapGpu`
 (`modules/defaults/home-manager.nix`), and each side of the disable is explicit: it is identity when
 Home Manager has no nixGL namespace, and identity when `targets.genericLinux.nixGL.packages` is null
