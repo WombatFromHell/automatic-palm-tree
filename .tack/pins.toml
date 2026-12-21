@@ -176,8 +176,9 @@ url = "github:simplexai-labs/PolyStrata"
 type = "fetch"
 tag = "v{version}-poly.{build}"
 frozen = "bb3381bda362cfac82dd15ae5ff791f95672f9ce"
+
 [inputs.therock-nixos]
-url = "github:lithinnon/therock-nixos/2b58843114047c298284b21a738a7dcdf6317851"
+url = "github:lithinnon/therock-nixos"
 type = "fetch"
 frozen = "2b58843114047c298284b21a738a7dcdf6317851"
 
@@ -186,12 +187,9 @@ url = "github:yassinsolim/caldera?ref=main"
 type = "fetch"
 frozen = "038636baf1fef8cb6202928b67079b7c769eb1cc"
 
-# Radiance's engine source (C++, built by hm-radiance against TheRock). Tag-discovered, no ref in
-# the url: the pin tracks the newest v{version} tag, so `tack update radiance` moves to the newest
-# semver tag and a bare `tack update` leaves it alone.
+# Radiance's engine source (C++, built by hm-radiance against TheRock).
 [inputs.radiance]
 url = "codeberg:StillDeadcode/radiance"
 type = "fetch"
 tag = "v{version}"
-patches = ["patches/radiance/moe-q-gated-trellis.patch"]
 frozen = "127f164786e107d2c93c7021d9711db1c06a4a43"

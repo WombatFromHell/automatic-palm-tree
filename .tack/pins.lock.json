@@ -27,7 +27,7 @@
     "radiance": "git+https://codeberg.org/StillDeadcode/radiance",
     "strata": "github:WombatFromHell/Strata?ref=staging",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
-    "therock-nixos": "github:lithinnon/therock-nixos/2b58843114047c298284b21a738a7dcdf6317851",
+    "therock-nixos": "github:lithinnon/therock-nixos",
     "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
     "yazi": "https://github.com/WombatFromHell/yazi-enhanced/releases/download/v{version}-{commit}/yazi-x86_64-unknown-linux-musl.zip",
     "zed": "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
@@ -192,22 +192,22 @@
     "type": "github",
     "owner": "xddxdd",
     "repo": "nix-cachyos-kernel",
-    "rev": "de6ee922814c9708c446f0f8849f4df16917463d",
-    "narHash": "sha256-ZirLEj2iqVsiz/ZiS8iwB35htdojlofaQ7oFRF3Q1ik=",
-    "lastModified": 1797464665,
+    "rev": "c2cd0f8905daa90e9baa3bd8dd93be8a82355573",
+    "narHash": "sha256-sU8q6oYL6OP97LaX0pifdPN421wntTiNghNd+PYyA8o=",
+    "lastModified": 1797712870,
     "public": true
   },
   "nixpkgs": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1019966+rev-3c1b4aef12b6d7161428c0a4caf721a9ebc69277/01a27836-09a3-7c92-802e-8d8c86c5be32/source.tar.gz?rev=3c1b4aef12b6d7161428c0a4caf721a9ebc69277&revCount=1019966",
-    "narHash": "sha256-OLXAYm7X3o5DT6GcQrD/RzZ5EzR1gPrAja/KVTvVoYI=",
-    "lastModified": 1797313139
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1020098+rev-1a679097240bd2402722c2ee3340320ee9b770c5/01a2857a-3f07-7e20-aafc-58975e949aa5/source.tar.gz?rev=1a679097240bd2402722c2ee3340320ee9b770c5&revCount=1020098",
+    "narHash": "sha256-rrW2cA6jM5VYd2NOOsqf+MhcY+SbEPWKqzGN5HQ7pIY=",
+    "lastModified": 1797535712
   },
   "nixpkgs-unstable": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1143173+rev-0e38b80e89954d74990f056730ca713b6d95cdd6/01a27e72-abe1-7922-b45b-80b7a856c34b/source.tar.gz?rev=0e38b80e89954d74990f056730ca713b6d95cdd6&revCount=1143173",
-    "narHash": "sha256-9v7b6pvlx1WyNgmmyRbquy/NZUev21epOQBK3x6jFUM=",
-    "lastModified": 1797417776
+    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1143916+rev-23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/01a284ac-09ed-7462-8af0-848672a72ec4/source.tar.gz?rev=23bf3288d87fd6d46b0f2ef6e7050b770839f5d6&revCount=1143916",
+    "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
+    "lastModified": 1797522198
   },
   "pi": {
     "type": "fixed",
@@ -258,19 +258,6 @@
     "rev": "127f164786e107d2c93c7021d9711db1c06a4a43",
     "narHash": "sha256-t4rxZSSPslRESKN2pv9AbktVE1OG8JdGkL+D+lG9z2k=",
     "lastModified": 1797692166,
-    "patched": {
-      "path": "/nix/store/8l2n0kcgl0fc6ahk3xnd6isycka039ql-source",
-      "narHash": "sha256-W8iH0p7ivsP6BYO3eZcRBXzyCHE4hdFnw3/ce9e7qFM=",
-      "lastModified": 1797692166,
-      "patches": [
-        {
-          "source": "patches/radiance/moe-q-gated-trellis.patch",
-          "file": "patches/radiance/moe-q-gated-trellis.patch",
-          "sha256": "18cd1e59b7149386698ae195746dc074f9ef4232d92bc695bd93c84bd3adcabb"
-        }
-      ],
-      "diff": "8e40563444919252c347f1d84b3538f9347295c9063244d4b304b46579eaee3d"
-    },
     "tag": "v2.11.0",
     "version": "2.11.0"
   },
