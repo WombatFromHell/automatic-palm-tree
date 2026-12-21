@@ -140,11 +140,16 @@ type = "fetch"
 fetch_mode = "build"
 frozen = "74e7f44650e264c311e777cd894e24f9847dc050"
 
+# Tag-discovered, no ref in the url. {version} must sit on the r-segment: the hex commit prefix
+# breaks naive templates (v{version} never matches; v{version}* mis-ranks digit-leading hashes,
+# e.g. v20-8e821c729-* parses as 20-8 and outranks the newer v20-c4b6890f8-* tags). `tack update
+# llama-rdna` moves to the newest r-number; a bare `tack update` leaves it alone.
 [inputs.llama-rdna]
-url = "github:stew675/llama-cpp-rdna-boosts?ref=v18-81a22ceb7-r416"
+url = "github:stew675/llama-cpp-rdna-boosts"
 type = "fetch"
+tag = "v{a}-{b}-r{version}"
 fetch_mode = "build"
-frozen = "4eb6ed46cd9ab9f10ed80a97fde465c574bbb527"
+frozen = "874647ad3ce9874935078152867a14e40e2de0ca"
 
 [inputs.strata]
 url = "github:WombatFromHell/Strata?ref=staging"
