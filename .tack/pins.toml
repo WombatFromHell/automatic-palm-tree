@@ -192,13 +192,24 @@ frozen = "038636baf1fef8cb6202928b67079b7c769eb1cc"
 url = "codeberg:StillDeadcode/radiance"
 type = "fetch"
 tag = "v{version}"
-frozen = "60883f8843138c6ba481adb0039cfbe724a920be"
-patches = ["patches/radiance/gguf-quant-fallback.patch"]
+frozen = "fdf733d9307ee462d1ac270973b7b7c18fde8609"
+# Two patches, both load-bearing for Gyro-S (verified 2026-12-23):
+# - aql-metadata-all-notes: q4g_kernels.so embeds 6 code objects, each with 8 notes; the engine reads
+#   one note and sees 404 of 3243 kernels without it.
+# - tqk6-tqk7-type-ids: ggml type ids run past 64 (tqk6=145, tqk7=146), and the plugin compiles this
+#   header through the patched engine's `dev` output (_gguf_plugin.nix passes engine.dev as
+#   CMAKE_PREFIX_PATH), so the widened scan has to be on the engine side. A fork-side shadow cannot
+#   work: rad_linear.h includes "rad_ggml.h" relative to its own directory in the SDK include dir.
+# Dropped: gguf-quant-fallback (no container here reports a gguf_ftype_ descriptor -- swift-qwen4
+# serves its .rad at quant bf16 from the engine's own plugin; the break was a plugin-home omission,
+# not this patch), moe-q-gated-trellis (v2.13 excludes trellis fmt 11 from the fused gated path).
+patches = ["patches/radiance/aql-metadata-all-notes.patch",
+           "patches/radiance/tqk6-tqk7-type-ids.patch"]
 
 [inputs.gguf-on-radiance]
 url = "github:WombatFromHell/gguf-on-radiance?ref=feat/rad-2.12.0-nix"
 type = "fetch"
-frozen = "0092b368ae50b7f8ce1b5714d348c552e507b26c"
+frozen = "394c3c3508b590996649e02c14e6df14685347f4"
 
 # hm-tmux builds tmux from this tree, so the pin is a source fetch, not a release asset:
 # fetch_mode = "build" keeps the download at build time, so evaluating a config never fetches.

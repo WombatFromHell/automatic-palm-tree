@@ -1,0 +1,13 @@
+diff --git a/arch/common/rad_ggml.h b/arch/common/rad_ggml.h
+index 65ac74ac..acad9779 100644
+--- a/arch/common/rad_ggml.h
++++ b/arch/common/rad_ggml.h
+@@ -24,7 +24,7 @@ namespace rad::arch {
+  * rebuild from the planes (pack_of) are named. */
+ inline const char* ggml_type_of(const RadEncoding& e, int64_t* block = nullptr) {
+ #ifdef RAD_ARCH_HAVE_GGML
+-    for (uint32_t t = 0; t < 64; ++t) {
++    for (uint32_t t = 0; t < 150; ++t) {   /* ggml type ids run past 64: tqk6 = 145, tqk7 = 146 */
+         const lq::ggml::PlaneKind* k = lq::ggml::plane_kind(t);
+         if (!k || !lq::ggml::pack_of(t)) continue;
+         const RadEncoding want = lq::ggml::encoding_of(k->type);

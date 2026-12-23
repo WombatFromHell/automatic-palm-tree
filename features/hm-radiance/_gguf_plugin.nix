@@ -71,7 +71,7 @@ in
       mkdir -p "$packTools/bin"
       # skeleton.py imports its siblings by path, so the chain ships whole: drafter/gguflib are the
       # shared modules, tokenizer/vision are the two skeleton.py pulls in beyond them (stdlib only).
-      install -m755 tools/skeleton.py tools/drafter.py tools/gguflib.py tools/tokenizer.py tools/vision.py "$packTools/bin/"
+      install -m755 tools/skeleton.py tools/drafter.py tools/gguflib.py tools/tokenizer.py tools/vision.py tools/ple_dequant.py tools/check_pack.py "$packTools/bin/"
       patchShebangs "$packTools/bin"
       runHook postInstall
     '';
@@ -86,6 +86,11 @@ in
       # The pack chain's python half: prove the shebang resolves and the imports load. Bytecode stays
       # out of the output -- the check must not write into what it checks.
       PYTHONDONTWRITEBYTECODE=1 "$packTools/bin/skeleton.py" --help > /dev/null
+      # The empty-weight guard: run with no args, which prints its usage -- that proves the shebang
+      # resolved and the script ran, without writing bytecode into the output it checks.
+      # Wrapped in a substitution, not a pipeline: the usage path exits non-zero and stdenv builds
+      # under pipefail, which would fail the check on a script that behaved correctly.
+      echo "$("$packTools/bin/check_pack.py" 2>&1)" | grep -q "PACK.list"
 
       # The rewrite above must have taken: an SDK rpath here puts the SDK wheels in the profile closure.
       for f in "$out"/radiance_home/*/*.so; do

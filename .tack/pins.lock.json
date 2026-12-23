@@ -117,12 +117,12 @@
     "type": "github",
     "owner": "WombatFromHell",
     "repo": "gguf-on-radiance",
-    "rev": "0092b368ae50b7f8ce1b5714d348c552e507b26c",
-    "narHash": "sha256-hhVo+esDN2ePQHx0Ku+caeaBP1yn5XhsHC2r1vabBFM=",
-    "lastModified": 1797988964,
+    "rev": "394c3c3508b590996649e02c14e6df14685347f4",
+    "narHash": "sha256-zxEKSEmmr/fw/fvc+oUn0WxsKYG0IvZdhxPQ8hZR7I0=",
+    "lastModified": 1798062871,
     "archive": {
-      "hash": "sha256-y2ZwUjKOF7vaU6Tdi6h9OPwIVLwt3W9Z/2MFvBKn1v0=",
-      "outHash": "sha256-rGxaTJxMphvGmhfqB+DbkA1IVsCUCihGtv+J3eDV8Y4="
+      "hash": "sha256-R+uEbqLjx8HGK22q3ieeN5TmOU7sL3lzDGiKNlofvu4=",
+      "outHash": "sha256-qTLN94KRkFu0fcBl+NHtLE/zs+TVTkBELTyax0xvX6o="
     },
     "public": true
   },
@@ -269,25 +269,30 @@
   "radiance": {
     "type": "git",
     "url": "https://codeberg.org/StillDeadcode/radiance",
-    "ref": "refs/tags/v2.12.1",
-    "rev": "60883f8843138c6ba481adb0039cfbe724a920be",
-    "narHash": "sha256-9y10mNkCSqItmXtBs9gO/j9isL4nOSxjZLMnvlPtiWw=",
-    "lastModified": 1797964149,
+    "ref": "refs/tags/v2.13.0",
+    "rev": "fdf733d9307ee462d1ac270973b7b7c18fde8609",
+    "narHash": "sha256-+DkdqbSM3W1IE6OpLheOSNMEgH/OHmC/tN8PuxfT7ZQ=",
+    "lastModified": 1798013710,
     "patched": {
-      "path": "/nix/store/2bn32pfxnjwzq2h60gwqkjnl0z448f94-source",
-      "narHash": "sha256-eYvFJ2afyr+s8C/khniK/hpMVh8mS7UmYnZUrsSZdAQ=",
-      "lastModified": 1797964149,
+      "path": "/nix/store/bmi49v11gcy6rz3kmkwkahid6psvmys3-source",
+      "narHash": "sha256-s53a/O6Le+avE6IGAfqRsovgIwcMx+0/yL06dQLXfbA=",
+      "lastModified": 1798013710,
       "patches": [
         {
-          "source": "patches/radiance/gguf-quant-fallback.patch",
-          "file": "patches/radiance/gguf-quant-fallback.patch",
-          "sha256": "d1ef3e07ab179b64c84d14e8b03411ebcc92626587b1a3b397f81f487e1be0e2"
+          "source": "patches/radiance/aql-metadata-all-notes.patch",
+          "file": "patches/radiance/aql-metadata-all-notes.patch",
+          "sha256": "e40f5b38091e9edbbba9e71f67cfd5f33483e67f9a27960798eb83e2c867723d"
+        },
+        {
+          "source": "patches/radiance/tqk6-tqk7-type-ids.patch",
+          "file": "patches/radiance/tqk6-tqk7-type-ids.patch",
+          "sha256": "9d86923fc968f644ce01eeb99f46312bbec7564ca0a347ffaa46e9da16eda028"
         }
       ],
-      "diff": "93de103bdeb56541498c7acac4e30c4c78fe20d033bac7efba1de619b48bc04d"
+      "diff": "801a214fb3e14ca0479417b43536295fac9aea8d60a7dfab8e90c0ba6ef29ff6"
     },
-    "tag": "v2.12.1",
-    "version": "2.12.1"
+    "tag": "v2.13.0",
+    "version": "2.13.0"
   },
   "strata": {
     "type": "github",

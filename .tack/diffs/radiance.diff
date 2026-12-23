@@ -1,15 +1,131 @@
-diff --git a/core/engine_bringup.cpp b/core/engine_bringup.cpp
---- a/core/engine_bringup.cpp
-+++ b/core/engine_bringup.cpp
-@@ -1141,7 +1141,10 @@
- int Engine::load_plugins() {
-     int s = rad_tools_load_plugins(cfg_.radiance_home, cfg_.kernel_hierarchy,
-                                    meta_.arch_id, meta_.quant ? meta_.quant : "", &plugins_,
--                                   ckpt_ && ckpt_->imports() != Checkpoint::Import::None,
-+                                   /* A quantised GGUF's gguf_ftype_N descriptor names its quant
-+                                    * format, not a plugin claim, so the family fallback serves it. */
-+                                   ckpt_ && (ckpt_->imports() != Checkpoint::Import::None ||
-+                                             (meta_.quant && std::strncmp(meta_.quant, "gguf_ftype_", 11) == 0)),
-                                    /*load_tune=*/device_is_host());
-     if (s < 0) {
-         /* rad_tools_load_plugins already logged why. A checkpoint whose quantisation the import
+diff --git a/arch/common/rad_ggml.h b/arch/common/rad_ggml.h
+--- a/arch/common/rad_ggml.h
++++ b/arch/common/rad_ggml.h
+@@ -24,7 +24,7 @@
+  * rebuild from the planes (pack_of) are named. */
+ inline const char* ggml_type_of(const RadEncoding& e, int64_t* block = nullptr) {
+ #ifdef RAD_ARCH_HAVE_GGML
+-    for (uint32_t t = 0; t < 64; ++t) {
++    for (uint32_t t = 0; t < 150; ++t) {   /* ggml type ids run past 64: tqk6 = 145, tqk7 = 146 */
+         const lq::ggml::PlaneKind* k = lq::ggml::plane_kind(t);
+         if (!k || !lq::ggml::pack_of(t)) continue;
+         const RadEncoding want = lq::ggml::encoding_of(k->type);
+diff --git a/core/device/aql_code.cpp b/core/device/aql_code.cpp
+--- a/core/device/aql_code.cpp
++++ b/core/device/aql_code.cpp
+@@ -263,6 +263,7 @@
+         *why = "code object program headers run past its end";
+         return false;
+     }
++    bool found = false;
+     for (uint16_t h = 0; h < phnum; ++h) {
+         const unsigned char* ph = b + phoff + (uint64_t)h * phentsize;
+         uint32_t type = 0;
+@@ -293,9 +294,9 @@
+             Reader r{ desc, desc + descsz };
+             MP root;
+             r.read(&root, 0);
+-            if (!r.ok || root.t != MP::Map) { *why = "malformed AMDGPU metadata"; return false; }
++            if (!r.ok || root.t != MP::Map) continue;
+             const MP* ks = root.get("amdhsa.kernels");
+-            if (!ks || ks->t != MP::Arr) { *why = "metadata has no amdhsa.kernels"; return false; }
++            if (!ks || ks->t != MP::Arr) continue;
+             for (const MP& k : ks->a) {
+                 KernelMeta m;
+                 const MP* sym = k.get(".symbol");
+@@ -317,9 +318,10 @@
+                 }
+                 out->push_back(std::move(m));
+             }
+-            return true;
++            found = true;
+         }
+     }
++    if (found) return true;
+     *why = "code object has no AMDGPU metadata note";
+     return false;
+ }
+diff --git a/tests/device_test.cpp b/tests/device_test.cpp
+--- a/tests/device_test.cpp
++++ b/tests/device_test.cpp
+@@ -2184,7 +2184,8 @@
+ 
+ /* An ELF64 file with one PT_NOTE program header whose note is NT_AMDGPU_METADATA over `desc`.
+  * `cut` drops bytes from the end of the file. */
+-std::vector<unsigned char> elf_with_note(const std::vector<unsigned char>& desc, size_t cut = 0) {
++std::vector<unsigned char> elf_with_note(const std::vector<unsigned char>& desc, size_t cut = 0,
++                                         const std::vector<unsigned char>& desc2 = {}) {
+     std::vector<unsigned char> f(64 + 56, 0);
+     f[0] = 0x7f; f[1] = 'E'; f[2] = 'L'; f[3] = 'F'; f[4] = 2; f[5] = 1;
+     auto put = [&f](size_t at, uint64_t v, int nb) {
+@@ -2194,15 +2195,22 @@
+     put(54, 56, 2);                                  /* e_phentsize */
+     put(56, 1, 2);                                   /* e_phnum */
+     const size_t note = f.size();
+-    std::vector<unsigned char> n(12, 0);
+-    const uint32_t namesz = 7, descsz = (uint32_t)desc.size(), type = 32;
+-    std::memcpy(n.data(), &namesz, 4);
+-    std::memcpy(n.data() + 4, &descsz, 4);
+-    std::memcpy(n.data() + 8, &type, 4);
++    std::vector<unsigned char> n;
++    const uint32_t namesz = 7, type = 32;
+     const char name[8] = "AMDGPU";
+-    n.insert(n.end(), name, name + 8);
+-    n.insert(n.end(), desc.begin(), desc.end());
+-    while (n.size() % 4) n.push_back(0);
++    auto add_note = [&](const std::vector<unsigned char>& d) {
++        const uint32_t descsz = (uint32_t)d.size();
++        unsigned char h[12] = {};
++        std::memcpy(h, &namesz, 4);
++        std::memcpy(h + 4, &despsz, 4);
++        std::memcpy(h + 8, &type, 4);
++        n.insert(n.end(), h, h + 12);
++        n.insert(n.end(), name, name + 8);
++        n.insert(n.end(), d.begin(), d.end());
++        while (n.size() % 4) n.push_back(0);
++    };
++    add_note(desc);
++    if (!desc2.empty()) add_note(desc2);
+     put(64, 4, 4);                                   /* p_type = PT_NOTE */
+     put(64 + 8, note, 8);                            /* p_offset */
+     put(64 + 32, n.size(), 8);                       /* p_filesz */
+@@ -2242,6 +2250,19 @@
+     return m.b;
+ }
+ 
++/* Metadata for a single kernel, so two notes can each carry one. */
++std::vector<unsigned char> one_kernel(const char* sym) {
++    MsgPack m;
++    m.map(2);
++    m.str("amdhsa.version"); m.arr(2); m.uint(1); m.uint(2);
++    m.str("amdhsa.kernels"); m.arr(1);
++    m.map(3);
++    m.str(".symbol"); m.str(sym);
++    m.str(".uses_dynamic_stack"); m.boolean(false);
++    m.str(".kernarg_segment_size"); m.uint(0);
++    return m.b;
++}
++
+ }  /* namespace */
+ 
+ TEST(the_cards_exact_code_object_wins_and_its_family_build_is_the_fallback) {
+@@ -2299,6 +2320,19 @@
+     CHECK(out == nullptr && size == 0);
+ }
+ 
++/* A code object whose kernels are split over several AMDGPU notes: every note is read, not
++ * just the first. q4g_kernels.so carries eight, and the engine used to see only note zero. */
++TEST(code_object_kernels_reads_every_metadata_note) {
++    const auto elf = elf_with_note(one_kernel("first.kd"), 0, one_kernel("second.kd"));
++    std::vector<rad::aql::KernelMeta> ks;
++    std::string why;
++    REQUIRE(rad::aql::code_object_kernels(elf.data(), elf.size(), &ks, &why));
++    REQUIRE_EQ(ks.size(), 2u);
++    CHECK_EQ(ks[0].symbol, std::string("first.kd"));
++    CHECK_EQ(ks[1].symbol, std::string("second.kd"));
++}
++
++
+ TEST(kernel_argument_layouts_come_from_the_metadata_note) {
+     const auto elf = elf_with_note(two_kernels());
+     std::vector<rad::aql::KernelMeta> ks;

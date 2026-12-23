@@ -31,10 +31,9 @@
   packGguf =
     lib.optionals cfg.with-gguf.enable [(pkgs.writeShellApplication {
       name = "pack-gguf";
-      text = pkgs.replaceVars ./pack-gguf.sh {
-        plugin = "${ggufDrv}/radiance_home";
-        radiance = "${engine}/share/radiance";
-      };
+      text = builtins.replaceStrings ["@plugin@" "@radiance@"]
+        ["${ggufDrv}/radiance_home" "${engine}/share/radiance"]
+        (builtins.readFile ./pack-gguf.sh);
       runtimeInputs = [engine ggufDrv.packTools pkgs.coreutils];
     })];
   # The unit's settings reach the script through Environment, so nothing is baked into its text.
