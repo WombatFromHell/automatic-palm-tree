@@ -18,9 +18,29 @@ models:
     max-model-len: 32768 # becomes llama-swap's static context capability
 ```
 
-Pack paths absolutely, and a raw `.gguf` is not loadable as `model:` — pack it with `rad-convert`.
-`max-model-len` is the only per-model key the writer copies into the fragment; anything else llama-swap
-needs goes under the document's own `capabilities:` block.
+Pack paths absolutely, and a raw `.gguf` is not loadable as `model:` — pack it with `pack-gguf`
+(below). `max-model-len` is the only per-model key the writer copies into the fragment; anything else
+llama-swap needs goes under the document's own `capabilities:` block.
+
+## Pack a GGUF
+
+Needs `features.radiance.with-gguf.enable`, which is what puts the plugins — and the packer — on
+PATH:
+
+```bash
+pack-gguf /var/mnt/data0/models/foo-IQ4_XS.gguf /var/mnt/data0/models/foo.rad
+```
+
+It writes the container beside a scratch skeleton it removes on exit, so the output directory needs
+room for roughly the model's size twice over. The first thing it runs is rad-convert's plan gate, so
+an unsupported family, a weight type no kernel serves, or a shape that does not divide fails in about
+a second with rad-convert's own message and writes nothing. Anything after the output path reaches
+rad-convert unchanged, which is the escape hatch when the gate names a weight to requantise:
+`pack-gguf foo.gguf --quant 'output.weight=rtn:codes=i8,group=128'`.
+
+The plugin baked into the script is the one this generation built, so the container's declares match
+the server that will load it. Rebuild the feature after bumping the `gguf-on-radiance` pin, or the
+packer keeps using the old plugins.
 
 ## Start and check
 

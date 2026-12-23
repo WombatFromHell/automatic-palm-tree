@@ -9,6 +9,7 @@
     "caldera": "github:yassinsolim/caldera?ref=main",
     "dsh": "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v{version}-{channel}.{patch}/deepseek-harness-{version}-{channel}.{patch}-linux-x64-unsigned.tar.gz",
     "dsh-checksums": "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v{version}-{channel}.{patch}/SHA256SUMS.txt",
+    "gguf-on-radiance": "github:WombatFromHell/gguf-on-radiance?ref=feat/rad-2.12.0-nix",
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
     "home-manager": "github:nix-community/home-manager/release-26.05",
     "iets": "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux",
@@ -61,27 +62,27 @@
   },
   "brave": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.67/brave-browser_1.101.67_amd64.deb",
-    "sha256": "sha256-LAZfkaFH3Srt2jjkXinUhaEbvx9Q9B5kQHtPQHVJajY=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-browser_1.101.68_amd64.deb",
+    "sha256": "sha256-tCzUSlAAXEuul3nOY3YFEzZyLaPeBnL7UmDZxHKgyyU=",
     "unpack": "file",
-    "tag": "v1.101.67",
-    "version": "1.101.67"
+    "tag": "v1.101.68",
+    "version": "1.101.68"
   },
   "brave-checksum": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.67/brave-browser_1.101.67_amd64.deb.sha256",
-    "sha256": "sha256-RN2s6S2exCJ3RmhxQSa+eVQjLbRXQYk2qZM4opBDI/o=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-browser_1.101.68_amd64.deb.sha256",
+    "sha256": "sha256-mpKlrOpHOXpk2KkoKCSE93Kmrtqo8GgSNfdhgUZj2Ig=",
     "unpack": "file",
-    "tag": "v1.101.67",
-    "version": "1.101.67"
+    "tag": "v1.101.68",
+    "version": "1.101.68"
   },
   "brave-checksum-asc": {
     "type": "fixed",
-    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.67/brave-browser_1.101.67_amd64.deb.sha256.asc",
-    "sha256": "sha256-NTzaTbCqqAi7E6YruNi5SPRGwzBBbzy3fW8Nb6vmrKk=",
+    "url": "https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-browser_1.101.68_amd64.deb.sha256.asc",
+    "sha256": "sha256-KN+GITMV/4Kya31xB6Mq+36rzVIOEdawI4nSVueD8oA=",
     "unpack": "file",
-    "tag": "v1.101.67",
-    "version": "1.101.67"
+    "tag": "v1.101.68",
+    "version": "1.101.68"
   },
   "caldera": {
     "type": "github",
@@ -111,6 +112,19 @@
     "unpack": "file",
     "tag": "v0.3.0-rc.4",
     "version": "0.3.0"
+  },
+  "gguf-on-radiance": {
+    "type": "github",
+    "owner": "WombatFromHell",
+    "repo": "gguf-on-radiance",
+    "rev": "0092b368ae50b7f8ce1b5714d348c552e507b26c",
+    "narHash": "sha256-hhVo+esDN2ePQHx0Ku+caeaBP1yn5XhsHC2r1vabBFM=",
+    "lastModified": 1797988964,
+    "archive": {
+      "hash": "sha256-y2ZwUjKOF7vaU6Tdi6h9OPwIVLwt3W9Z/2MFvBKn1v0=",
+      "outHash": "sha256-rGxaTJxMphvGmhfqB+DbkA1IVsCUCihGtv+J3eDV8Y4="
+    },
+    "public": true
   },
   "ghostty": {
     "type": "fixed",
@@ -255,12 +269,25 @@
   "radiance": {
     "type": "git",
     "url": "https://codeberg.org/StillDeadcode/radiance",
-    "ref": "refs/tags/v2.11.0",
-    "rev": "127f164786e107d2c93c7021d9711db1c06a4a43",
-    "narHash": "sha256-t4rxZSSPslRESKN2pv9AbktVE1OG8JdGkL+D+lG9z2k=",
-    "lastModified": 1797692166,
-    "tag": "v2.11.0",
-    "version": "2.11.0"
+    "ref": "refs/tags/v2.12.1",
+    "rev": "60883f8843138c6ba481adb0039cfbe724a920be",
+    "narHash": "sha256-9y10mNkCSqItmXtBs9gO/j9isL4nOSxjZLMnvlPtiWw=",
+    "lastModified": 1797964149,
+    "patched": {
+      "path": "/nix/store/2bn32pfxnjwzq2h60gwqkjnl0z448f94-source",
+      "narHash": "sha256-eYvFJ2afyr+s8C/khniK/hpMVh8mS7UmYnZUrsSZdAQ=",
+      "lastModified": 1797964149,
+      "patches": [
+        {
+          "source": "patches/radiance/gguf-quant-fallback.patch",
+          "file": "patches/radiance/gguf-quant-fallback.patch",
+          "sha256": "d1ef3e07ab179b64c84d14e8b03411ebcc92626587b1a3b397f81f487e1be0e2"
+        }
+      ],
+      "diff": "93de103bdeb56541498c7acac4e30c4c78fe20d033bac7efba1de619b48bc04d"
+    },
+    "tag": "v2.12.1",
+    "version": "2.12.1"
   },
   "strata": {
     "type": "github",

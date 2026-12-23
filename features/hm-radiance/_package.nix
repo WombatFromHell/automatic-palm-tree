@@ -7,7 +7,8 @@
 # share/radiance   kernels/architectures/quantizers .rkb and fixtures, at RAD_DEFAULT_HOME (baked
 #                   from CMAKE_INSTALL_PREFIX, so no RADIANCE_HOME is needed at run time)
 # Skipped deliberately: ffmpeg media decoding (`-DRAD_WITH_FFMPEG=OFF`, the only non-vendored dep and
-# unused here), rad-export's python tooling, and the test suite (-DRAD_BUILD_TESTS=OFF). ccache is
+# unused here) and the test suite (-DRAD_BUILD_TESTS=OFF). rad-export's python tooling is installed
+# by cmake and made runnable below (patched shebang), so the packing tools need no manual rebuild.
 # wired like hm-strata's/hm-caldera's: bucket /nix/var/cache/ccache/radiance, warn-only guard.
 {
   lib,
@@ -34,6 +35,8 @@
     version = tackPins._meta.radiance.version; # the pin's tag, not a restated literal
     src = tackPins.radiance; # the pinned tree as-is; vendored deps only, no FetchContent fetch
 
+    outputs = ["out" "dev"];
+
     # gcc's "format" hardening makes -Wformat-security an error, and arch/inkling2 hands a runtime
     # string to a printf-style helper; upstream builds with clang, which does not. Demote that one
     # check for the whole engine: NIX_CXXFLAGS_COMPILE is inert here (the wrapper never reads it).
@@ -44,6 +47,7 @@
       pkgs.ninja
       pkgs.ccache
       pkgs.patchelf
+      pkgs.python3
     ];
 
     env = therockLib.hipEnv // ccacheLib.env "radiance";
@@ -59,7 +63,10 @@
     configurePhase = ''
       runHook preConfigure
       ${ccacheLib.cacheDir "radiance"}
-      cmake -G Ninja -B build ${commonDefs} ${therockLib.hipFlags} ${ccacheLib.hipLaunchers} -DCMAKE_INSTALL_PREFIX=$out
+      # The ABI headers and the cmake config install straight into $dev, so $out never holds the SDK
+      # paths the config records (closure hygiene) and stdenv has no duplicated tree to split.
+      cmake -G Ninja -B build ${commonDefs} ${therockLib.hipFlags} ${ccacheLib.hipLaunchers} -DCMAKE_INSTALL_PREFIX=$out \
+        -DCMAKE_INSTALL_INCLUDEDIR=${placeholder "dev"}/include -DCMAKE_INSTALL_LIBDIR=${placeholder "dev"}/lib
       runHook postConfigure
     '';
 
@@ -73,31 +80,12 @@
     installPhase = ''
       runHook preInstall
       DESTDIR= cmake --install build
-      # The pin's therockRuntimeRpath rewrite, scoped to this derivation: RPATH entries into the SDK
-      # become the core prefix. The binary NEEDs only libamdhip64 + libhsa-runtime64 (both in core);
-      # the .rkb kernel packs are precompiled and hiprtc/JIT lives in core's llvm+comgr, so the
-      # runtime-only BLAS/DNN/FFT/RCCL libs and the device packs stay out of the closure.
-      # ponytail: ceiling -- if a future radiance dlopens rocblas/hipblaslt/device libs at runtime,
-      # point `to` back at ${therockLib.rock.runtime}/lib (the S1 state).
-      from="${therockLib.rock.sdk}/lib" to="${therockLib.rock.core}/_rocm_sdk_core/lib"
-      while IFS= read -r -d "" f; do
-        isELF "$f" || continue
-        rp=$(patchelf --print-rpath "$f" 2>/dev/null) || continue
-        # Replace the exact rpath entry, never a substring: a longer entry sharing the prefix
-        # (lib64, libexec) is left alone, and the SDK text grep in installCheck then fails the
-        # build loudly rather than the rewrite bending it into a path that does not exist.
-        new=""
-        IFS=: read -ra entries <<< "$rp"
-        for e in "''${entries[@]}"; do
-          if [ "$e" = "$from" ]; then e="$to"; fi
-          new=''${new:+$new:}$e
-        done
-        [ "$new" = "$rp" ] || patchelf --set-rpath "$new" "$f"
-      done < <(find "$out" -type f -print0)
-      # The installed cmake config has no consumer in the repo, and its baked-in SDK path is a text
-      # reference: nix scans output text, so keeping it drags the 3.34 GB devel wheel back into the
-      # closure even with the rpaths rewritten.
-      rm -rf "$out/lib/cmake" "$out/lib64/cmake"
+      ${therockLib.runtimeRpath}
+      therockRpathRewrite "$out"
+
+      # The packing tools' python half (rad-export) ships with an `env python3` shebang that cannot
+      # resolve on NixOS; point it at the store interpreter so the tool runs from home.packages as-is.
+      patchShebangs "$out/bin" "$out/libexec"
       runHook postInstall
     '';
 
@@ -108,6 +96,11 @@
     # baked home by asserting the kernel packs landed where RAD_DEFAULT_HOME names them.
     installCheckPhase = ''
       runHook preInstallCheck
+
+      for f in lib/cmake/radiance/radiance-config.cmake include/radiance/rad_abi.h; do
+        [ -f "$dev/$f" ] || { echo "radiance: dev missing $f" >&2; exit 1; }
+      done
+
       if [ "$(head -c 4 "$out/bin/radiance" | od -An -tx1 | tr -d ' \n')" != "7f454c46" ]; then
         echo "radiance: not an ELF binary" >&2
         exit 1
@@ -136,6 +129,9 @@
         [ -f "$out/share/radiance/$f" ] || { echo "radiance: share/radiance/$f missing" >&2; exit 1; }
       done
       runHook postInstallCheck
+      # The packing tool's python half: prove the patched shebang resolves and the script runs.
+      "$out/bin/rad-export" --help > /dev/null
+
     '';
 
     meta = {

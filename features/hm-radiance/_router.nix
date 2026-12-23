@@ -60,18 +60,24 @@
       cfg_dir = base / "radiance"
       out = base / fragment_dir / "radiance.yaml"
 
-      docs = {}
-      for f in sorted(cfg_dir.glob("*.y*ml")):
+      # A document that does not parse, is empty, or is not a mapping keeps its name with an empty
+      # one, so one broken config fails only its own model at load time -- never the whole fragment.
+      def load(text, what):
           try:
-              docs[f.stem] = yaml.safe_load(f.read_text()) or {}
+              doc = yaml.safe_load(text) or {}
           except Exception as e:
-              # A document that does not parse keeps its name with an empty one, so one broken config
-              # fails only its own model at load time -- never the whole fragment.
-              print("radiance-router-config: %s: %s" % (f.name, e), file=sys.stderr)
+              print("radiance-router-config: %s: %s" % (what, e), file=sys.stderr)
+              return {}
+          if not isinstance(doc, dict):
+              print("radiance-router-config: %s: not a mapping" % what, file=sys.stderr)
+              return {}
+          return doc
+
+      docs = {f.stem: load(f.read_text(), f.name) for f in sorted(cfg_dir.glob("*.y*ml"))}
 
       entries = {}
       for name in sorted(set(docs) | set(nix_docs)):
-          doc = docs.get(name) or yaml.safe_load(nix_docs[name]) or {}
+          doc = docs.get(name) or load(nix_docs.get(name, ""), name)
           server = doc.get("server") or {}
           model = (doc.get("models") or {}).get(name) or {}
           entry = {

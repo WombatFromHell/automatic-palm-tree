@@ -37,6 +37,29 @@
     ROCM_PATH = "${rock.sdk}";
     HIP_PATH = "${rock.sdk}";
   };
+  # Rewrite every SDK rpath entry under the directory given as $1 to the core prefix: what links
+  # TheRock NEEDs libamdhip64 + libhsa-runtime64 (both in core), so a rewritten binary needs core
+  # alone at run time and drags no SDK wheel into its closure. Replace the exact entry, never a
+  # substring: a longer entry sharing the prefix (lib64, libexec) is left alone, and a SDK-text grep
+  # then fails the build loudly rather than the rewrite bending it into a path that does not exist.
+  # ponytail: ceiling -- if a consumer dlopens rocblas/hipblaslt/device libs at runtime, `to` has to
+  # point back at ${rock.runtime}/lib.
+  runtimeRpath = ''
+    therockRpathRewrite() {
+      local from="${rock.sdk}/lib" to="${rock.core}/_rocm_sdk_core/lib" f rp new e entries
+      while IFS= read -r -d "" f; do
+        isELF "$f" || continue
+        rp=$(patchelf --print-rpath "$f" 2>/dev/null) || continue
+        new=""
+        IFS=: read -ra entries <<< "$rp"
+        for e in "''${entries[@]}"; do
+          if [ "$e" = "$from" ]; then e="$to"; fi
+          new=''${new:+$new:}$e
+        done
+        [ "$new" = "$rp" ] || patchelf --set-rpath "$new" "$f"
+      done < <(find "$1" -type f -print0)
+    }
+  '';
 in {
-  inherit rock hipFlags hipEnv;
+  inherit rock hipFlags hipEnv runtimeRpath;
 }

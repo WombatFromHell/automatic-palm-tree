@@ -1,0 +1,15 @@
+diff --git a/core/engine_bringup.cpp b/core/engine_bringup.cpp
+--- a/core/engine_bringup.cpp
++++ b/core/engine_bringup.cpp
+@@ -1141,7 +1141,10 @@
+ int Engine::load_plugins() {
+     int s = rad_tools_load_plugins(cfg_.radiance_home, cfg_.kernel_hierarchy,
+                                    meta_.arch_id, meta_.quant ? meta_.quant : "", &plugins_,
+-                                   ckpt_ && ckpt_->imports() != Checkpoint::Import::None,
++                                   /* A quantised GGUF's gguf_ftype_N descriptor names its quant
++                                    * format, not a plugin claim, so the family fallback serves it. */
++                                   ckpt_ && (ckpt_->imports() != Checkpoint::Import::None ||
++                                             (meta_.quant && std::strncmp(meta_.quant, "gguf_ftype_", 11) == 0)),
+                                    /*load_tune=*/device_is_host());
+     if (s < 0) {
+         /* rad_tools_load_plugins already logged why. A checkpoint whose quantisation the import

@@ -9,7 +9,10 @@
 
     features = {
       iets.enable = true;
-      radiance.router.enable = true;
+      radiance = {
+        router.enable = true;
+        with-gguf.enable = true;
+      };
     };
   };
 in

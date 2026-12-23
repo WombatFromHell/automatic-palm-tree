@@ -50,6 +50,16 @@
       '';
     };
 
+    # Out-of-tree GGUF plugins (gguf-on-radiance), built against the same pinned radiance tree as
+    # the engine. The package lands in home.packages; pointing a server run's RAD_HOME at it is
+    # the host's wiring.
+    with-gguf = {
+      enable = lib.mkEnableOption ''
+        the gguf-on-radiance plugins (qwen4exp_gguf/q4g_kernels/ggufimport). Needs the tack pin
+        `gguf-on-radiance` (the fork); the build is pure and ccache-shared with the engine.
+      '';
+    };
+
     router = {
       enable = lib.mkEnableOption ''
         llama-swap in front of radiance, which loads a model on request and unloads it when idle.

@@ -192,7 +192,13 @@ frozen = "038636baf1fef8cb6202928b67079b7c769eb1cc"
 url = "codeberg:StillDeadcode/radiance"
 type = "fetch"
 tag = "v{version}"
-frozen = "127f164786e107d2c93c7021d9711db1c06a4a43"
+frozen = "60883f8843138c6ba481adb0039cfbe724a920be"
+patches = ["patches/radiance/gguf-quant-fallback.patch"]
+
+[inputs.gguf-on-radiance]
+url = "github:WombatFromHell/gguf-on-radiance?ref=feat/rad-2.12.0-nix"
+type = "fetch"
+frozen = "0092b368ae50b7f8ce1b5714d348c552e507b26c"
 
 # hm-tmux builds tmux from this tree, so the pin is a source fetch, not a release asset:
 # fetch_mode = "build" keeps the download at build time, so evaluating a config never fetches.

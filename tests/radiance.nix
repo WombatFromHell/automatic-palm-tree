@@ -64,6 +64,23 @@ let
 
   engine =
     lib.findFirst (p: s.pkgName p == "radiance") (throw "no radiance engine package") cfg.home.packages;
+  # The packer is the plugins' user-facing half: it exists only with them, and it packs against
+  # this build's plugin, so the container's declares match the server that will load it.
+  ggufCfg = s.hmCfg (s.fixtureHost false ["hm-radiance"] {radiance.with-gguf.enable = true;});
+  packer =
+    lib.findFirst (p: s.pkgName p == "pack-gguf") (throw "no pack-gguf package") ggufCfg.home.packages;
+  # getExe is the wrapper: PATH for the two tools it runs. The script itself is a separate store
+  # path the wrapper only names, so the shape of the script is asserted on its source, placeholders
+  # and all -- what replaceVars fills in is the two store paths this file can name.
+  packerLines = lib.splitString "\n" (builtins.readFile (lib.getExe packer));
+  packerPath = lib.splitString ":" (lib.removePrefix "export PATH=\""
+    (lib.head (lib.filter (l: lib.hasPrefix "export PATH=" l) packerLines)));
+  packerSrc = builtins.readFile ../features/hm-radiance/pack-gguf.sh;
+  pluginsPkg =
+    lib.findFirst (p: s.pkgName p == "gguf-on-radiance-plugins") (throw "no plugin package")
+    ggufCfg.home.packages;
+  # Everything before the plan gate is the skeleton; everything after it is the conversion.
+  planParts = lib.splitString "--plan-only" packerSrc;
 in {
   testRadianceServerUnitShape = {
     expr = {
@@ -210,6 +227,39 @@ in {
       hasUnit = true;
     };
   };
+
+  testRadiancePackerOnlyWithGguf = {
+    expr = {
+      withGguf = s.hasPkg ggufCfg.home.packages "pack-gguf";
+      withoutGguf = s.hasPkg cfg.home.packages "pack-gguf";
+    };
+    expected = {
+      withGguf = true;
+      withoutGguf = false;
+    };
+  };
+
+  # The two tools run are the engine's rad-convert and the plugins' skeleton.py; the script fills
+  # its RADIANCE_HOME from placeholders the feature substitutes with this build's two store paths.
+  testRadiancePackerRunsTheToolsItNeeds = {
+    expr = {
+      engineBin = builtins.elem "${engine.outPath}/bin" packerPath;
+      packToolsBin = builtins.elem "${pluginsPkg.packTools}/bin" packerPath;
+      pluginHome = lib.hasInfix "RADIANCE_HOME=@plugin@:@radiance@" packerSrc;
+      skeletonFirst = lib.hasInfix "skeleton.py" (lib.head planParts);
+      convertsAfter = lib.hasInfix ''-o "$out"'' (lib.last planParts);
+      sourcesWritten = lib.hasInfix "--sources" packerSrc;
+    };
+    expected = {
+      engineBin = true;
+      packToolsBin = true;
+      pluginHome = true;
+      skeletonFirst = true;
+      convertsAfter = true;
+      sourcesWritten = true;
+    };
+  };
+
 
   # The shared ccache plumbing (lib/ccache.nix): bucket per pname, group-readable objects, and both
   # launchers in the cmake argv beside the install prefix.
