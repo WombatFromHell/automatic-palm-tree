@@ -24,18 +24,19 @@
   ggufPlugins =
     lib.optionals cfg.with-gguf.enable [ggufDrv ggufDrv.packTools];
 
-
   # pack-gguf: the packer, for the models this feature serves. The plugin's store path is baked
   # in, not looked up at run time: the arch plugin in RADIANCE_HOME is what decides every declare,
   # so packing against a stale build produces a container the installed server refuses to load.
-  packGguf =
-    lib.optionals cfg.with-gguf.enable [(pkgs.writeShellApplication {
+  packGguf = lib.optionals cfg.with-gguf.enable [
+    (pkgs.writeShellApplication {
       name = "pack-gguf";
-      text = builtins.replaceStrings ["@plugin@" "@radiance@"]
+      text =
+        builtins.replaceStrings ["@plugin@" "@radiance@"]
         ["${ggufDrv}/radiance_home" "${engine}/share/radiance"]
         (builtins.readFile ./pack-gguf.sh);
       runtimeInputs = [engine ggufDrv.packTools pkgs.coreutils];
-    })];
+    })
+  ];
   # The unit's settings reach the script through Environment, so nothing is baked into its text.
   radianceServer = pkgs.writeShellApplication {
     name = "radiance-server";

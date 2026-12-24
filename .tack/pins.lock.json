@@ -117,12 +117,12 @@
     "type": "github",
     "owner": "WombatFromHell",
     "repo": "gguf-on-radiance",
-    "rev": "394c3c3508b590996649e02c14e6df14685347f4",
-    "narHash": "sha256-zxEKSEmmr/fw/fvc+oUn0WxsKYG0IvZdhxPQ8hZR7I0=",
-    "lastModified": 1798062871,
+    "rev": "193b66130fa7aede4285552d0633e35a3bb548ba",
+    "narHash": "sha256-nZNP3semm61obNTbkCMYrrfbw8QC3y1EnqQWTN2aFPg=",
+    "lastModified": 1798086900,
     "archive": {
-      "hash": "sha256-R+uEbqLjx8HGK22q3ieeN5TmOU7sL3lzDGiKNlofvu4=",
-      "outHash": "sha256-qTLN94KRkFu0fcBl+NHtLE/zs+TVTkBELTyax0xvX6o="
+      "hash": "sha256-L+16DmeM9oh9JOINQPGUQqFPFsQrjBypyYnbxv2I/SE=",
+      "outHash": "sha256-opkuwz/sjA6LDGaCwfezg9DL6Cn0X4mNFPwH33Z7Npg="
     },
     "public": true
   },

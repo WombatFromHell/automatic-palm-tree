@@ -70,8 +70,9 @@ in
 
       mkdir -p "$packTools/bin"
       # skeleton.py imports its siblings by path, so the chain ships whole: drafter/gguflib are the
-      # shared modules, tokenizer/vision are the two skeleton.py pulls in beyond them (stdlib only).
-      install -m755 tools/skeleton.py tools/drafter.py tools/gguflib.py tools/tokenizer.py tools/vision.py tools/ple_dequant.py tools/check_pack.py "$packTools/bin/"
+      # shared modules, tokenizer/vision are the two skeleton.py pulls in beyond them, and mtp_gguf
+      # is the third -- the head's rules -- (stdlib only).
+      install -m755 tools/skeleton.py tools/drafter.py tools/gguflib.py tools/tokenizer.py tools/vision.py tools/ple_dequant.py tools/check_pack.py tools/mtp_gguf.py "$packTools/bin/"
       patchShebangs "$packTools/bin"
       runHook postInstall
     '';
@@ -85,7 +86,9 @@ in
       done
       # The pack chain's python half: prove the shebang resolves and the imports load. Bytecode stays
       # out of the output -- the check must not write into what it checks.
-      PYTHONDONTWRITEBYTECODE=1 "$packTools/bin/skeleton.py" --help > /dev/null
+      # Both halves of the head have to ship: the skeleton's flag and the module it imports are
+      # proven by one --help, since that flag only exists once mtp_gguf imports.
+      PYTHONDONTWRITEBYTECODE=1 "$packTools/bin/skeleton.py" --help | grep -q -- --mtp-gguf
       # The empty-weight guard: run with no args, which prints its usage -- that proves the shebang
       # resolved and the script ran, without writing bytecode into the output it checks.
       # Wrapped in a substitution, not a pipeline: the usage path exits non-zero and stdenv builds

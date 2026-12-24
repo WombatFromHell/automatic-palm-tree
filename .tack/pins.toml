@@ -203,13 +203,15 @@ frozen = "fdf733d9307ee462d1ac270973b7b7c18fde8609"
 # Dropped: gguf-quant-fallback (no container here reports a gguf_ftype_ descriptor -- swift-qwen4
 # serves its .rad at quant bf16 from the engine's own plugin; the break was a plugin-home omission,
 # not this patch), moe-q-gated-trellis (v2.13 excludes trellis fmt 11 from the fused gated path).
-patches = ["patches/radiance/aql-metadata-all-notes.patch",
-           "patches/radiance/tqk6-tqk7-type-ids.patch"]
+patches = [
+  "patches/radiance/aql-metadata-all-notes.patch",
+  "patches/radiance/tqk6-tqk7-type-ids.patch",
+]
 
 [inputs.gguf-on-radiance]
 url = "github:WombatFromHell/gguf-on-radiance?ref=feat/rad-2.12.0-nix"
 type = "fetch"
-frozen = "394c3c3508b590996649e02c14e6df14685347f4"
+frozen = "193b66130fa7aede4285552d0633e35a3bb548ba"
 
 # hm-tmux builds tmux from this tree, so the pin is a source fetch, not a release asset:
 # fetch_mode = "build" keeps the download at build time, so evaluating a config never fetches.

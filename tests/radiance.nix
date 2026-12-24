@@ -73,8 +73,9 @@ let
   # path the wrapper only names, so the shape of the script is asserted on its source, placeholders
   # and all -- what replaceVars fills in is the two store paths this file can name.
   packerLines = lib.splitString "\n" (builtins.readFile (lib.getExe packer));
-  packerPath = lib.splitString ":" (lib.removePrefix "export PATH=\""
-    (lib.head (lib.filter (l: lib.hasPrefix "export PATH=" l) packerLines)));
+  packerPath =
+    lib.splitString ":" (lib.removePrefix "export PATH=\""
+      (lib.head (lib.filter (l: lib.hasPrefix "export PATH=" l) packerLines)));
   packerSrc = builtins.readFile ../features/hm-radiance/pack-gguf.sh;
   pluginsPkg =
     lib.findFirst (p: s.pkgName p == "gguf-on-radiance-plugins") (throw "no plugin package")
@@ -259,7 +260,6 @@ in {
       sourcesWritten = true;
     };
   };
-
 
   # The shared ccache plumbing (lib/ccache.nix): bucket per pname, group-readable objects, and both
   # launchers in the cmake argv beside the install prefix.

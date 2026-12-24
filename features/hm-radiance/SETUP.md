@@ -38,9 +38,12 @@ a second with rad-convert's own message and writes nothing. Anything after the o
 rad-convert unchanged, which is the escape hatch when the gate names a weight to requantise:
 `pack-gguf foo.gguf --quant 'output.weight=rtn:codes=i8,group=128'`.
 
-The plugin baked into the script is the one this generation built, so the container's declares match
-the server that will load it. Rebuild the feature after bumping the `gguf-on-radiance` pin, or the
-packer keeps using the old plugins.
+The plugin home baked into the script is the one this generation built, so the container's declares match
+the server that will load it. The packer checks that before touching a model: it loads the home against the
+engine it is about to run (`rad-convert --list-quantizers`), and an ABI mismatch is a refusal at load, not a
+55 GiB container that will not serve. With `--mtp-gguf` it also requires the loaded `ggufimport` to take a
+`head` option, which is what the head's rules need. Rebuild the feature after bumping the
+`gguf-on-radiance` pin, or the packer keeps using the old plugins and refuses the head.
 
 ## Start and check
 
