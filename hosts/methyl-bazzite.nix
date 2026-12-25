@@ -9,10 +9,7 @@
 
     features = {
       iets.enable = true;
-      radiance = {
-        router.enable = true;
-        with-gguf.enable = true;
-      };
+      pyroclast.router.enable = true;
     };
   };
 in
@@ -25,8 +22,7 @@ in
           "hm-iets"
           "hm-llamaswap"
           "hm-pi"
-          "hm-piweb"
-          "hm-radiance"
+          "hm-pyroclast"
           "hm-tmux"
           "hm-yazi"
         ];
