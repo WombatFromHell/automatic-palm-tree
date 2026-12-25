@@ -213,6 +213,14 @@ url = "github:WombatFromHell/gguf-on-radiance?ref=feat/rad-2.12.0-nix"
 type = "fetch"
 frozen = "193b66130fa7aede4285552d0633e35a3bb548ba"
 
+# Pyroclast's engine source (Rust, built by hm-pyroclast against TheRock). Tag-discovered like
+# radiance: `tack update pyroclast` moves it; a bump is a hand decision via the frozen rev.
+[inputs.pyroclast]
+url = "github:AlienTekOrigin/Pyroclast"
+type = "fetch"
+tag = "v{version}"
+frozen = "2cb102c9d5d2c86f4ad9cb76438134ec3d6ebc8d"
+
 # hm-tmux builds tmux from this tree, so the pin is a source fetch, not a release asset:
 # fetch_mode = "build" keeps the download at build time, so evaluating a config never fetches.
 # The url carries the rev and `frozen` names it: the ref this feature was frozen to, so a bump is

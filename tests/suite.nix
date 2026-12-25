@@ -30,6 +30,7 @@ let
     (import ./caldera.nix)
     (import ./radiance.nix)
     (import ./llama.nix)
+    (import ./pyroclast.nix)
     (import ./loader.nix)
   ];
 

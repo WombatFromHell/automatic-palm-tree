@@ -221,3 +221,8 @@ tests/polystrata.nix attrs 13
 tests/caldera.nix attrs 8
 # 0 -> 11: hm-radiance had no floor, so the floors tier was red on it; the ccache attr lands here too.
 tests/radiance.nix attrs 13
+#
+# 0 -> 7: hm-pyroclast's eval suite: the unit shape, the wrapper argv and its environment, the
+# hugepages gate, the static fragment's four claims, the engine's build env, and the router-off
+# shipment. The engine is asserted through its .drv; its --version proof is the build tier's.
+tests/pyroclast.nix attrs 7

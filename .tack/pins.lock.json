@@ -25,6 +25,7 @@
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
     "polystrata-engine": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz",
     "polystrata-terminal": "github:simplexai-labs/PolyStrata",
+    "pyroclast": "github:AlienTekOrigin/Pyroclast",
     "radiance": "git+https://codeberg.org/StillDeadcode/radiance",
     "strata": "github:WombatFromHell/Strata?ref=staging",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
@@ -265,6 +266,21 @@
     "public": true,
     "tag": "v0.2.20-poly.16",
     "version": "0.2.20"
+  },
+  "pyroclast": {
+    "type": "github",
+    "owner": "AlienTekOrigin",
+    "repo": "Pyroclast",
+    "rev": "2cb102c9d5d2c86f4ad9cb76438134ec3d6ebc8d",
+    "narHash": "sha256-jWq9OzAI2BSA3GMiM6hfDZzXj9pT5YUs7Z79Ztm1/os=",
+    "lastModified": 1798161543,
+    "archive": {
+      "hash": "sha256-oET+d0+j8N5Uo8TRCYgm2VZOepvraOVVH/wYJ0oJU+g=",
+      "outHash": "sha256-D/bGWKQhEj9kHpC31rYSwsjzqYMq1CpoaL+JeNsox2s="
+    },
+    "public": true,
+    "tag": "v0.5.10",
+    "version": "0.5.10"
   },
   "radiance": {
     "type": "git",
