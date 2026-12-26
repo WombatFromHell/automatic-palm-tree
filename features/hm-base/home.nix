@@ -15,6 +15,7 @@
       pkgs.unstable.neovim
       nvd
       pv
+      ragenix
       rdfind
       ripgrep
       starship
