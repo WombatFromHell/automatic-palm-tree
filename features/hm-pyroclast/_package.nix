@@ -30,8 +30,14 @@ in
       version = tackPins._meta.pyroclast.version; # the pin's tag, not a restated literal
       src = tackPins.pyroclast; # the pinned tree as-is; vendored deps only, no crates.io fetch
 
-      # Real value: named by the first build's hash mismatch (fakeHash → obtained).
-      cargoHash = "sha256-AEn06FIRCAo2yUFX0QOCjrbwHq08U8pXfP+Q8AkXqZ0=";
+      # Vendor from the pin's own Cargo.lock, read at eval time: importCargoLock derives the
+      # vendor hashes from the lockfile, so a pin bump carries them along -- there is no hash to
+      # keep in step with the frozen rev (tack's pin schema rejects extra keys anyway). Two
+      # caveats: an upstream git dependency would need cargoLock.outputHashes (or
+      # allowBuiltinFetchGit), and a repo-side `tack patch` would turn this lockFile into an IFD
+      # -- the package would then need cargoHash back.
+
+      cargoLock = { lockFile = "${tackPins.pyroclast}/Cargo.lock"; };
 
       # Upstream's own tests fail in the build sandbox for environmental reasons -- cpu::tests::
       # finds_the_cores sees no topology, picture::tests::opens_a_bitmap needs the python+Pillow

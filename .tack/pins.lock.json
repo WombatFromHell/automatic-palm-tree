@@ -273,16 +273,16 @@
     "type": "github",
     "owner": "AlienTekOrigin",
     "repo": "Pyroclast",
-    "rev": "2cb102c9d5d2c86f4ad9cb76438134ec3d6ebc8d",
-    "narHash": "sha256-jWq9OzAI2BSA3GMiM6hfDZzXj9pT5YUs7Z79Ztm1/os=",
-    "lastModified": 1798161543,
+    "rev": "28c1cb01cd1de74dbe84c995081b0a5be469a109",
+    "narHash": "sha256-nnLo5Xn0kLMjx1DBIGYbXu15Roc8GfBx/YtYIldhTNU=",
+    "lastModified": 1798324124,
     "archive": {
-      "hash": "sha256-oET+d0+j8N5Uo8TRCYgm2VZOepvraOVVH/wYJ0oJU+g=",
-      "outHash": "sha256-D/bGWKQhEj9kHpC31rYSwsjzqYMq1CpoaL+JeNsox2s="
+      "hash": "sha256-g0kzvId0rnIjzW3lTvd4Y2p8YFkNptOk9UHiA6vHrE8=",
+      "outHash": "sha256-rYwWKAXibDkC7d7qSKmF3siKO22bZdYdOmXAwfJN29A="
     },
     "public": true,
-    "tag": "v0.5.10",
-    "version": "0.5.10"
+    "tag": "v0.6.21",
+    "version": "0.6.21"
   },
   "radiance": {
     "type": "git",
