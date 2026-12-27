@@ -257,7 +257,7 @@ rm -rf "$serial"
 # and asserts nothing, so it is not run. methyl-test joins as its own job: it ships no Home Manager
 # generation, so its checks read a config none of the other hosts' checks can share.
 #
-# The lane is split by what the command does. The eight fixture builds are the smallest jobs
+# The lane is split by what the command does. The fixture builds are the smallest jobs
 # (0.3-1.65s, <=423MB) and were holding slots behind 736-1004MB evals, so they go first, inside
 # their own subshell: `jobs -r` cannot see a subshell's jobs, so the heavy lane's throttle never
 # counts them, and each build still gets its own scope and its own verdict line. The heavy eval
@@ -284,6 +284,8 @@ wave_jobs=(
   "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link -f tests/brave-pin.nix"
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link -f tests/shellwrap.nix"
   "polystrata-router|tests/polystrata-router.nix [fragment writer smoke]|nix build --no-link -f tests/polystrata-router.nix"
+  "inference-router|tests/inference-router.nix [parser contract]|nix build --no-link -f tests/inference-router.nix"
+  "inference-runtime|tests/inference-runtime.nix [runtime wrapper smoke]|nix build --no-link -f tests/inference-runtime.nix"
   "graphics-smoke|tests/graphics-smoke.nix [real Vulkan loader]|nix build --no-link -f tests/graphics-smoke.nix"
   "configs-methyl|tests/configs.nix [methyl]|env TEST_HOST=methyl nix eval --impure --file tests/configs.nix"
   "configs-methyl-nixos|tests/configs.nix [methyl-nixos]|env TEST_HOST=methyl-nixos nix eval --impure --file tests/configs.nix"
