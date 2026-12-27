@@ -230,3 +230,16 @@ url = "github:tmux/tmux?rev=f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05"
 type = "fetch"
 fetch_mode = "build"
 frozen = "f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05"
+
+[inputs.valinor]
+url = "https://github.com/chaples55/valinor-llm/releases/download/v{version}/valinor-linux-x64-hip.tar.gz"
+type = "fixed"
+unpack = "file"
+tag = "v{version}"
+# No `frozen`: that field names a fetch pin's git rev; this asset's freeze is the lock's version + sha256.
+
+[inputs.valinor-checksum]
+url = "https://github.com/chaples55/valinor-llm/releases/download/v{version}/valinor-linux-x64-hip.tar.gz.sha256"
+type = "fixed"
+unpack = "file"
+tag = "v{version}"

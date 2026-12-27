@@ -31,6 +31,8 @@
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos",
     "tmux": "github:tmux/tmux?rev=f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05",
+    "valinor": "https://github.com/chaples55/valinor-llm/releases/download/v{version}/valinor-linux-x64-hip.tar.gz",
+    "valinor-checksum": "https://github.com/chaples55/valinor-llm/releases/download/v{version}/valinor-linux-x64-hip.tar.gz.sha256",
     "xilo": "https://github.com/stubbedev/xilo/releases/download/v{version}/xilo-linux-amd64.tar.gz",
     "yazi": "https://github.com/WombatFromHell/yazi-enhanced/releases/download/v{version}-{commit}/yazi-x86_64-unknown-linux-musl.zip",
     "zed": "https://github.com/zed-industries/zed/releases/download/v{version}/zed-linux-x86_64.tar.gz"
@@ -357,6 +359,22 @@
       "outHash": "sha256-JQhH7xz+hm/50MMnMxhfpY/HR95hUVNiC9mRsxBCc7c="
     },
     "public": true
+  },
+  "valinor": {
+    "type": "fixed",
+    "url": "https://github.com/chaples55/valinor-llm/releases/download/v1.1.10/valinor-linux-x64-hip.tar.gz",
+    "sha256": "sha256-f2lO9zHe4iJTVdjXCQrIJQEO8+pGFonVqSea/zwk/WU=",
+    "unpack": "file",
+    "tag": "v1.1.10",
+    "version": "1.1.10"
+  },
+  "valinor-checksum": {
+    "type": "fixed",
+    "url": "https://github.com/chaples55/valinor-llm/releases/download/v1.1.10/valinor-linux-x64-hip.tar.gz.sha256",
+    "sha256": "sha256-3XWgKT5tQFXTOu2zcOEPrVVmeCqinkEl8TQC/f4kp2A=",
+    "unpack": "file",
+    "tag": "v1.1.10",
+    "version": "1.1.10"
   },
   "xilo": {
     "type": "fixed",

@@ -31,6 +31,7 @@ let
     (import ./radiance.nix)
     (import ./llama.nix)
     (import ./pyroclast.nix)
+    (import ./valinor.nix)
     (import ./loader.nix)
   ];
 
