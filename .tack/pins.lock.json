@@ -6,16 +6,12 @@
     "brave": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb",
     "brave-checksum": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256",
     "brave-checksum-asc": "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc",
-    "caldera": "github:yassinsolim/caldera?ref=main",
     "dsh": "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v{version}-{channel}.{patch}/deepseek-harness-{version}-{channel}.{patch}-linux-x64-unsigned.tar.gz",
     "dsh-checksums": "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v{version}-{channel}.{patch}/SHA256SUMS.txt",
-    "gguf-on-radiance": "github:WombatFromHell/gguf-on-radiance?ref=feat/rad-2.12.0-nix",
     "ghostty": "https://github.com/pkgforge-dev/ghostty-appimage/releases/download/v{version}/Ghostty-{version}-x86_64.AppImage",
     "home-manager": "github:nix-community/home-manager/release-26.05",
     "iets": "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux",
     "kait2en": "github:kaiT2en/KaiT2en-NixOS",
-    "llama": "github:ggml-org/llama.cpp?rev=74e7f44650e264c311e777cd894e24f9847dc050",
-    "llama-rdna": "github:stew675/llama-cpp-rdna-boosts",
     "mermaid": "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js",
     "niri-spicy": "github:WombatFromHell/niri-spicy-builder",
     "nix-cachyos-kernel": "github:xddxdd/nix-cachyos-kernel/release",
@@ -26,8 +22,6 @@
     "polystrata-engine": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz",
     "polystrata-terminal": "github:simplexai-labs/PolyStrata",
     "pyroclast": "github:AlienTekOrigin/Pyroclast",
-    "radiance": "git+https://codeberg.org/StillDeadcode/radiance",
-    "strata": "github:WombatFromHell/Strata?ref=staging",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos",
     "tmux": "github:tmux/tmux?rev=f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05",
@@ -39,11 +33,11 @@
   },
   "ank": {
     "type": "fixed",
-    "url": "https://github.com/haksolot/ank/releases/download/v0.9.5/ank-0.9.5-x86_64-unknown-linux-musl.tar.gz",
-    "sha256": "sha256-iemydfb5xq2uIAmF0yv/DOdsL+dzgZzw5OaOJht6PjQ=",
+    "url": "https://github.com/haksolot/ank/releases/download/v0.9.6/ank-0.9.6-x86_64-unknown-linux-musl.tar.gz",
+    "sha256": "sha256-6y9t3CIv7iXK48ycwpgXctiukRIKnStYu/X7EY7RzWE=",
     "unpack": "tarball",
-    "tag": "v0.9.5",
-    "version": "0.9.5"
+    "tag": "v0.9.6",
+    "version": "0.9.6"
   },
   "beryl-gamemode": {
     "type": "github",
@@ -87,19 +81,6 @@
     "tag": "v1.101.68",
     "version": "1.101.68"
   },
-  "caldera": {
-    "type": "github",
-    "owner": "yassinsolim",
-    "repo": "caldera",
-    "rev": "038636baf1fef8cb6202928b67079b7c769eb1cc",
-    "narHash": "sha256-TI0VxF5N6oqXn6cnBj0O4Gyqk9PNzcw7N1JgOBsrMTY=",
-    "lastModified": 1797509640,
-    "archive": {
-      "hash": "sha256-wpkIIxKGfA2lsdaDvtVoza45vdB83nZlVSROLdV2LhU=",
-      "outHash": "sha256-DmYcaPQ3kXEF2QzbIrhEdA6Q8z131TSaW4H6FYl7j5I="
-    },
-    "public": true
-  },
   "dsh": {
     "type": "fixed",
     "url": "https://github.com/butterpurse-dot/deepseek-harness-linux/releases/download/v0.3.0-rc.4/deepseek-harness-0.3.0-rc.4-linux-x64-unsigned.tar.gz",
@@ -115,19 +96,6 @@
     "unpack": "file",
     "tag": "v0.3.0-rc.4",
     "version": "0.3.0"
-  },
-  "gguf-on-radiance": {
-    "type": "github",
-    "owner": "WombatFromHell",
-    "repo": "gguf-on-radiance",
-    "rev": "193b66130fa7aede4285552d0633e35a3bb548ba",
-    "narHash": "sha256-nZNP3semm61obNTbkCMYrrfbw8QC3y1EnqQWTN2aFPg=",
-    "lastModified": 1798086900,
-    "archive": {
-      "hash": "sha256-L+16DmeM9oh9JOINQPGUQqFPFsQrjBypyYnbxv2I/SE=",
-      "outHash": "sha256-opkuwz/sjA6LDGaCwfezg9DL6Cn0X4mNFPwH33Z7Npg="
-    },
-    "public": true
   },
   "ghostty": {
     "type": "fixed",
@@ -148,48 +116,20 @@
   },
   "iets": {
     "type": "fixed",
-    "url": "https://github.com/numtide/iets/releases/download/v0.4.1/iets-0.4.1-x86_64-linux",
-    "sha256": "sha256-x+r/clD8dhpuhtvICJ8ubZpfyYyVhbNinZtNGG0n8ww=",
+    "url": "https://github.com/numtide/iets/releases/download/v0.5.1/iets-0.5.1-x86_64-linux",
+    "sha256": "sha256-f/MX2xKYerRz9I/5vSpd/04HAKAzjzOJ4AgrPFCER9c=",
     "unpack": "file",
-    "tag": "v0.4.1",
-    "version": "0.4.1"
+    "tag": "v0.5.1",
+    "version": "0.5.1"
   },
   "kait2en": {
     "type": "github",
     "owner": "kaiT2en",
     "repo": "KaiT2en-NixOS",
-    "rev": "18016d5114bd40d0e7531798d3306424d0f53826",
-    "narHash": "sha256-rRjsNNHCU/V1ZZS/Fk+s180T4lCgsBIYoAr8mmER8Lo=",
-    "lastModified": 1797289927,
+    "rev": "6170869b25c1e98d688a65822ff62b5e89c6e7bb",
+    "narHash": "sha256-Kxt6o9+W0S4H4oSgPfkGoXTRiTicar/l+7Ga2f0OqyQ=",
+    "lastModified": 1797832827,
     "public": true
-  },
-  "llama": {
-    "type": "github",
-    "owner": "ggml-org",
-    "repo": "llama.cpp",
-    "rev": "74e7f44650e264c311e777cd894e24f9847dc050",
-    "narHash": "sha256-QTfC+ns6mpcopUj1INJJDOzUwyHCc6rikSFWNH5nrF0=",
-    "lastModified": 1796321935,
-    "archive": {
-      "hash": "sha256-+Httm8df8mpg9wZ1FjT1QJya6pVRSZuUIfsVhbthGJg=",
-      "outHash": "sha256-M1JUqXFGljWg4Y5sbdCmVFp5+QmLamg1wBJ062J6O1o="
-    },
-    "public": true
-  },
-  "llama-rdna": {
-    "type": "github",
-    "owner": "stew675",
-    "repo": "llama-cpp-rdna-boosts",
-    "rev": "874647ad3ce9874935078152867a14e40e2de0ca",
-    "narHash": "sha256-CqG0clm/Q2Mmc/iJkc7VairQL2RJdVb06SJSxieCyMk=",
-    "lastModified": 1797723560,
-    "archive": {
-      "hash": "sha256-nzMLVd9CVPtXplJQ/Wz0tlO1mNEsgb0ur0akwlIlq1M=",
-      "outHash": "sha256-dgyub/MLufIAi2g8MCMAx+ve+M6CQIX6D1uHL9HnyOQ="
-    },
-    "public": true,
-    "tag": "v20-c4b6890f8-r578",
-    "version": "578"
   },
   "mermaid": {
     "type": "fixed",
@@ -210,30 +150,30 @@
     "type": "github",
     "owner": "xddxdd",
     "repo": "nix-cachyos-kernel",
-    "rev": "c2cd0f8905daa90e9baa3bd8dd93be8a82355573",
-    "narHash": "sha256-sU8q6oYL6OP97LaX0pifdPN421wntTiNghNd+PYyA8o=",
-    "lastModified": 1797712870,
+    "rev": "70bd3dadd8a7f919029743463e5256865c00b23d",
+    "narHash": "sha256-2liMWpyZrp/mq1OVZ93TomMK7CzCnGRvG+BHn9dKmiM=",
+    "lastModified": 1798150888,
     "public": true
   },
   "nixpkgs": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1020098+rev-1a679097240bd2402722c2ee3340320ee9b770c5/01a2857a-3f07-7e20-aafc-58975e949aa5/source.tar.gz?rev=1a679097240bd2402722c2ee3340320ee9b770c5&revCount=1020098",
-    "narHash": "sha256-rrW2cA6jM5VYd2NOOsqf+MhcY+SbEPWKqzGN5HQ7pIY=",
-    "lastModified": 1797535712
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1020176+rev-d80303f81960ce9fb2a936d5346dc2d84b847b6f/01a29c3e-0bfd-7d63-875b-31daca4eca7e/source.tar.gz?rev=d80303f81960ce9fb2a936d5346dc2d84b847b6f&revCount=1020176",
+    "narHash": "sha256-qKfKNbrQdLlr6oLhAnLBy0DauTxLahtUDAolnDLX+2s=",
+    "lastModified": 1797917644
   },
   "nixpkgs-unstable": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1143916+rev-23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/01a284ac-09ed-7462-8af0-848672a72ec4/source.tar.gz?rev=23bf3288d87fd6d46b0f2ef6e7050b770839f5d6&revCount=1143916",
-    "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
-    "lastModified": 1797522198
+    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1151249+rev-cdaea047fcab9e534ffff5011e32872ec500665d/01a2ac70-9ad0-7882-9511-2b07bb17dcf0/source.tar.gz?rev=cdaea047fcab9e534ffff5011e32872ec500665d&revCount=1151249",
+    "narHash": "sha256-2rvXFYkA23euPm2t5DRYd3QPDFRqZ29gRciOCJCUpuU=",
+    "lastModified": 1798189392
   },
   "pi": {
     "type": "fixed",
-    "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.9.5/pig-0.9.5-linux-amd64.tar.gz",
-    "sha256": "sha256-BSmm3fcqINE8gT34zfyvtmZAI4w78i0cR5zw8wKpdf0=",
+    "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.9.6/pig-0.9.6-linux-amd64.tar.gz",
+    "sha256": "sha256-H5S4y6iMulHLYg4HdIK8ldglg4d9UtEjbyARKg6zikI=",
     "unpack": "tarball",
-    "tag": "v0.9.5",
-    "version": "0.9.5"
+    "tag": "v0.9.6",
+    "version": "0.9.6"
   },
   "piweb": {
     "type": "github",
@@ -273,57 +213,16 @@
     "type": "github",
     "owner": "AlienTekOrigin",
     "repo": "Pyroclast",
-    "rev": "28c1cb01cd1de74dbe84c995081b0a5be469a109",
-    "narHash": "sha256-nnLo5Xn0kLMjx1DBIGYbXu15Roc8GfBx/YtYIldhTNU=",
-    "lastModified": 1798324124,
+    "rev": "3cc55e1c82134587f2f32ac517792dfa2aee5b90",
+    "narHash": "sha256-aFxOUcx8M5uFMiGpT7tbedF/HdRvStmYrDv7wvMQpBE=",
+    "lastModified": 1798330761,
     "archive": {
-      "hash": "sha256-g0kzvId0rnIjzW3lTvd4Y2p8YFkNptOk9UHiA6vHrE8=",
-      "outHash": "sha256-rYwWKAXibDkC7d7qSKmF3siKO22bZdYdOmXAwfJN29A="
+      "hash": "sha256-/TQXWogM16b0He27M7IwQ99gfAL/UXgPhW53Dmfhh2Y=",
+      "outHash": "sha256-XfMPMZYDwviYJim8NfkJuxMvDmZ47QR8AJd4GG8pqG4="
     },
     "public": true,
-    "tag": "v0.6.21",
-    "version": "0.6.21"
-  },
-  "radiance": {
-    "type": "git",
-    "url": "https://codeberg.org/StillDeadcode/radiance",
-    "ref": "refs/tags/v2.13.0",
-    "rev": "fdf733d9307ee462d1ac270973b7b7c18fde8609",
-    "narHash": "sha256-+DkdqbSM3W1IE6OpLheOSNMEgH/OHmC/tN8PuxfT7ZQ=",
-    "lastModified": 1798013710,
-    "patched": {
-      "path": "/nix/store/bmi49v11gcy6rz3kmkwkahid6psvmys3-source",
-      "narHash": "sha256-s53a/O6Le+avE6IGAfqRsovgIwcMx+0/yL06dQLXfbA=",
-      "lastModified": 1798013710,
-      "patches": [
-        {
-          "source": "patches/radiance/aql-metadata-all-notes.patch",
-          "file": "patches/radiance/aql-metadata-all-notes.patch",
-          "sha256": "e40f5b38091e9edbbba9e71f67cfd5f33483e67f9a27960798eb83e2c867723d"
-        },
-        {
-          "source": "patches/radiance/tqk6-tqk7-type-ids.patch",
-          "file": "patches/radiance/tqk6-tqk7-type-ids.patch",
-          "sha256": "9d86923fc968f644ce01eeb99f46312bbec7564ca0a347ffaa46e9da16eda028"
-        }
-      ],
-      "diff": "801a214fb3e14ca0479417b43536295fac9aea8d60a7dfab8e90c0ba6ef29ff6"
-    },
-    "tag": "v2.13.0",
-    "version": "2.13.0"
-  },
-  "strata": {
-    "type": "github",
-    "owner": "WombatFromHell",
-    "repo": "Strata",
-    "rev": "cd983510a4617bdcb7ac01cf4a10e2a98d111def",
-    "narHash": "sha256-oGJKD/F8s9M4EXp6y9ueKOSyCwzo4zNenwAZ9sEqvHw=",
-    "lastModified": 1797478387,
-    "archive": {
-      "hash": "sha256-10nrHYvRZlYHZOB8r5747EQyU3iUaBy7YsaHh5J/KyQ=",
-      "outHash": "sha256-ShjNosM/pkaEP/kLhoHs+mECWa4+eGXrAKMpnboOW6A="
-    },
-    "public": true
+    "tag": "v0.6.22",
+    "version": "0.6.22"
   },
   "tack": {
     "type": "github",
@@ -378,11 +277,11 @@
   },
   "xilo": {
     "type": "fixed",
-    "url": "https://github.com/stubbedev/xilo/releases/download/v2.0.5/xilo-linux-amd64.tar.gz",
-    "sha256": "sha256-M+H0lxitNowuDJ9uF90AjBe8wiISPNJ8vM6GX3uO2Lg=",
+    "url": "https://github.com/stubbedev/xilo/releases/download/v2.0.10/xilo-linux-amd64.tar.gz",
+    "sha256": "sha256-wHfw0uyCD3cA7wrlNBlpIdf1zsb9eEsyxN05HFOUytI=",
     "unpack": "tarball",
-    "tag": "v2.0.5",
-    "version": "2.0.5"
+    "tag": "v2.0.10",
+    "version": "2.0.10"
   },
   "yazi": {
     "type": "fixed",
