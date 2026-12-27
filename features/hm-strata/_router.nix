@@ -96,34 +96,17 @@
       fi
     '';
   };
-  wiring = inferenceRouter.mkRouterWiring {
+in {
+  config = inferenceRouter.mkRouterConfig {
     name = "strata";
+    enable = cfg.router.enable;
+    inherit router routerKeep fragmentWriter;
     refreshDescription = "Regenerate strata's llama-swap fragment from the run configs";
     watchDescription = "Watch Strata's run configs for new models";
     watchDir = "%h/.config/strata";
-    execStart = lib.getExe fragmentWriter;
-  };
-in {
-  config = {
-    # The generator is on PATH so a refresh is a command, not a restart.
-    home.packages = lib.optionals cfg.router.enable [routerKeep fragmentWriter];
-    # Exported so suites and smoke.sh can run the writer without installing it.
-    features.strata.fragmentWriter = fragmentWriter;
-
-    systemd.user.services = lib.mkIf cfg.router.enable wiring.services;
-
-    systemd.user.paths = lib.mkIf cfg.router.enable wiring.paths;
-
-    # strata contributes models to a router it does not own, so a host that lists only hm-strata
-    # has models nothing renders -- a config error, not a silently missing router.
-    assertions = lib.mkIf cfg.router.enable [
-      {
-        assertion = router.active;
-        message = ''
-          features.strata.router.enable needs "hm-llamaswap" in the host's feature list: strata
-          contributes models to the router, and nothing renders them without it.
-        '';
-      }
-    ];
+    assertionMessage = ''
+      features.strata.router.enable needs "hm-llamaswap" in the host's feature list: strata
+      contributes models to the router, and nothing renders them without it.
+    '';
   };
 }

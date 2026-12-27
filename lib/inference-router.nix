@@ -1,8 +1,8 @@
 # The pieces every backend shares with the llama-swap router: the keeper its fragment names as cmd,
-# the unit its engine runs as, and the wiring that keeps the fragment current. Handed to feature
-# modules through the builders' specialArgs (lib/builders.nix `inputArgs`), the way fsLib is, so a
-# backend stays a self-contained directory.
-{lib}: {
+# the unit its engine runs as, the wiring that keeps the fragment current, and the config tail a
+# contributing module ends with. Handed to feature modules through the builders' specialArgs
+# (lib/builders.nix `inputArgs`), the way fsLib is, so a backend stays a self-contained directory.
+{lib}: rec {
   # llama-swap fork/execs cmd and watches that child, so a program that starts a unit and exits
   # reads as "upstream command exited prematurely": this holds the child open for the unit's whole
   # lifetime. runtimeInputs puts systemctl on the PATH the generated script gets.
@@ -83,6 +83,55 @@
     };
   };
 
+
+  # The routed model's document -- one JSON file per instance -- becomes the served process's
+  # argv and environment here, so every backend serving documents the same way shares the
+  # parsing at its first copy (ADR-9274). The wrapper reads <configDir>/<instance>.json
+  # (overridable through configDirEnv), requires .model, resolves .port (a positive int, else
+  # portDefault -- the fragment writer's rule, so proxy and listener cannot drift), guards
+  # .serveArgs to an array, expands "engine:<path>" tokens against the exec target's own
+  # directory (engineEnvVar names it), guards .env to an object and exports each entry into
+  # the served process, then execs execCmd with --model/--port, the document's serveArgs, and
+  # extraArgs. setup runs before the document is parsed (the feature's required-env checks);
+  # preExec runs just before exec (library-path exports the document parsing must not affect).
+  mkDocServer = {
+    pkgs,
+    name,
+    configDirEnv,
+    configDir,
+    portDefault,
+    engineEnvVar,
+    commandArgs ? [],
+    extraArgs ? [],
+    setup ? "",
+    preExec ? "",
+    runtimeInputs ? [],
+  }:
+  let
+    python = pkgs.python3.withPackages (ps: [ps.pyyaml]);
+  in
+    pkgs.writeShellApplication {
+      inherit name;
+      # Caller inputs first: e.g. Pyroclast's Pillow interpreter must win `python3` on PATH for
+      # the engine; the app itself runs by absolute path below.
+      runtimeInputs = runtimeInputs ++ [python];
+      text = ''
+        inst="''${1:?usage: ${name} <instance>}"
+        ${setup}
+        # The hook is data for the app; its expansions must not run in this launcher.
+        # shellcheck disable=SC2016
+        exec ${python}/bin/python3 ${./inference-router.py} \
+          --config-dir "''${${configDirEnv}:-${configDir}}" \
+          --port-default ${toString portDefault} \
+          --engine-dir "''${${engineEnvVar}%/*}" \
+          --engine "''${${engineEnvVar}}" \
+          --pre-exec ${lib.escapeShellArg preExec} \
+          --shell ${lib.getExe pkgs.bash} \
+          ${lib.escapeShellArgs (lib.concatMap (arg: ["--command-arg=${arg}"] ) commandArgs)} \
+          ${lib.escapeShellArgs (lib.concatMap (arg: ["--extra-arg=${arg}"] ) extraArgs)} \
+          "$inst"
+      '';
+    };
   # The wiring that turns a backend's config directory into router fragments: a oneshot that
   # regenerates the fragment, and a path unit that re-runs it when the configs change. `name` is the
   # feature's unit prefix, `watchDir` the directory whose edits re-run the refresh. The caller
@@ -121,5 +170,43 @@
         Unit = refresh;
       };
     };
+  };
+
+  # The config tail every router-contributing module ends with: the keeper and the fragment writer
+  # on PATH while the router is on, the writer exported for suites and smoke.sh, the refresh
+  # service and path unit that keep the fragment current, and the assertion that refuses a host
+  # listing the backend without hm-llamaswap. The caller builds the two packages and passes them
+  # in -- the writer's text carries the keeper's store path, so the keeper must exist first.
+  # `router` is the hm-llamaswap config; the message names the feature's own option path.
+  mkRouterConfig = {
+    name,
+    enable,
+    router,
+    routerKeep,
+    fragmentWriter,
+    refreshDescription,
+    watchDescription,
+    watchDir,
+    assertionMessage,
+  }: let
+    wiring = mkRouterWiring {
+      inherit name refreshDescription watchDescription watchDir;
+      execStart = lib.getExe fragmentWriter;
+    };
+  in {
+    # The keeper and the writer are on PATH so a refresh is a command, not a restart. The writer
+    # is also exported as an option so suites and smoke.sh can run it without installing it.
+    home.packages = lib.optionals enable [routerKeep fragmentWriter];
+    features.${name}.fragmentWriter = fragmentWriter;
+    systemd.user.services = lib.mkIf enable wiring.services;
+    systemd.user.paths = lib.mkIf enable wiring.paths;
+    # The backend contributes models to a router it does not own, so a host that lists only it
+    # has models nothing renders -- a config error, not a silently missing router.
+    assertions = lib.mkIf enable [
+      {
+        assertion = router.active;
+        message = assertionMessage;
+      }
+    ];
   };
 }

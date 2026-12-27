@@ -93,34 +93,17 @@
       fi
     '';
   };
-  wiring = inferenceRouter.mkRouterWiring {
+in {
+  config = inferenceRouter.mkRouterConfig {
     name = "caldera";
+    enable = cfg.router.enable;
+    inherit router routerKeep fragmentWriter;
     refreshDescription = "Regenerate caldera's llama-swap fragment from the run configs";
     watchDescription = "Watch Caldera's run configs for new models";
     watchDir = "%h/.config/caldera";
-    execStart = lib.getExe fragmentWriter;
-  };
-in {
-  config = {
-    # The generator is on PATH so a refresh is a command, not a restart.
-    home.packages = lib.optionals cfg.router.enable [routerKeep fragmentWriter];
-    # Exported so suites and smoke.sh can run the writer without installing it.
-    features.caldera.fragmentWriter = fragmentWriter;
-
-    systemd.user.services = lib.mkIf cfg.router.enable wiring.services;
-
-    systemd.user.paths = lib.mkIf cfg.router.enable wiring.paths;
-
-    # caldera contributes models to a router it does not own, so a host that lists only hm-caldera
-    # has models nothing renders -- a config error, not a silently missing router.
-    assertions = lib.mkIf cfg.router.enable [
-      {
-        assertion = router.active;
-        message = ''
-          features.caldera.router.enable needs "hm-llamaswap" in the host's feature list:
-          caldera contributes models to the router, and nothing renders them without it.
-        '';
-      }
-    ];
+    assertionMessage = ''
+      features.caldera.router.enable needs "hm-llamaswap" in the host's feature list:
+      caldera contributes models to the router, and nothing renders them without it.
+    '';
   };
 }

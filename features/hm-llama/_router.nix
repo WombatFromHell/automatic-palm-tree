@@ -84,36 +84,17 @@
       fi
     '';
   };
-  wiring = inferenceRouter.mkRouterWiring {
+in {
+  config = inferenceRouter.mkRouterConfig {
     name = "llama";
+    enable = cfg.router.enable;
+    inherit router routerKeep fragmentWriter;
     refreshDescription = "Regenerate llama's llama-swap fragment from models.json";
     watchDescription = "Watch models.json for new GGUFs";
     watchDir = "${config.home.homeDirectory}/.config/llama";
-    execStart = lib.getExe fragmentWriter;
-  };
-in {
-  config = {
-    # The writer is on PATH so a refresh is a command rather than a restart.
-    home.packages = lib.optionals cfg.router.enable [routerKeep fragmentWriter];
-
-    # Exported so suites and smoke.sh can run the writer without installing it.
-    features.llama.fragmentWriter = fragmentWriter;
-
-    systemd.user.services = lib.mkIf cfg.router.enable wiring.services;
-
-    systemd.user.paths = lib.mkIf cfg.router.enable wiring.paths;
-
-    # hm-llama contributes models to a router it does not own, so a host that enables the router
-    # without listing hm-llamaswap has models nothing renders -- a config error, not a silently
-    # missing router.
-    assertions = lib.mkIf cfg.router.enable [
-      {
-        assertion = router.active;
-        message = ''
-          "hm-llama" needs "hm-llamaswap" in the host's feature list: llama entries are contributed
-          to the router, and nothing renders them without it.
-        '';
-      }
-    ];
+    assertionMessage = ''
+      "hm-llama" needs "hm-llamaswap" in the host's feature list: llama entries are contributed
+      to the router, and nothing renders them without it.
+    '';
   };
 }

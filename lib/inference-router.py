@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Parse inference documents and build the engine invocation.
+
+The module also exposes discovery and loading helpers for fragment writers.  The CLI's
+--print mode exposes the same invocation that the normal exec path uses.
+"""
+
+import argparse
+import json
+import os
+import shlex
+import sys
+from pathlib import Path
+
+import yaml
+
+
+class DocumentError(Exception):
+    """A document or discovery error with the offending path in its message."""
+
+
+def _error(path, message):
+    raise DocumentError(f"{path}: {message}")
+
+
+def _parse(path):
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise DocumentError(f"{path}: {error}") from error
+
+    try:
+        if path.suffix == ".yaml":
+            document = yaml.safe_load(text)
+            if isinstance(document, dict) and isinstance(document.get("serveArgs"), str):
+                try:
+                    document["serveArgs"] = shlex.split(document["serveArgs"])
+                except ValueError as error:
+                    raise DocumentError(f"{path}: .serveArgs: {error}") from error
+            return document
+        if path.suffix == ".json":
+            return json.loads(text)
+    except (json.JSONDecodeError, yaml.YAMLError) as error:
+        raise DocumentError(f"{path}: {error}") from error
+    _error(path, "expected a .yaml or .json document")
+
+
+def _serve_args(document, path):
+    serve_args = document.get("serveArgs", [])
+    if not isinstance(serve_args, list) or not all(
+        isinstance(argument, str) for argument in serve_args
+    ):
+        _error(path, ".serveArgs must be an array of strings")
+    return serve_args
+
+
+def _environment_value(path, key, value):
+    if value is None:
+        # Match jq -r's existing null spelling for compatibility.
+        return "null"
+    if isinstance(value, str):
+        return value
+    # JSON/YAML booleans use the same lowercase spelling as jq's -r output.
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    _error(path, f".env.{key} must be a scalar value")
+
+
+def _normalize(document, path, port_default, engine_dir):
+    if not isinstance(document, dict):
+        _error(path, "top level must be a mapping")
+
+    model = document.get("model")
+    if not isinstance(model, str) or not model.strip():
+        _error(path, ".model must be a non-empty string")
+
+    port = document.get("port")
+    # bool is an int subclass in Python, but is not a valid port override.
+    if isinstance(port, bool) or not isinstance(port, int) or port <= 0:
+        port = port_default
+
+    serve_args = _serve_args(document, path)
+    serve_args = [
+        os.path.join(str(engine_dir), argument[len("engine:") :])
+        if argument.startswith("engine:")
+        else argument
+        for argument in serve_args
+    ]
+
+    environment = document.get("env", {})
+    if not isinstance(environment, dict):
+        _error(path, ".env must be a mapping")
+    normalized_env = {}
+    for key, value in environment.items():
+        if not isinstance(key, str) or not key or "=" in key or "\0" in key:
+            _error(path, f".env has an invalid key: {key}")
+        normalized_value = _environment_value(path, key, value)
+        if "\0" in normalized_value:
+            _error(path, f".env.{key} contains a NUL byte")
+        normalized_env[key] = normalized_value
+
+    return {
+        "model": model,
+        "port": port,
+        "serveArgs": serve_args,
+        "env": normalized_env,
+    }
+
+
+def load_document(path, port_default, engine_dir):
+    """Load and normalize one YAML or JSON document."""
+    path = Path(path)
+    return _normalize(_parse(path), path, port_default, engine_dir)
+
+
+def _context_capability(arguments):
+    context = None
+    for index, argument in enumerate(arguments):
+        if argument not in ("--ctx-size", "--ctx"):
+            continue
+        # The last occurrence wins, even when its value is invalid.
+        context = None
+        if index + 1 == len(arguments):
+            continue
+        try:
+            value = int(arguments[index + 1])
+        except (TypeError, ValueError):
+            continue
+        if value > 0:
+            context = value
+    return context
+
+
+def load_routing_document(path, port_default, extra_args=()):
+    """Load model, port, and optional context capability for fragment routing.
+
+    The port rule matches the engine wrapper: a positive int overrides the default,
+    anything else (including bools) is the default.
+    """
+    path = Path(path)
+    document = _parse(path)
+    if not isinstance(document, dict):
+        _error(path, "top level must be a mapping")
+    model = document.get("model")
+    if not isinstance(model, str) or not model:
+        _error(path, ".model must be a non-empty string")
+    port = document.get("port")
+    if isinstance(port, bool) or not isinstance(port, int) or port <= 0:
+        port = port_default
+    result = {"model": model, "port": port}
+    context = _context_capability(_serve_args(document, path) + list(extra_args))
+    if context is not None:
+        result["capabilities"] = {"context": context}
+    return result
+
+
+
+def document_path(config_dir, instance):
+    """Find one instance, refusing ambiguous YAML/JSON stems."""
+    config_dir = Path(config_dir)
+    yaml_path = config_dir / f"{instance}.yaml"
+    json_path = config_dir / f"{instance}.json"
+    if yaml_path.exists() and json_path.exists():
+        raise DocumentError(
+            f"{yaml_path} and {json_path}: duplicate instance stem {instance!r}"
+        )
+    for path in (yaml_path, json_path):
+        if path.is_file():
+            return path
+    raise DocumentError(
+        f"{config_dir}: no config for {instance} "
+        f"(expected {yaml_path.name} or {json_path.name})"
+    )
+
+
+def discover_documents(config_dir):
+    """Return {instance stem: path} for all documents, rejecting duplicates."""
+    config_dir = Path(config_dir)
+    try:
+        paths = sorted(config_dir.iterdir())
+    except OSError as error:
+        raise DocumentError(f"{config_dir}: {error}") from error
+
+    documents = {}
+    for path in paths:
+        if path.suffix not in (".yaml", ".json") or not path.is_file():
+            continue
+        stem = path.stem
+        if stem in documents:
+            raise DocumentError(
+                f"{documents[stem]} and {path}: duplicate instance stem {stem!r}"
+            )
+        documents[stem] = path
+    return documents
+
+
+def load_instance(config_dir, instance, port_default, engine_dir):
+    return load_document(
+        document_path(config_dir, instance), port_default, engine_dir
+    )
+
+
+def build_invocation(document, engine, command_args=(), extra_args=()):
+    """Build argv and the document-provided environment for exec or --print."""
+    return {
+        "command": [
+            engine,
+            *command_args,
+            "--model",
+            document["model"],
+            "--port",
+            str(document["port"]),
+            *document["serveArgs"],
+            *extra_args,
+        ],
+        "env": document["env"],
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("instance")
+    parser.add_argument("--config-dir", required=True)
+    parser.add_argument("--port-default", required=True, type=int)
+    parser.add_argument("--engine-dir", required=True)
+    parser.add_argument("--engine", required=True)
+    parser.add_argument("--pre-exec", default="")
+    parser.add_argument("--shell", default="bash")
+    parser.add_argument("--command-arg", action="append", default=[])
+    parser.add_argument("--extra-arg", action="append", default=[])
+    parser.add_argument("--print", dest="print_invocation", action="store_true")
+    args = parser.parse_args(argv)
+
+    try:
+        document = load_instance(
+            args.config_dir, args.instance, args.port_default, args.engine_dir
+        )
+        invocation = build_invocation(
+            document, args.engine, args.command_arg, args.extra_arg
+        )
+        if args.print_invocation:
+            print(json.dumps(invocation, sort_keys=True))
+            return 0
+        environment = os.environ.copy()
+        environment.update(invocation["env"])
+        if args.pre_exec:
+            os.execvpe(
+                args.shell,
+                [
+                    args.shell,
+                    "-c",
+                    args.pre_exec + '\nexec "$@"',
+                    "inference-router",
+                    *invocation["command"],
+                ],
+                environment,
+            )
+        os.execvpe(invocation["command"][0], invocation["command"], environment)
+    except (DocumentError, OSError) as error:
+        print(f"inference-router: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
