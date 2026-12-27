@@ -10,6 +10,7 @@
     features = {
       iets.enable = true;
       pyroclast.router.enable = true;
+      valinor.router.enable = true;
     };
   };
 in
@@ -24,6 +25,7 @@ in
           "hm-pi"
           "hm-pyroclast"
           "hm-tmux"
+          "hm-valinor"
           "hm-yazi"
         ];
         homeModules.josh = [myHome];
