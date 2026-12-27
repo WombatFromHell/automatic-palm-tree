@@ -10,7 +10,6 @@ scope:
   - .tack/pins.toml
   - .tack/pins.lock.json
   - features/hm-dsh/_package.nix
-  - features/hm-piweb/_package.nix
   - features/hm-brave/_package.nix
   - features/hm-brave/verify.sh
   - tests/pins.nix
@@ -31,7 +30,7 @@ proof:
     verifier: gate@dc484de6fdb9
     via: verifier
 schema: 4
-version: 7
+version: 8
 ---
 
 Blocked on human acts, not on this task's own work: an accepted ADR still enforces the shared
