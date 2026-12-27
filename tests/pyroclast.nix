@@ -102,30 +102,29 @@ in {
   # (sampling defaults, --ctx, --kv and the rest all travel through it).
   testPyroclastWrapperArgv = {
     expr = {
-      readsDoc =
-        lib.hasInfix ''"$config_dir/$inst.json"'' wrapperText
-        && lib.hasInfix "PYROCLAST_CONFIG_DIR:-$HOME/.config/pyroclast" wrapperText;
-      modelFromDoc = lib.hasInfix "jq -er '.model'" wrapperText;
-      # The port rule is the writer's, verbatim: a positive int overrides the default, anything
-      # else is the default -- so the fragment's proxy and the listener cannot drift.
-      portDefault = lib.hasInfix "else 9934 end" wrapperText;
-      extrasVerbatim = lib.hasInfix "--bind 0.0.0.0" extraWrapperText;
-      noExtrasByDefault = !lib.hasInfix "--bind" wrapperText;
+      sharedApp = lib.hasInfix "inference-router.py" wrapperText
+        && lib.hasInfix "--config-dir" wrapperText
+        && lib.hasInfix "PYROCLAST_CONFIG_DIR" wrapperText;
+      portDefault = lib.hasInfix "--port-default 9934" wrapperText;
+      # escapeShellArgs quotes tokens containing '=' (config strings are untrusted).
+      extrasVerbatim = lib.hasInfix "'--extra-arg=--bind' '--extra-arg=0.0.0.0'" extraWrapperText;
+      noExtrasByDefault = !lib.hasInfix "--extra-arg=" wrapperText;
       noBakedModel = !lib.hasInfix "PYROCLAST_MODEL" wrapperText;
-      # Per-document engine flags (the serveArgs key home.nix's comment anticipated): read from the
-      # doc, guarded to an array, appended verbatim before the global tail.
-      serveArgsGuard = lib.hasInfix ".serveArgs" wrapperText && lib.hasInfix "mapfile -t serve_args" wrapperText;
-      serveArgsAppended = lib.hasInfix "serve_args[@]" wrapperText;
+      commandPrefix = lib.hasInfix "--command-arg=serve" wrapperText;
+      setup = lib.hasInfix "PYROCLAST_BIN:?" wrapperText
+        && lib.hasInfix "PYROCLAST_HIP:?" wrapperText;
+      noIndependentParser = !lib.hasInfix "jq" wrapperText
+        && !lib.hasInfix "mapfile" wrapperText;
     };
     expected = {
-      readsDoc = true;
-      modelFromDoc = true;
+      sharedApp = true;
       portDefault = true;
       extrasVerbatim = true;
       noExtrasByDefault = true;
       noBakedModel = true;
-      serveArgsGuard = true;
-      serveArgsAppended = true;
+      commandPrefix = true;
+      setup = true;
+      noIndependentParser = true;
     };
   };
 
@@ -135,7 +134,7 @@ in {
   testPyroclastRouterFragment = {
     expr = {
       fileName = lib.hasInfix "pyroclast.yaml" writerText;
-      scansDir = lib.hasInfix "*.json" writerText && lib.hasInfix "cfg_dir" writerText;
+      scansDir = lib.hasInfix "discover_documents" writerText && lib.hasInfix "cfg_dir" writerText;
       keeperBaked = lib.hasInfix "pyroclast-router-keep" writerText;
       stopPattern =
         lib.hasInfix "pyroclast-server@" writerText && lib.hasInfix "--user stop" writerText;

@@ -1,10 +1,12 @@
 # The inference-server half of hm-pyroclast: the engine closure (./_package.nix), the wrapper that
 # starts the routed model, and the unit llama-swap stops. Options are declared in ./home.nix.
 #
-# The wrapper is the whole contract: argv `pyroclast serve --model <doc's model> --port <doc's
-# port, else serverPort>`, the document's own .serveArgs verbatim, then extraServeArgs verbatim.
-# The document is a userspace file
-# (~/.config/pyroclast/<instance>.json, PYROCLAST_CONFIG_DIR overriding) -- the radiance pattern --
+# The wrapper is the whole contract, and lives in lib/inference-router.nix#mkDocServer: argv
+# `pyroclast serve --model <doc's model> --port <doc's port, else serverPort>`, the document's own
+# .serveArgs verbatim (engine:-prefixed tokens resolving against the engine's directory), then
+# extraServeArgs verbatim; the document's .env object is exported into the engine's environment.
+# The document is a userspace YAML or JSON file
+# (~/.config/pyroclast/<instance>.<ext>, PYROCLAST_CONFIG_DIR overriding) -- the radiance pattern --
 # because pyroclast defines no config format of its own. The module owns the lifecycle; upstream
 # owns flag semantics, so the tail is an untyped list and this file never has to track a CLI that
 # can change.
@@ -36,38 +38,19 @@
 
   # The engine path rides in Environment, not in the wrapper's text: the suites read the wrapper's
   # text without realizing a HIP build (the radiance pattern, RADIANCE_RUN).
-  pyroclastServer = pkgs.writeShellApplication {
+  pyroclastServer = inferenceRouter.mkDocServer {
+    inherit pkgs;
     name = "pyroclast-server";
-    runtimeInputs = [pkgs.jq python3Pillow];
-    text = ''
-      inst=''${1:?usage: pyroclast-server <model>}
-      config_dir="''${PYROCLAST_CONFIG_DIR:-$HOME/.config/pyroclast}"
+    configDirEnv = "PYROCLAST_CONFIG_DIR";
+    configDir = "$HOME/.config/pyroclast";
+    portDefault = cfg.serverPort;
+    engineEnvVar = "PYROCLAST_BIN";
+    commandArgs = ["serve"];
+    extraArgs = cfg.extraServeArgs;
+    runtimeInputs = [python3Pillow];
+    setup = ''
       : "''${PYROCLAST_BIN:?pyroclast needs PYROCLAST_BIN: the engine to exec}"
       : "''${PYROCLAST_HIP:?pyroclast needs PYROCLAST_HIP: the libamdhip64.so to dlopen}"
-
-      config="$config_dir/$inst.json"
-      [ -f "$config" ] || {
-        echo "pyroclast-server: no config for $inst, in $config_dir" >&2
-        exit 1
-      }
-      model=$(jq -er '.model' "$config") || {
-        echo "pyroclast-server: $config has no .model" >&2
-        exit 1
-      }
-      # The port rule is the writer's, verbatim: a positive int overrides the default, anything
-      # else is the default, so the fragment's proxy and the listener cannot drift.
-      port=$(jq -r 'if (.port | type) == "number" and .port > 0 then .port else ${toString cfg.serverPort} end' "$config")
-
-      # Per-document engine flags -- the serveArgs key home.nix anticipates: a model whose side
-      # table lives in its own file (Qwen4's --ple) carries them in its document, not the global
-      # tail. Guarded to an array so a typo fails loudly instead of being dropped.
-      jq -e '((.serveArgs // []) | type) == "array"' "$config" >/dev/null || {
-        echo "pyroclast-server: $config .serveArgs must be an array of strings" >&2
-        exit 1
-      }
-      mapfile -t serve_args < <(jq -r '.serveArgs[]? // empty' "$config")
-
-      exec "$PYROCLAST_BIN" serve --model "$model" --port "$port" ''${serve_args[@]+"''${serve_args[@]}"} ${lib.escapeShellArgs cfg.extraServeArgs}
     '';
   };
 in {
