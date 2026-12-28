@@ -1,7 +1,8 @@
 # nix-unit attributes for features/hm-dsh/_package.nix: the derivation built from the pinned
 # release tarball, and the checksum gate that runs before it is copied. Only `drvAttrs` keys, `meta`
 # and pin fields are forced, never `outPath` — nothing fetches the 431 MB asset (same reasoning as
-# tests/piweb.nix).
+# tests/piweb.nix). The store layout (launcher wrapper, desktop entry, icon copy, CLI link) is
+# proved at build tier by tests/dsh-appdir.nix, so it is not restated here as installPhase text.
 let
   s = import ./support.nix;
   # The pin record support.nix resolves, not the copy the package-set overlay hands out.
@@ -59,54 +60,6 @@ in {
     };
   };
 
-  # The launcher stays where Electron looks for resources/, *.pak and locales/: $out/bin holds a
-  # wrapper around it, not a copy of it, and a missing launcher fails the build rather than the
-  # first launch.
-  testTheLauncherStaysBesideItsResources = {
-    expr = {
-      checksItExists = lib.hasInfix "test -x $out/deepseek-harness" package.drvAttrs.installPhase;
-      wrapsRatherThanMoves =
-        lib.hasInfix "makeWrapper $out/deepseek-harness $out/bin/deepseek-harness" package.drvAttrs.installPhase
-        && !lib.hasInfix "mv " package.drvAttrs.installPhase;
-    };
-    expected = {
-      checksItExists = true;
-      wrapsRatherThanMoves = true;
-    };
-  };
-
-  # The desktop entry and icon ship in $out/share, where the desktop search paths look. The entry
-  # names the icon instead of carrying a store path, Exec resolves through PATH, and the icon is
-  # copied from the AppDir's own resources/, which keeps its copy for Electron's runtime use.
-  testTheDesktopEntryNamesTheIconItShips = {
-    expr = {
-      entry = lib.hasInfix "share/applications/deepseek-harness.desktop" package.drvAttrs.installPhase;
-      iconSlot = lib.hasInfix "share/icons/hicolor/512x512/apps/deepseek-harness.png" package.drvAttrs.installPhase;
-      iconCopiedFromTheAppDir = lib.hasInfix "$out/resources/icon.png" package.drvAttrs.installPhase;
-      namesIcon = lib.hasInfix "Icon=deepseek-harness" package.drvAttrs.installPhase;
-      execResolvesThroughPath = lib.hasInfix "Exec=deepseek-harness %U" package.drvAttrs.installPhase;
-      # Scoped to the entry+icon install region: build tooling (the asar patch script) legitimately
-      # interpolates a store path earlier in installPhase, and the intent is only that the shipped
-      # entry/icon carry none.
-      noStorePath = !lib.hasInfix "/nix/store" (lib.head (lib.tail (lib.splitString "<<'desktop'" package.drvAttrs.installPhase)));
-    };
-    expected = {
-      entry = true;
-      iconSlot = true;
-      iconCopiedFromTheAppDir = true;
-      namesIcon = true;
-      execResolvesThroughPath = true;
-      noStorePath = true;
-    };
-  };
-
-  # The AppDir bundles a headless CLI launcher under resources/. The symlink in bin/ is relative
-  # and the launcher resolves its own $0, so the whole chain stays $out-relative and `dsh`
-  # reaches PATH through the same home.packages entry as the desktop app.
-  testTheCliLauncherIsLinkedIntoBin = {
-    expr = lib.hasInfix "ln -s ../resources/runtime/cli/bin/dsh $out/bin/dsh" package.drvAttrs.installPhase;
-    expected = true;
-  };
 
   # The version is the release's own, read off the pin: tack's {version} placeholder matches numbers
   # only, so this prerelease tag is carried by named placeholders and the derivation must not
