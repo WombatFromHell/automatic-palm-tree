@@ -211,6 +211,106 @@ let
   hasPkg = ps: name: lib.any (p: pkgName p == name) ps;
   # Copies on PATH: a feature that lands twice is a config bug, not a host choice.
   countPkg = ps: name: builtins.length (pkgNamed ps name);
+  # The package a config ships by name, and its executable's text. One definition, because both
+  # inference backend suites (valinor, pyroclast) read their wrapper and writer through it.
+  pkgOf = name: c:
+    lib.findFirst (p: pkgName p == name) (throw "no ${name} package") c.home.packages;
+  textOf = name: c: builtins.readFile (lib.getExe (pkgOf name c));
+
+  # The shared shape of an inference backend (hm-valinor, hm-pyroclast): the mkServerUnit
+  # template, the Environment the wrapper reads, the wrapper's argv contract, the router
+  # fragment, and the without-router switch. Each harness call returns a nix-unit test
+  # ({expr, expected}) for one backend, so the suites keep only their delta: the env values
+  # and the wrapper extras that are backend-specific. `feature` is the lowercase feature
+  # name (valinor, pyroclast); the env prefix is its uppercase form.
+  backendUnitTest = feature: cfg: let
+    unit = cfg.systemd.user.services."${feature}-server@";
+  in {
+    expr = {
+      exec = builtins.head unit.Service.ExecStart;
+      bindsTo = unit.Unit.BindsTo or [];
+      memlock = unit.Service.LimitMEMLOCK or null;
+      startTimeout = unit.Service.TimeoutStartSec;
+      stopTimeout = unit.Service.TimeoutStopSec;
+      killMode = unit.Service.KillMode;
+    };
+    expected = {
+      exec = "${lib.getExe (pkgOf "${feature}-server" cfg)} %i";
+      bindsTo = ["llama-swap.service"];
+      memlock = null;
+      startTimeout = 0;
+      stopTimeout = 20;
+      killMode = "control-group";
+    };
+  };
+
+  # `fields` maps a check name to {prefix, expected}; `omitted` lists prefixes that must be
+  # absent from Environment (a userspace document, not an option, is the usual one).
+  backendEnvTest = feature: cfg: fields: omitted: let
+    unit = cfg.systemd.user.services."${feature}-server@";
+    envOf = prefix:
+      lib.findFirst (e: lib.hasPrefix prefix e) (throw "no ${prefix} in the unit's Environment") unit.Service.Environment;
+    expr =
+      lib.mapAttrs (_: f: envOf f.prefix) fields
+      // lib.genAttrs omitted (prefix: !(builtins.any (lib.hasPrefix prefix) unit.Service.Environment));
+  in {
+    inherit expr;
+    expected =
+      lib.mapAttrs (_: f: f.expected) fields
+      // lib.genAttrs omitted (_: true);
+  };
+
+  # The wrapper contract every backend shares: the shared parser app, the config-dir env,
+  # the default port, extraServeArgs verbatim (escapeShellArgs quoting), no extras by
+  # default, no baked model, and no independent parser. `extra` carries the backend's own
+  # predicates (engine policy, pre-exec, command prefix, HIP setup).
+  backendWrapperTest = feature: port: wrapperText: extraWrapperText: extra: let
+    base = {
+      sharedApp =
+        lib.hasInfix "inference-router.py" wrapperText
+        && lib.hasInfix "--config-dir" wrapperText
+        && lib.hasInfix "${lib.toUpper feature}_CONFIG_DIR" wrapperText;
+      portDefault = lib.hasInfix "--port-default ${toString port}" wrapperText;
+      extrasVerbatim = lib.hasInfix "'--extra-arg=--bind' '--extra-arg=0.0.0.0'" extraWrapperText;
+      noExtrasByDefault = !lib.hasInfix "--extra-arg=" wrapperText;
+      noBakedModel = !lib.hasInfix "${lib.toUpper feature}_MODEL" wrapperText;
+      noIndependentParser =
+        !lib.hasInfix "jq" wrapperText && !lib.hasInfix "mapfile" wrapperText;
+    };
+    expr = base // extra;
+  in {
+    inherit expr;
+    expected = lib.genAttrs (lib.attrNames expr) (_: true);
+  };
+
+  backendFragmentTest = feature: port: writerText: let
+    expr = {
+      fileName = lib.hasInfix "${feature}.yaml" writerText;
+      scansDir = lib.hasInfix "discover_documents" writerText && lib.hasInfix "cfg_dir" writerText;
+      keeperBaked = lib.hasInfix "${feature}-router-keep" writerText;
+      stopPattern =
+        lib.hasInfix "${feature}-server@" writerText && lib.hasInfix "--user stop" writerText;
+      proxy =
+        lib.hasInfix "http://127.0.0.1:" writerText
+        && lib.hasInfix "default_port = ${toString port}" writerText;
+      idempotent = lib.hasInfix "sys.exit(0)" writerText;
+    };
+  in {
+    inherit expr;
+    expected = lib.genAttrs (lib.attrNames expr) (_: true);
+  };
+
+  # The router is the switch: without it there is no unit, no keeper and no fragment writer,
+  # but the engine package still ships. `engineName` is the package name (valinor, pyroclast).
+  backendWithoutRouterTest = feature: engineName: let
+    c = hmCfg (fixtureHost false ["hm-${feature}"] { ${feature} = {}; });
+  in {
+    expr = {
+      hasEngine = hasPkg c.home.packages engineName;
+      hasUnit = builtins.attrNames c.systemd.user.services == [];
+    };
+    expected = { hasEngine = true; hasUnit = true; };
+  };
 
   # A check is {name, ok}. A false `ok` is collected and reported together;
   # an expression that throws fails the suite loudly, which is the point.
@@ -232,7 +332,7 @@ let
     then "OK ${name} (${toString (builtins.length checks)} checks)"
     else throw "${name}: FAILED ${lib.concatStringsSep ", " failed}";
 in {
-  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg ck suite fs featurePackage unstablePackage rawFeaturePkgs graphics;
+  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg pkgOf textOf backendUnitTest backendEnvTest backendWrapperTest backendFragmentTest backendWithoutRouterTest ck suite fs featurePackage unstablePackage rawFeaturePkgs graphics;
   hosts = hostsAt root;
   pkgs = pkgsSet;
 }
