@@ -286,14 +286,13 @@ let
   backendFragmentTest = feature: port: writerText: let
     expr = {
       fileName = lib.hasInfix "${feature}.yaml" writerText;
-      scansDir = lib.hasInfix "discover_documents" writerText && lib.hasInfix "cfg_dir" writerText;
+      scansDir =
+        lib.hasInfix "write_routing_fragment" writerText && lib.hasInfix "cfg_dir" writerText;
       keeperBaked = lib.hasInfix "${feature}-router-keep" writerText;
       stopPattern =
-        lib.hasInfix "${feature}-server@" writerText && lib.hasInfix "--user stop" writerText;
-      proxy =
-        lib.hasInfix "http://127.0.0.1:" writerText
-        && lib.hasInfix "default_port = ${toString port}" writerText;
-      idempotent = lib.hasInfix "sys.exit(0)" writerText;
+        lib.hasInfix "${feature}-server@" writerText && lib.hasInfix "write_routing_fragment" writerText;
+      proxy = lib.hasInfix "default_port = ${toString port}" writerText;
+      idempotent = lib.hasInfix "write_routing_fragment" writerText;
     };
   in {
     inherit expr;

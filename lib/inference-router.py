@@ -118,7 +118,7 @@ def load_document(path, port_default, engine_dir):
 def _context_capability(arguments):
     context = None
     for index, argument in enumerate(arguments):
-        if argument not in ("--ctx-size", "--ctx"):
+        if argument not in ("-c", "--ctx-size", "--ctx"):
             continue
         # The last occurrence wins, even when its value is invalid.
         context = None
@@ -133,11 +133,14 @@ def _context_capability(arguments):
     return context
 
 
-def load_routing_document(path, port_default, extra_args=()):
-    """Load model, port, and optional context capability for fragment routing.
+def load_routing_document(
+    path, port_default, extra_args=(), default_max_tokens=None
+):
+    """Load model, port, and optional context/max-token routing fields.
 
     The port rule matches the engine wrapper: a positive int overrides the default,
-    anything else (including bools) is the default.
+    anything else (including bools) is the default. Max tokens precedence is document
+    maxTokens, then the consumer default, then 25% of the resolved context window.
     """
     path = Path(path)
     document = _parse(path)
@@ -149,12 +152,97 @@ def load_routing_document(path, port_default, extra_args=()):
     port = document.get("port")
     if isinstance(port, bool) or not isinstance(port, int) or port <= 0:
         port = port_default
+    context_window = _optional_limit(document, path, "contextWindow")
+    max_tokens = _optional_limit(document, path, "maxTokens")
+    if default_max_tokens is not None and (
+        isinstance(default_max_tokens, bool)
+        or not isinstance(default_max_tokens, int)
+        or default_max_tokens <= 0
+    ):
+        _error(path, "default max tokens must be a positive integer")
     result = {"model": model, "port": port}
-    context = _context_capability(_serve_args(document, path) + list(extra_args))
+    context = (
+        context_window
+        if context_window is not None
+        else _context_capability(_serve_args(document, path) + list(extra_args))
+    )
+    if max_tokens is None:
+        max_tokens = default_max_tokens
+    if max_tokens is None and context is not None:
+        max_tokens = max(1, context // 4)
     if context is not None:
         result["capabilities"] = {"context": context}
+    metadata = {}
+    if context is not None:
+        metadata["context_window"] = context
+    if max_tokens is not None:
+        metadata["max_tokens"] = max_tokens
+    if metadata:
+        result["metadata"] = metadata
+    if max_tokens is not None:
+        result["filters"] = {"setParams": {"max_tokens": max_tokens}}
     return result
 
+
+def _optional_limit(document, path, key):
+    if key not in document:
+        return None
+    value = document[key]
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        _error(path, f".{key} must be a positive integer")
+    return value
+
+
+def write_routing_fragment(
+    *,
+    config_dir,
+    out_path,
+    default_port,
+    extra_args,
+    keep,
+    systemctl,
+    unit,
+    ttl,
+    report,
+    default_max_tokens=None,
+):
+    """Render a llama-swap YAML model fragment, skipping bad documents and idempotently writing."""
+    config_dir = Path(config_dir)
+    out_path = Path(out_path)
+    documents = discover_documents(config_dir) if config_dir.is_dir() else {}
+    entries = {}
+    for stem, path in documents.items():
+        try:
+            document = load_routing_document(
+                path, default_port, extra_args, default_max_tokens
+            )
+        except DocumentError as error:
+            report(error)
+            continue
+        entry = {
+            "cmd": f"{keep} {stem}",
+            "cmdStop": f"{systemctl} --user stop {unit}{stem}.service",
+            "proxy": f"http://127.0.0.1:{document['port']}",
+            "ttl": ttl,
+        }
+        for key in ("capabilities", "metadata", "filters"):
+            if key in document:
+                entry[key] = document[key]
+        entries[stem] = entry
+    fragment = yaml.safe_dump(
+        {"models": entries},
+        sort_keys=True,
+        default_flow_style=False,
+        width=10**9,
+    )
+    old = out_path.read_text() if out_path.exists() else ""
+    if fragment == old:
+        return False
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out_path.with_name(f".{out_path.stem}.{os.getpid()}.yaml")
+    tmp.write_text(fragment)
+    tmp.replace(out_path)
+    return True
 
 
 def document_path(config_dir, instance):

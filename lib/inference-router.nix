@@ -32,6 +32,73 @@
       '';
     };
 
+  # The fragment writer every router-contributing backend shares: it scans the feature's config dir
+  # and renders <feature>.yaml in the router's fragment dir as idiomatic YAML through the shared
+  # Python helper. Documents that fail to parse are reported and skipped; a duplicate stem is fatal
+  # and writes nothing. The writer is idempotent, so refreshing unchanged documents does not reload
+  # the router. cmd/cmdStop name command names (the keeper is installed on the home profile,
+  # systemctl comes with systemd) rather than baking store paths into the generated fragment.
+  mkFragmentWriter = {
+    pkgs,
+    name,
+    fragmentDir,
+    portDefault,
+    extraArgs ? [],
+    ttl,
+    maxTokens ? null,
+  }: let
+    python = pkgs.python3.withPackages (ps: [ps.pyyaml]);
+  in
+    pkgs.writeShellApplication {
+      name = "${name}-router-config";
+      text = ''
+        base="''${XDG_CONFIG_HOME:-$HOME/.config}"
+        exec ${python}/bin/python3 - "$base/${fragmentDir}" <<'PY'
+        import importlib.util, pathlib, sys
+
+        spec = importlib.util.spec_from_file_location(
+            "inference_router", "${./inference-router.py}")
+        ir = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ir)
+
+        fragment_dir = pathlib.Path(sys.argv[1])
+        cfg_dir = fragment_dir.parent / "${name}"
+        out = fragment_dir / "${name}.yaml"
+
+        keep = "${name}-router-keep"
+        systemctl = "systemctl"
+        ttl = ${toString ttl}
+        default_port = ${toString portDefault}
+        extra_args = ${builtins.toJSON extraArgs}
+        default_max_tokens = ${
+          if maxTokens == null
+          then "None"
+          else toString maxTokens
+        }
+
+        def report(error):
+            print("${name}-router-config: %s" % error, file=sys.stderr)
+
+        try:
+            ir.write_routing_fragment(
+                config_dir=cfg_dir,
+                out_path=out,
+                default_port=default_port,
+                extra_args=extra_args,
+                keep=keep,
+                systemctl=systemctl,
+                unit="${name}-server@",
+                ttl=ttl,
+                report=report,
+                default_max_tokens=default_max_tokens,
+            )
+        except ir.DocumentError as error:
+            report(error)
+            sys.exit(1)
+        PY
+      '';
+    };
+
   # The per-model unit every backend's engine runs as: one instance per model, started and stopped
   # by llama-swap. No Install -- enabling a template on default.target would run it with an empty
   # %i. `unit` is the instance-free name; the "@" and the " %i" are this helper's, so a caller
@@ -174,7 +241,7 @@
   # on PATH while the router is on, the writer exported for suites and smoke.sh, the refresh
   # service and path unit that keep the fragment current, and the assertion that refuses a host
   # listing the backend without hm-llamaswap. The caller builds the two packages and passes them
-  # in -- the writer's text carries the keeper's store path, so the keeper must exist first.
+  # in.
   # `router` is the hm-llamaswap config; the message names the feature's own option path.
   mkRouterConfig = {
     name,

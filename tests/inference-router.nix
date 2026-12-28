@@ -3,7 +3,8 @@
 # documents and its normalized invocation inspected, and the two fragment writers are built and run
 # over stub config dirs. The writer seam is what proves .yaml is first-class and .json a backup, that
 # a stem present as both is rejected instead of guessed, that an invalid document is skipped while the
-# rest still route, and that the rendered fragment is still JSON text (which llama-swap reads).
+# rest still route, and that the rendered fragment is idiomatic YAML whose commands are names, not
+# baked store paths.
 let
   s = import ./support.nix;
   inherit (s) pkgs;
@@ -15,8 +16,11 @@ let
     valinor.router.enable = true;
   });
   pyroclastCfg = s.hmCfg (s.fixtureHost false ["hm-pyroclast" "hm-llamaswap"] {
-    pyroclast.router.enable = true;
-    pyroclast.extraServeArgs = ["--ctx" "32768"];
+    pyroclast = {
+      router.enable = true;
+      extraServeArgs = ["--ctx" "32768"];
+      maxTokens = 16384;
+    };
   });
   # Both features contribute to the same hm-llamaswap router, so both fragments land in one dir.
   llamaswapDir = valinorCfg.features.llamaswap.fragmentDir;
@@ -30,6 +34,10 @@ in
   } ''
     set -e
 
+    yaml_json() {
+      ${python}/bin/python3 -c 'import json, sys, yaml; json.dump(yaml.safe_load(open(sys.argv[1])), sys.stdout)' "$1"
+    }
+
     # Parser contract: the CLI normalizes literal YAML/JSON documents into one invocation.
     ${python}/bin/python3 ${../tests/inference-router-test.py} ${../lib/inference-router.py}
 
@@ -40,20 +48,37 @@ in
     printf 'model: yaml-model\nport: 9101\nserveArgs:\n  - --ctx-size\n  - "4096"\n  - --ctx-size\n  - "8192"\n' >"$XDG_CONFIG_HOME/valinor/yamlonly.yaml"
     printf '{"model": "json-model", "port": 9102, "serveArgs": ["--ctx-size=4096"]}\n' >"$XDG_CONFIG_HOME/valinor/jsononly.json"
     printf 'model: noport-model\nserveArgs: ["--ctx-size", "4096", "--ctx-size", "bad"]\n' >"$XDG_CONFIG_HOME/valinor/noport.yaml"
+    printf 'model: limit-model\ncontextWindow: 131072\nmaxTokens: 32768\n' >"$XDG_CONFIG_HOME/valinor/limits.yaml"
     printf 'port: 9103\n' >"$XDG_CONFIG_HOME/valinor/bad.yaml"
     valinor-router-config 2>"$out/valinor.err"
-    jq -e '
-      (.models | keys) == ["jsononly", "noport", "yamlonly"]
+    grep -q '^models:$' "$out/home/${llamaswapDir}/valinor.yaml"
+    if grep -q '/nix/store/' "$out/home/${llamaswapDir}/valinor.yaml"; then
+      echo "valinor: fragment must not bake store paths" >&2
+      exit 1
+    fi
+    yaml_json "$out/home/${llamaswapDir}/valinor.yaml" | jq -e '
+      (.models | keys) == ["jsononly", "limits", "noport", "yamlonly"]
       and .models.yamlonly.proxy == "http://127.0.0.1:9101"
       and .models.jsononly.proxy == "http://127.0.0.1:9102"
       and .models.noport.proxy == "http://127.0.0.1:9938"
       and .models.yamlonly.capabilities.context == 8192
+      and .models.yamlonly.metadata.context_window == 8192
+      and .models.yamlonly.metadata.max_tokens == 2048
+      and .models.yamlonly.filters.setParams.max_tokens == 2048
+      and .models.limits.capabilities.context == 131072
+      and .models.limits.metadata.context_window == 131072
+      and .models.limits.metadata.max_tokens == 32768
+      and .models.limits.filters.setParams.max_tokens == 32768
       and (.models.jsononly | has("capabilities") | not)
+      and (.models.jsononly | has("metadata") | not)
+      and (.models.jsononly | has("filters") | not)
       and (.models.noport | has("capabilities") | not)
+      and (.models.noport | has("metadata") | not)
+      and (.models.noport | has("filters") | not)
       and (.models | has("bad") | not)
-      and (.models.yamlonly.cmd | contains("valinor-router-keep"))
-      and (.models.yamlonly.cmdStop | contains("stop valinor-server@yamlonly.service"))
-    ' "$out/home/${llamaswapDir}/valinor.yaml" >/dev/null
+      and .models.yamlonly.cmd == "valinor-router-keep yamlonly"
+      and .models.yamlonly.cmdStop == "systemctl --user stop valinor-server@yamlonly.service"
+    ' >/dev/null
     grep -q "non-empty" "$out/valinor.err"
 
     # A stem present as both .yaml and .json is rejected, and the rejection writes nothing: the
@@ -65,24 +90,39 @@ in
       exit 1
     fi
     grep -q "duplicate instance stem" "$out/valinor-dup.err"
-    jq -e '(.models | keys) == ["jsononly", "noport", "yamlonly"]' \
-      "$out/home/${llamaswapDir}/valinor.yaml" >/dev/null
+    yaml_json "$out/home/${llamaswapDir}/valinor.yaml" |
+      jq -e '(.models | keys) == ["jsononly", "limits", "noport", "yamlonly"]' >/dev/null
 
     # hm-pyroclast writer: the same contract over its own dir, fragment and default port.
     mkdir -p "$XDG_CONFIG_HOME/pyroclast"
-    printf 'model: yaml-model\nport: 9201\nserveArgs: "--ctx 4096 --ctx 8192"\n' >"$XDG_CONFIG_HOME/pyroclast/yamlonly.yaml"
+    printf 'model: yaml-model\nport: 9201\nserveArgs: "--ctx 4096 --ctx 8192"\nmaxTokens: 4096\n' >"$XDG_CONFIG_HOME/pyroclast/yamlonly.yaml"
     printf '{"model": "json-model", "port": 9202}\n' >"$XDG_CONFIG_HOME/pyroclast/jsononly.json"
     printf 'model: noport-model\n' >"$XDG_CONFIG_HOME/pyroclast/noport.yaml"
     pyroclast-router-config
-    jq -e '
+    grep -q '^models:$' "$out/home/${llamaswapDir}/pyroclast.yaml"
+    if grep -q '/nix/store/' "$out/home/${llamaswapDir}/pyroclast.yaml"; then
+      echo "pyroclast: fragment must not bake store paths" >&2
+      exit 1
+    fi
+    yaml_json "$out/home/${llamaswapDir}/pyroclast.yaml" | jq -e '
       (.models | keys) == ["jsononly", "noport", "yamlonly"]
       and .models.yamlonly.proxy == "http://127.0.0.1:9201"
       and .models.jsononly.proxy == "http://127.0.0.1:9202"
       and .models.noport.proxy == "http://127.0.0.1:9934"
       and .models.yamlonly.capabilities.context == 32768
+      and .models.yamlonly.metadata.context_window == 32768
+      and .models.yamlonly.metadata.max_tokens == 4096
+      and .models.yamlonly.filters.setParams.max_tokens == 4096
       and .models.noport.capabilities.context == 32768
-      and (.models.yamlonly.cmdStop | contains("stop pyroclast-server@yamlonly.service"))
-    ' "$out/home/${llamaswapDir}/pyroclast.yaml" >/dev/null
+      and .models.noport.metadata.context_window == 32768
+      and .models.noport.metadata.max_tokens == 16384
+      and .models.noport.filters.setParams.max_tokens == 16384
+      and .models.jsononly.metadata.context_window == 32768
+      and .models.jsononly.metadata.max_tokens == 16384
+      and .models.jsononly.filters.setParams.max_tokens == 16384
+      and .models.yamlonly.cmd == "pyroclast-router-keep yamlonly"
+      and .models.yamlonly.cmdStop == "systemctl --user stop pyroclast-server@yamlonly.service"
+    ' >/dev/null
 
     mkdir -p "$out"
   ''

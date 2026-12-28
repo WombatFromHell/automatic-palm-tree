@@ -63,6 +63,16 @@
       change.
     '' [];
 
+    maxTokens = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      default = null;
+      description = ''
+        Default maximum output tokens for routed models that do not set `maxTokens` in their
+        document. When null, the fragment writer derives 25% of the model's context window
+        (131072 -> 32768); a document `maxTokens` still overrides this option per model.
+      '';
+    };
+
     router = {
       enable = lib.mkEnableOption ''
         llama-swap in front of pyroclast, which loads the model on request and unloads it when

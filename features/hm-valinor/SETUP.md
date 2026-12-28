@@ -41,9 +41,16 @@ Each routed model is a YAML or JSON document under `~/.config/valinor/` (JSON is
   so a doc never pins a store path that moves with every release -- e.g.
   `"--spec-draft-vocab", "engine:data/draft-vocab/en-fr.bin"` for a Qwen4 model's DFlash2 draft
   vocab. Models whose draft is not Qwen-tokenizer-based (e.g. nemochonk) do not use it: omit.
-- The router advertises `capabilities.context` from the last positive integer
-  space-separated `--ctx-size`/`--ctx` value in `serveArgs` plus
-  `features.valinor.extraServeArgs`; missing or invalid values omit it.
+- `contextWindow` (optional): positive integer overriding the context window the router
+  advertises; when absent, the last positive integer space-separated
+  `-c`/`--ctx-size`/`--ctx` value in `serveArgs` plus `features.valinor.extraServeArgs`.
+  Missing or invalid values omit the context capability and metadata.
+- `maxTokens` (optional): positive integer maximum output tokens. When absent, the router uses
+  `features.valinor.maxTokens` if set, otherwise 25% of the resolved context window (floored,
+  minimum 1). The router emits it as `metadata.max_tokens` (informational) and
+  `filters.setParams.max_tokens` (enforced by llama-swap) whenever known.
+- The router emits `capabilities.context` and `metadata.context_window` from the resolved
+  context window; both are omitted when none is known.
 - `env` (optional): object of environment entries exported into the served process -- runtime
   knobs that are env, not argv, e.g. `"GGML_CUDA_MOE_ARENA_MARGIN_MB": "8192"` (upstream's
   autopilot keeps user-set values instead of recomputing them).
@@ -61,14 +68,16 @@ time. The unit also carries VALINOR_RPATH as a belt-and-suspenders fallback.
 
 With `features.valinor.router.enable = true;` and `hm-llamaswap` in the host's feature list:
 
-- A fragment writer renders `~/.config/valinor/*.yaml` and `*.json` into the llama-swap store. A stem present as both is rejected; a document with no usable `model` is logged and skipped.
+- A fragment writer renders `~/.config/valinor/*.yaml` and `*.json` into the llama-swap store as
+  idiomatic YAML. A stem present as both is rejected; a document with no usable `model` is logged
+  and skipped.
 - A path unit watches the config dir and re-runs the writer when documents change.
 - Each document gets a `valinor-server@<name>.service` unit, started and stopped by llama-swap.
 - The keeper (`valinor-router-keep`) holds llama-swap's process open for the unit's lifetime.
 
 ## Files
 
-- `home.nix`: options (gpuTargets, serverPort, extraServeArgs, router.enable, router.ttl).
+- `home.nix`: options (gpuTargets, serverPort, extraServeArgs, maxTokens, router.enable, router.ttl).
 - `_package.nix`: the engine derivation (checksum verify, unpack, patchelf RUNPATH, loader-trace
   install check).
 - `_server.nix`: the wrapper call (`valinor-server`, built by `lib/inference-router.nix#mkDocServer`)

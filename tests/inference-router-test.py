@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 APP = sys.argv[1]
 
 
@@ -180,6 +182,7 @@ serveArgs: |
             ("global-invalid", ["--ctx-size", "4096"], ["--ctx-size", "bad"], None),
             ("last", ["--ctx-size", "4096", "--ctx", "8192"], [], 8192),
             ("global", ["--ctx-size", "4096"], ["--ctx", "32768"], 32768),
+            ("short", ["-c", "131072"], [], 131072),
         ]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -189,8 +192,156 @@ serveArgs: |
                 document = module.load_routing_document(path, 9938, extra_args)
                 if expected is None:
                     self.assertNotIn("capabilities", document, name)
+                    self.assertNotIn("metadata", document, name)
+                    self.assertNotIn("filters", document, name)
                 else:
+                    tokens = max(1, expected // 4)
                     self.assertEqual(document["capabilities"], {"context": expected}, name)
+                    self.assertEqual(
+                        document["metadata"],
+                        {"context_window": expected, "max_tokens": tokens},
+                        name,
+                    )
+                    self.assertEqual(
+                        document["filters"], {"setParams": {"max_tokens": tokens}}, name
+                    )
+
+    def test_routing_document_max_tokens_default_and_overrides(self):
+        module = load_app()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            default_path = root / "default.yaml"
+            default_path.write_text(
+                "model: /m\nserveArgs: [-c, \"131072\"]\n"
+            )
+            self.assertEqual(
+                module.load_routing_document(default_path, 9938),
+                {
+                    "model": "/m",
+                    "port": 9938,
+                    "capabilities": {"context": 131072},
+                    "metadata": {
+                        "context_window": 131072,
+                        "max_tokens": 32768,
+                    },
+                    "filters": {"setParams": {"max_tokens": 32768}},
+                },
+            )
+            self.assertEqual(
+                module.load_routing_document(
+                    default_path, 9938, default_max_tokens=16384
+                ),
+                {
+                    "model": "/m",
+                    "port": 9938,
+                    "capabilities": {"context": 131072},
+                    "metadata": {
+                        "context_window": 131072,
+                        "max_tokens": 16384,
+                    },
+                    "filters": {"setParams": {"max_tokens": 16384}},
+                },
+            )
+            override_path = root / "override.yaml"
+            override_path.write_text(
+                "model: /m\nserveArgs: [-c, \"131072\"]\nmaxTokens: 4096\n"
+            )
+            self.assertEqual(
+                module.load_routing_document(
+                    override_path, 9938, default_max_tokens=16384
+                ),
+                {
+                    "model": "/m",
+                    "port": 9938,
+                    "capabilities": {"context": 131072},
+                    "metadata": {
+                        "context_window": 131072,
+                        "max_tokens": 4096,
+                    },
+                    "filters": {"setParams": {"max_tokens": 4096}},
+                },
+            )
+
+    def test_routing_document_limits_emit_llama_swap_fields(self):
+        module = load_app()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "demo.yaml"
+            path.write_text(
+                "model: /m\nserveArgs: [--ctx, \"4096\"]\n"
+                "contextWindow: 131072\nmaxTokens: 32768\n"
+            )
+            self.assertEqual(
+                module.load_routing_document(path, 9938),
+                {
+                    "model": "/m",
+                    "port": 9938,
+                    "capabilities": {"context": 131072},
+                    "metadata": {
+                        "context_window": 131072,
+                        "max_tokens": 32768,
+                    },
+                    "filters": {"setParams": {"max_tokens": 32768}},
+                },
+            )
+
+    def test_routing_document_rejects_invalid_limits(self):
+        module = load_app()
+        cases = [
+            "model: /m\ncontextWindow: 0\n",
+            "model: /m\ncontextWindow: true\n",
+            "model: /m\nmaxTokens: -1\n",
+            "model: /m\nmaxTokens: \"32768\"\n",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for index, text in enumerate(cases):
+                path = root / f"bad{index}.yaml"
+                path.write_text(text)
+                with self.assertRaises(module.DocumentError, msg=text):
+                    module.load_routing_document(path, 9938)
+
+    def test_write_routing_fragment_is_idempotent(self):
+        module = load_app()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cfg_dir = root / "cfg"
+            cfg_dir.mkdir()
+            (cfg_dir / "demo.yaml").write_text(
+                "model: /m\nmaxTokens: 4096\n"
+            )
+            out = root / "frag" / "demo.yaml"
+            errors = []
+            kwargs = dict(
+                config_dir=cfg_dir,
+                out_path=out,
+                default_port=9938,
+                extra_args=[],
+                keep="/keep",
+                systemctl="/systemctl",
+                unit="demo-server@",
+                ttl=300,
+                report=errors.append,
+            )
+            self.assertTrue(module.write_routing_fragment(**kwargs))
+            self.assertEqual(errors, [])
+            self.assertTrue(module.write_routing_fragment(**kwargs) is False)
+            text = out.read_text()
+            self.assertTrue(text.startswith("models:\n"), text)
+            self.assertIn("\n  demo:\n", text)
+            self.assertIn("\n    cmd: /keep demo\n", text)
+            rendered = yaml.safe_load(text)
+            self.assertEqual(
+                rendered["models"]["demo"],
+                {
+                    "cmd": "/keep demo",
+                    "cmdStop": "/systemctl --user stop demo-server@demo.service",
+                    "proxy": "http://127.0.0.1:9938",
+                    "ttl": 300,
+                    "metadata": {"max_tokens": 4096},
+                    "filters": {"setParams": {"max_tokens": 4096}},
+                },
+            )
 
 
 if __name__ == "__main__":

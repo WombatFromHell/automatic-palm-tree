@@ -20,13 +20,19 @@ Then register the pack as a userspace config document -- one YAML or JSON file p
 
 `model` is required (a GGUF pack dir or a single `.gguf` file); `port` is optional and defaults to
 `features.pyroclast.serverPort` (9934). The file `<name>.yaml` becomes model `<name>` in
-`~/.config/llama-swap/pyroclast.yaml`, served by `pyroclast-server@<name>`; adding or editing a
+`~/.config/llama-swap/pyroclast.yaml` (idiomatic YAML whose `cmd`/`cmdStop` use command names from
+llama-swap's PATH, not store paths), served by `pyroclast-server@<name>`; adding or editing a
 file refreshes the fragment (a watcher runs the writer), removing it unrouts the model.
 
 Engine flags that are not per-model -- sampling defaults (`--temp`, `--top-k`, `--top-p`),
 `--kv`, `--reserve`, ... -- go in `features.pyroclast.extraServeArgs` on the
 host. Per-request sampling (temperature, top_k, ...) travels in the request body, as always.
 
-The router advertises `capabilities.context` from the last positive integer space-separated
-`--ctx-size`/`--ctx` value in document `serveArgs` plus `extraServeArgs`; missing or invalid
-values omit it.
+Optional document fields override the router metadata: `contextWindow` is a positive integer
+that takes precedence over the last positive integer space-separated `-c`/`--ctx-size`/`--ctx`
+value in document `serveArgs` plus `extraServeArgs`; the resolved value is emitted as
+`capabilities.context` and `metadata.context_window` (omitted when none is known). `maxTokens`
+defaults to 25% of that resolved context window (floored, minimum 1), or to
+`features.pyroclast.maxTokens` when set; a document `maxTokens` overrides both. The resolved value
+is emitted as `metadata.max_tokens` (informational) and `filters.setParams.max_tokens` (enforced
+by llama-swap).
