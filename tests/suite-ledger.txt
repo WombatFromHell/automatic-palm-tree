@@ -100,7 +100,7 @@ tests/suite.nix attrs 4
 tests/warnings.nix attrs 13
 tests/swap.nix attrs 19
 tests/floors.bats assert 6
-tests/ci.bats assert 8
+tests/ci.bats assert 9
 tests/vm-fixture.nix checks 8
 # vm-check.bats 23 -> 22: the published-port proof merged into the interactive harness boot and the
 # run_shell helper went with it, so the two runs' assertions are now asserted once in one run.

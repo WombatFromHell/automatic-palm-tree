@@ -38,10 +38,26 @@ load helpers
   cp "$repo/tests/run.sh" "$gate_repo/tests/"
   cp "$repo"/lib/*.sh "$gate_repo/lib/"
   cp "$repo/tests"/*.bash "$repo/tests"/*.sh "$gate_repo/tests/"
+  cp "$repo/tests"/*.nix "$gate_repo/tests/"
   cp "$repo/tests/suite-ledger.txt" "$gate_repo/tests/"
   echo "tests/orphan-suite.bats assert 1" >>"$gate_repo/tests/suite-ledger.txt"
   run env CI=1 PATH="$stubs:/usr/bin:/bin" bash "$gate_repo/tests/run.sh"
   assert_out "FAIL tests/orphan-suite.bats [ledgered but the gate never runs it]"
+  rm -rf "$gate_repo"
+}
+
+@test "an unregistered ledgered eval suite fails the gate" {
+  local gate_repo="$BATS_TMPDIR/eval-registration-repo"
+  mkdir -p "$gate_repo/tests" "$gate_repo/lib"
+  cp "$repo/tests/run.sh" "$gate_repo/tests/"
+  cp "$repo"/lib/*.sh "$gate_repo/lib/"
+  cp "$repo/tests"/*.bash "$repo/tests"/*.sh "$gate_repo/tests/"
+  cp "$repo/tests"/*.nix "$gate_repo/tests/"
+  cp "$repo/tests/suite-ledger.txt" "$gate_repo/tests/"
+  sed -i '/(import \.\/llamaswap\.nix)/d' "$gate_repo/tests/suite.nix"
+  run env CI=1 PATH="$stubs:/usr/bin:/bin" bash "$gate_repo/tests/run.sh"
+  [ "$status" -ne 0 ]
+  assert_out "FAIL tests/llamaswap.nix [ledgered but the gate never runs it]"
   rm -rf "$gate_repo"
 }
 # ADR-f21cdaed28ee says every shipped shell helper is shellchecked before it ships. The tier must

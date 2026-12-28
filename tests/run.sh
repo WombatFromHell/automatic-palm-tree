@@ -435,23 +435,52 @@ for suite in "${stub_suites[@]}"; do
   esac
 done
 
-# F10: floors count a ledgered file's content, not whether this gate runs it — every
-# ledgered .bats must be in stub_suites or in the documented out-of-gate set, or a
-# suite can prove nothing while the gate stays green. The reverse (run but unledgered)
-# is floors.sh's unfloored check. Copied repos without a ledger skip this guard.
+# F10: floors count a ledgered file's content, not whether this gate runs it. Bats
+# suites must be in stub_suites or out_of_gate_suites; eval suites must be imported
+# by tests/suite.nix or listed in wave_jobs. The entry point and drive-only VM
+# fixture are explicit exceptions. Copied repos without a ledger skip this guard.
 out_of_gate_suites=(tests/terraform.bats tests/vm-check.bats tests/mdrender.bats
   tests/llama-swap.bats)
+out_of_gate_eval_suites=(tests/vm-fixture.nix)
 if [ -r tests/suite-ledger.txt ]; then
-  while read -r ledgered_suite _; do
-    case "$ledgered_suite" in
-    "" | \#*) continue ;;
-    *.bats) ;;
-    *) continue ;;
-    esac
+  while read -r ledgered_suite kind _; do
     listed=0
-    for known in "${stub_suites[@]}" "${out_of_gate_suites[@]}"; do
-      [ "$known" = "$ledgered_suite" ] && listed=1 && break
-    done
+    case "$ledgered_suite" in
+      "" | \#*) continue ;;
+      *.bats)
+        for known in "${stub_suites[@]}" "${out_of_gate_suites[@]}"; do
+          [ "$known" = "$ledgered_suite" ] && listed=1 && break
+        done
+        ;;
+      *.nix)
+        case "$kind" in
+          attrs | checks) ;;
+          *) continue ;;
+        esac
+        [ "$ledgered_suite" = tests/suite.nix ] && continue
+        if [ ! -r tests/suite.nix ]; then
+          echo "FAIL tests/suite.nix [missing nix-unit entry point]"
+          fail=1
+          continue
+        fi
+        for known in "${out_of_gate_eval_suites[@]}"; do
+          [ "$known" = "$ledgered_suite" ] && listed=1 && break
+        done
+        if [ "$listed" -eq 0 ] && grep -Fq "(import ./${ledgered_suite##*/})" tests/suite.nix; then
+          listed=1
+        fi
+        if [ "$listed" -eq 0 ]; then
+          for job in "${wave_jobs[@]}"; do
+            job_label=${job#*|}
+            job_label=${job_label%%|*}
+            case "$job_label" in
+              "tests/${ledgered_suite##*/}" | "tests/${ledgered_suite##*/} "*) listed=1; break ;;
+            esac
+          done
+        fi
+        ;;
+      *) continue ;;
+    esac
     if [ "$listed" -eq 0 ]; then
       echo "FAIL $ledgered_suite [ledgered but the gate never runs it]"
       fail=1

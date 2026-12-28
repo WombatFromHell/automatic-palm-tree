@@ -41,6 +41,7 @@ root.
 
 ## Gate shape
 
+Every ledgered eval suite must be registered to execute: either imported by `tests/suite.nix` or listed in `tests/run.sh` `wave_jobs`. The entry point `tests/suite.nix` and the drive-only `tests/vm-fixture.nix` are explicit exceptions. The gate statically checks this invariant and fails with the suite name when registration is missing; assertion floors alone do not prove execution.
 ```mermaid
 flowchart TD
   R["tests/run.sh"] --> N["tests/nix-eval.sh<br/>transient systemd scope per capped step<br/>(MemoryMax / MemoryHigh / MemorySwapMax)<br/>peak= reported on stderr"]
