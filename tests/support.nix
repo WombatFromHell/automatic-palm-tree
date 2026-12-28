@@ -303,13 +303,16 @@ let
   # The router is the switch: without it there is no unit, no keeper and no fragment writer,
   # but the engine package still ships. `engineName` is the package name (valinor, pyroclast).
   backendWithoutRouterTest = feature: engineName: let
-    c = hmCfg (fixtureHost false ["hm-${feature}"] { ${feature} = {}; });
+    c = hmCfg (fixtureHost false ["hm-${feature}"] {${feature} = {};});
   in {
     expr = {
       hasEngine = hasPkg c.home.packages engineName;
       hasUnit = builtins.attrNames c.systemd.user.services == [];
     };
-    expected = { hasEngine = true; hasUnit = true; };
+    expected = {
+      hasEngine = true;
+      hasUnit = true;
+    };
   };
 
   # A check is {name, ok}. A false `ok` is collected and reported together;

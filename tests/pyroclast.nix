@@ -66,7 +66,8 @@ in {
       unit = hugepagesCfg.systemd.user.services."pyroclast-server@";
     in
       lib.findFirst (e: lib.hasPrefix "PYROCLAST_HUGEPAGES=" e)
-        (throw "no PYROCLAST_HUGEPAGES= in the unit's Environment") unit.Service.Environment;
+      (throw "no PYROCLAST_HUGEPAGES= in the unit's Environment")
+      unit.Service.Environment;
     expected = "PYROCLAST_HUGEPAGES=1";
   };
 

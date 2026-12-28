@@ -134,7 +134,8 @@ let
     # ships: the pinned release build stamps on the release's `--version` flag. The install
     # phase's layout is exercised by the fixture host check above, not re-grepped here.
     (ck "hm-pi installs the pinned Pi-Bolt release and stamps on --version"
-      (piPkg.drvAttrs.version == piPin.version
+      (piPkg.drvAttrs.version
+        == piPin.version
         && piPkg.meta.mainProgram == "pi"
         && piPkg.drvAttrs.doInstallCheck
         && lib.hasInfix "--version | grep -q" piPkg.drvAttrs.installCheckPhase))

@@ -41,17 +41,17 @@ let
   pinOf = f: lib.removePrefix "hm-" (lib.removePrefix "nixos-" f);
   pinnedPins =
     lib.map pinOf
-      (lib.filter
-        (f: builtins.pathExists ../features/${f}/_package.nix && builtins.hasAttr (pinOf f) pins._meta)
-        features);
+    (lib.filter
+      (f: builtins.pathExists ../features/${f}/_package.nix && builtins.hasAttr (pinOf f) pins._meta)
+      features);
   # dsh's version is asserted in tests/dsh.nix, pyroclast's and valinor's in their own suites.
   migrated = lib.filter (p: !lib.elem p ["dsh" "pyroclast" "valinor"]) pinnedPins;
   # Fixed-type assets only; valinor's platform is pinnedAssetPlatform and its version check
   # lives in tests/valinor.nix, so it is not part of the one-platform sweep here.
   assetPins =
     lib.filter
-      (p: (pinsToml.inputs.${p}.type or null) == "fixed" && p != "valinor")
-      pinnedPins;
+    (p: (pinsToml.inputs.${p}.type or null) == "fixed" && p != "valinor")
+    pinnedPins;
   # Brave ships one release as three pins, so every Brave attribute reads the same three names.
   # The build-mode pins, derived from the declaration rather than listed.
   buildModePins =
@@ -123,8 +123,10 @@ in {
       # Derived from the declaration, so a second build-mode pin is covered the day it lands
       # instead of passing silently against a hardcoded list.
       buildModePins;
-    expected =
-      lib.replicate (lib.length buildModePins) { nested = true; buildMode = true; };
+    expected = lib.replicate (lib.length buildModePins) {
+      nested = true;
+      buildMode = true;
+    };
   };
   # The cache-fed pins are exactly the pins that opt out of the global follow, and every one of
   # them still names its cache: an opt-out nobody funds is a second nixpkgs instance for nothing,
@@ -225,7 +227,11 @@ in {
       uniform =
         lib.all (e: e.tag == "v{version}" && e.type == "fixed" && (e.frozen or null) == null) entries;
     };
-    expected = { sharedTemplate = true; suffixes = true; uniform = true; };
+    expected = {
+      sharedTemplate = true;
+      suffixes = true;
+      uniform = true;
+    };
   };
 
   # mermaid publishes the npm bundle, not a git tag or a GitHub release for that version (its tags

@@ -60,7 +60,6 @@ in {
     };
   };
 
-
   # The version is the release's own, read off the pin: tack's {version} placeholder matches numbers
   # only, so this prerelease tag is carried by named placeholders and the derivation must not
   # reassemble it.
