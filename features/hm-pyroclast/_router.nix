@@ -21,7 +21,6 @@
   cfg = config.features.pyroclast;
   router = config.features.llamaswap;
 
-
   python = pkgs.python3.withPackages (ps: [ps.pyyaml]);
   routerKeep = inferenceRouter.mkKeeper {
     inherit pkgs;

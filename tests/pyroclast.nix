@@ -102,7 +102,8 @@ in {
   # (sampling defaults, --ctx, --kv and the rest all travel through it).
   testPyroclastWrapperArgv = {
     expr = {
-      sharedApp = lib.hasInfix "inference-router.py" wrapperText
+      sharedApp =
+        lib.hasInfix "inference-router.py" wrapperText
         && lib.hasInfix "--config-dir" wrapperText
         && lib.hasInfix "PYROCLAST_CONFIG_DIR" wrapperText;
       portDefault = lib.hasInfix "--port-default 9934" wrapperText;
@@ -111,9 +112,11 @@ in {
       noExtrasByDefault = !lib.hasInfix "--extra-arg=" wrapperText;
       noBakedModel = !lib.hasInfix "PYROCLAST_MODEL" wrapperText;
       commandPrefix = lib.hasInfix "--command-arg=serve" wrapperText;
-      setup = lib.hasInfix "PYROCLAST_BIN:?" wrapperText
+      setup =
+        lib.hasInfix "PYROCLAST_BIN:?" wrapperText
         && lib.hasInfix "PYROCLAST_HIP:?" wrapperText;
-      noIndependentParser = !lib.hasInfix "jq" wrapperText
+      noIndependentParser =
+        !lib.hasInfix "jq" wrapperText
         && !lib.hasInfix "mapfile" wrapperText;
     };
     expected = {

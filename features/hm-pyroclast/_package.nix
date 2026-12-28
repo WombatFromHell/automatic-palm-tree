@@ -37,7 +37,7 @@ in
       # allowBuiltinFetchGit), and a repo-side `tack patch` would turn this lockFile into an IFD
       # -- the package would then need cargoHash back.
 
-      cargoLock = { lockFile = "${tackPins.pyroclast}/Cargo.lock"; };
+      cargoLock = {lockFile = "${tackPins.pyroclast}/Cargo.lock";};
 
       # Upstream's own tests fail in the build sandbox for environmental reasons -- cpu::tests::
       # finds_the_cores sees no topology, picture::tests::opens_a_bitmap needs the python+Pillow

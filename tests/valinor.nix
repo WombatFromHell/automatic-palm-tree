@@ -91,7 +91,8 @@ in {
   # surface (sampling defaults, --ctx, --kv and the rest all travel through it).
   testValinorWrapperArgv = {
     expr = {
-      sharedApp = lib.hasInfix "inference-router.py" wrapperText
+      sharedApp =
+        lib.hasInfix "inference-router.py" wrapperText
         && lib.hasInfix "--config-dir" wrapperText
         && lib.hasInfix "VALINOR_CONFIG_DIR" wrapperText;
       portDefault = lib.hasInfix "--port-default 9938" wrapperText;
@@ -99,14 +100,18 @@ in {
       extrasVerbatim = lib.hasInfix "'--extra-arg=--bind' '--extra-arg=0.0.0.0'" extraWrapperText;
       noExtrasByDefault = !lib.hasInfix "--extra-arg=" wrapperText;
       noBakedModel = !lib.hasInfix "VALINOR_MODEL" wrapperText;
-      enginePolicy = lib.hasInfix "--engine" wrapperText
+      enginePolicy =
+        lib.hasInfix "--engine" wrapperText
         && lib.hasInfix "--engine-dir" wrapperText
         && lib.hasInfix "VALINOR_BIN" wrapperText;
-      setup = lib.hasInfix "VALINOR_BIN:?" wrapperText
+      setup =
+        lib.hasInfix "VALINOR_BIN:?" wrapperText
         && lib.hasInfix "VALINOR_RPATH:?" wrapperText;
-      preExec = lib.hasInfix "--pre-exec" wrapperText
+      preExec =
+        lib.hasInfix "--pre-exec" wrapperText
         && lib.hasInfix "LD_LIBRARY_PATH" wrapperText;
-      noIndependentParser = !lib.hasInfix "jq" wrapperText
+      noIndependentParser =
+        !lib.hasInfix "jq" wrapperText
         && !lib.hasInfix "mapfile" wrapperText;
     };
     expected = {

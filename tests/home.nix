@@ -122,28 +122,28 @@ let
       ((lib.length (fxInstalled raw.ghostty))
         == 1
         && (lib.head (fxInstalled raw.ghostty)).outPath == raw.ghostty.outPath))
-  # One package object carries both `pi` and `pi-start`, so the count is one, not two; the
-  # version is the release version the pinned tag carries, which is what a bump would move.
-  (ck "a fixture host asking for hm-pi gets it on PATH exactly once at the pinned release"
-    ((lib.length (fxInstalled piPkg))
-      == 1
-      && (lib.head (fxInstalled piPkg)).outPath == piPkg.outPath
-      && (lib.head (fxInstalled piPkg)).version == piPin.version
-      && (lib.head (fxInstalled piPkg)).meta.mainProgram == "pi"))
-  # The eval tier cannot run the binary, so it reads the install phases the derivation ships:
-  # Pi-Bolt's executable and companion stay beside their runtime resources, and the check stamps
-  # on the release's `--version` flag. The runtime tree stays beside the binary; the bin entries
-  # are symlinks, and pi uses a Nix-loader shim rather than a PiG-specific wrapper.
-  (ck "hm-pi installs the pinned Pi-Bolt tree with pi and pi-start and stamps on --version"
-    (lib.hasInfix "$out/bin/pi" piPkg.drvAttrs.installPhase
-      && lib.hasInfix "$out/bin/pi-start" piPkg.drvAttrs.installPhase
-      && lib.hasInfix "rm -rf $out/libexec/pi-bolt/docs" piPkg.drvAttrs.installPhase
-      && lib.hasInfix "rm -rf $out/libexec/pi-bolt/assets" piPkg.drvAttrs.installPhase
-      && lib.hasInfix "rm -rf $out/libexec/pi-bolt/examples" piPkg.drvAttrs.installPhase
-      && lib.hasInfix "ln -s ../libexec/pi-bolt/pi $out/bin/pi" piPkg.drvAttrs.installPhase
-      && lib.hasInfix "ln -s ../libexec/pi-bolt/pi-start $out/bin/pi-start" piPkg.drvAttrs.installPhase
-      && lib.hasInfix "--version | grep -q" piPkg.drvAttrs.installCheckPhase
-      && !(lib.hasInfix "PIG_USE_PI_DIRS" piPkg.drvAttrs.installPhase)))
+    # One package object carries both `pi` and `pi-start`, so the count is one, not two; the
+    # version is the release version the pinned tag carries, which is what a bump would move.
+    (ck "a fixture host asking for hm-pi gets it on PATH exactly once at the pinned release"
+      ((lib.length (fxInstalled piPkg))
+        == 1
+        && (lib.head (fxInstalled piPkg)).outPath == piPkg.outPath
+        && (lib.head (fxInstalled piPkg)).version == piPin.version
+        && (lib.head (fxInstalled piPkg)).meta.mainProgram == "pi"))
+    # The eval tier cannot run the binary, so it reads the install phases the derivation ships:
+    # Pi-Bolt's executable and companion stay beside their runtime resources, and the check stamps
+    # on the release's `--version` flag. The runtime tree stays beside the binary; the bin entries
+    # are symlinks, and pi uses a Nix-loader shim rather than a PiG-specific wrapper.
+    (ck "hm-pi installs the pinned Pi-Bolt tree with pi and pi-start and stamps on --version"
+      (lib.hasInfix "$out/bin/pi" piPkg.drvAttrs.installPhase
+        && lib.hasInfix "$out/bin/pi-start" piPkg.drvAttrs.installPhase
+        && lib.hasInfix "rm -rf $out/libexec/pi-bolt/docs" piPkg.drvAttrs.installPhase
+        && lib.hasInfix "rm -rf $out/libexec/pi-bolt/assets" piPkg.drvAttrs.installPhase
+        && lib.hasInfix "rm -rf $out/libexec/pi-bolt/examples" piPkg.drvAttrs.installPhase
+        && lib.hasInfix "ln -s ../libexec/pi-bolt/pi $out/bin/pi" piPkg.drvAttrs.installPhase
+        && lib.hasInfix "ln -s ../libexec/pi-bolt/pi-start $out/bin/pi-start" piPkg.drvAttrs.installPhase
+        && lib.hasInfix "--version | grep -q" piPkg.drvAttrs.installCheckPhase
+        && !(lib.hasInfix "PIG_USE_PI_DIRS" piPkg.drvAttrs.installPhase)))
     # The pinned release build is what the program module installs. The upstream wrapper inherits
     # pname/version from the unwrapped package, so `version` reads back as the version the lock
     # names for the release. Only `version` is forced: forcing outPath would fetch the zip behind

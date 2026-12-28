@@ -440,40 +440,43 @@ if [ -r tests/suite-ledger.txt ]; then
   while read -r ledgered_suite kind _; do
     listed=0
     case "$ledgered_suite" in
-      "" | \#*) continue ;;
-      *.bats)
-        for known in "${stub_suites[@]}" "${out_of_gate_suites[@]}"; do
-          [ "$known" = "$ledgered_suite" ] && listed=1 && break
-        done
-        ;;
-      *.nix)
-        case "$kind" in
-          attrs | checks) ;;
-          *) continue ;;
-        esac
-        [ "$ledgered_suite" = tests/suite.nix ] && continue
-        if [ ! -r tests/suite.nix ]; then
-          echo "FAIL tests/suite.nix [missing nix-unit entry point]"
-          fail=1
-          continue
-        fi
-        for known in "${out_of_gate_eval_suites[@]}"; do
-          [ "$known" = "$ledgered_suite" ] && listed=1 && break
-        done
-        if [ "$listed" -eq 0 ] && grep -Fq "(import ./${ledgered_suite##*/})" tests/suite.nix; then
-          listed=1
-        fi
-        if [ "$listed" -eq 0 ]; then
-          for job in "${wave_jobs[@]}"; do
-            job_label=${job#*|}
-            job_label=${job_label%%|*}
-            case "$job_label" in
-              "tests/${ledgered_suite##*/}" | "tests/${ledgered_suite##*/} "*) listed=1; break ;;
-            esac
-          done
-        fi
-        ;;
+    "" | \#*) continue ;;
+    *.bats)
+      for known in "${stub_suites[@]}" "${out_of_gate_suites[@]}"; do
+        [ "$known" = "$ledgered_suite" ] && listed=1 && break
+      done
+      ;;
+    *.nix)
+      case "$kind" in
+      attrs | checks) ;;
       *) continue ;;
+      esac
+      [ "$ledgered_suite" = tests/suite.nix ] && continue
+      if [ ! -r tests/suite.nix ]; then
+        echo "FAIL tests/suite.nix [missing nix-unit entry point]"
+        fail=1
+        continue
+      fi
+      for known in "${out_of_gate_eval_suites[@]}"; do
+        [ "$known" = "$ledgered_suite" ] && listed=1 && break
+      done
+      if [ "$listed" -eq 0 ] && grep -Fq "(import ./${ledgered_suite##*/})" tests/suite.nix; then
+        listed=1
+      fi
+      if [ "$listed" -eq 0 ]; then
+        for job in "${wave_jobs[@]}"; do
+          job_label=${job#*|}
+          job_label=${job_label%%|*}
+          case "$job_label" in
+          "tests/${ledgered_suite##*/}" | "tests/${ledgered_suite##*/} "*)
+            listed=1
+            break
+            ;;
+          esac
+        done
+      fi
+      ;;
+    *) continue ;;
     esac
     if [ "$listed" -eq 0 ]; then
       echo "FAIL $ledgered_suite [ledgered but the gate never runs it]"

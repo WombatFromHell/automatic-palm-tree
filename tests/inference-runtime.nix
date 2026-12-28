@@ -8,13 +8,13 @@ let
   valinorCfg = s.hmCfg (s.fixtureHost false ["hm-valinor" "hm-llamaswap"] {
     valinor = {
       router.enable = true;
-      extraServeArgs = [ "--bind" "0.0.0.0" ];
+      extraServeArgs = ["--bind" "0.0.0.0"];
     };
   });
   pyroclastCfg = s.hmCfg (s.fixtureHost false ["hm-pyroclast" "hm-llamaswap"] {
     pyroclast = {
       router.enable = true;
-      extraServeArgs = [ "--bind" "0.0.0.0" ];
+      extraServeArgs = ["--bind" "0.0.0.0"];
     };
   });
   pkgOf = name: cfg:

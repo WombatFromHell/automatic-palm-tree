@@ -83,7 +83,6 @@
     };
   };
 
-
   # The routed model's document -- one JSON file per instance -- becomes the served process's
   # argv and environment here, so every backend serving documents the same way shares the
   # parsing at its first copy (ADR-9274). The wrapper reads <configDir>/<instance>.json
@@ -106,8 +105,7 @@
     setup ? "",
     preExec ? "",
     runtimeInputs ? [],
-  }:
-  let
+  }: let
     python = pkgs.python3.withPackages (ps: [ps.pyyaml]);
   in
     pkgs.writeShellApplication {
@@ -127,8 +125,8 @@
           --engine "''${${engineEnvVar}}" \
           --pre-exec ${lib.escapeShellArg preExec} \
           --shell ${lib.getExe pkgs.bash} \
-          ${lib.escapeShellArgs (lib.concatMap (arg: ["--command-arg=${arg}"] ) commandArgs)} \
-          ${lib.escapeShellArgs (lib.concatMap (arg: ["--extra-arg=${arg}"] ) extraArgs)} \
+          ${lib.escapeShellArgs (lib.concatMap (arg: ["--command-arg=${arg}"]) commandArgs)} \
+          ${lib.escapeShellArgs (lib.concatMap (arg: ["--extra-arg=${arg}"]) extraArgs)} \
           "$inst"
       '';
     };
