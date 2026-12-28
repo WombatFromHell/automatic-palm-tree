@@ -25,7 +25,9 @@ in {
       && builtins.head tokens == "${cfg.features.llamaswap.routerShim.outPath}/bin/llama-swap-router"
       && lib.hasInfix "-config=/nix/store/" (tokenWith "-config=")
       && tokenWith "-config-dir=" == "-config-dir=%h/.config/llama-swap"
-      && tokenWith "-listen=" == "-listen=127.0.0.1:9931"
+      # The listen address is the option pair, not a second literal: a default change
+      # moves the unit with the options, and this catches a unit that ignores them.
+      && tokenWith "-listen=" == "-listen=${cfg.features.llamaswap.bindAddress}:${toString cfg.features.llamaswap.port}"
       && lib.hasInfix "-watch-config" (execOf unit)
       && lib.hasInfix "mkdir -p %h/.config/llama-swap" (toString unit.Service.ExecStartPre)
       && unit.Service.Restart == "always"
@@ -39,8 +41,11 @@ in {
     expr =
       builtins.attrNames rendered
       == ["globalTTL" "healthCheckTimeout"]
-      && rendered.healthCheckTimeout == 300
-      && rendered.globalTTL == 0;
+      # The rendered scalars are the option values, not restated literals: the default
+      # contract lives in testRouterOptionsDefaultToTheHostContract, this catches a
+      # render that ignores the options.
+      && rendered.healthCheckTimeout == cfg.features.llamaswap.healthCheckTimeout
+      && rendered.globalTTL == cfg.features.llamaswap.ttl;
     expected = true;
   };
 
@@ -74,7 +79,7 @@ in {
   testRouterHostShipsTheUnloadTool = {
     expr =
       lib.any
-      (p: s.pkgName p == "llama-swap-unload" && lib.hasInfix "http://127.0.0.1:9931/api/models/unload" p.drvAttrs.text)
+      (p: s.pkgName p == "llama-swap-unload" && lib.hasInfix "http://${cfg.features.llamaswap.bindAddress}:${toString cfg.features.llamaswap.port}/api/models/unload" p.drvAttrs.text)
       cfg.home.packages;
     expected = true;
   };
