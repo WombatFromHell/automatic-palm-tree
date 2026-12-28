@@ -18,10 +18,6 @@
     "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.gz",
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pi": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.gz",
-
-    "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
-    "polystrata-engine": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz",
-    "polystrata-terminal": "github:simplexai-labs/PolyStrata",
     "pyroclast": "github:AlienTekOrigin/Pyroclast",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos",
@@ -176,55 +172,20 @@
     "tag": "pi-bolt-v1.7.3",
     "version": "1.7.3"
   },
-
-  "piweb": {
-    "type": "github",
-    "owner": "jmfederico",
-    "repo": "pi-web",
-    "rev": "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
-    "narHash": "sha256-NR/U7nIpu4YKwI0QPgKzY6TRJqe/ajSwQg96/BYQwms=",
-    "lastModified": 1795092161,
-    "archive": {
-      "hash": "sha256-yJeI04P1P5sUI/YdQrrQFOg4WgcmieE6AxNRECtk394=",
-      "outHash": "sha256-AJrZyGOYJWjGX0pabvJc8qOD9/mrwMNJ2n2kdtm/jc0="
-    },
-    "public": true
-  },
-  "polystrata-engine": {
-    "type": "fixed",
-    "url": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz",
-    "sha256": "sha256-fIFozojJUs5Rb6VX5c5bSf8VonUkB5OedXulhvpu6jA=",
-    "unpack": "file"
-  },
-  "polystrata-terminal": {
-    "type": "github",
-    "owner": "simplexai-labs",
-    "repo": "PolyStrata",
-    "rev": "bb3381bda362cfac82dd15ae5ff791f95672f9ce",
-    "narHash": "sha256-6K4ubdL4iwUQClHrZZannAqCcYHZc03VtUNB27sLZlw=",
-    "lastModified": 1797521835,
-    "archive": {
-      "hash": "sha256-kvlGz5haJeaihP+oYOy3P2oorHFY294d2FjjZbyZveA=",
-      "outHash": "sha256-QY1TRd8dVdYy8or2goVF7jm7ZmwTDr88X2Tri8aojhU="
-    },
-    "public": true,
-    "tag": "v0.2.20-poly.16",
-    "version": "0.2.20"
-  },
   "pyroclast": {
     "type": "github",
     "owner": "AlienTekOrigin",
     "repo": "Pyroclast",
-    "rev": "9b79d5a6aa132dce5b7814a54f46c605b8632f60",
-    "narHash": "sha256-hE67Qp3nVTlP1KydyvT1f7QtMrXmBXZHZyDAUb+V+Yo=",
-    "lastModified": 1798381993,
+    "rev": "2158db2f4c62c81d70c4728a57c19451a42598b0",
+    "narHash": "sha256-cUORG9AL7yW4774g2oPT+aszaP2rnjz/rh4pR25oilY=",
+    "lastModified": 1798417379,
     "archive": {
-      "hash": "sha256-MamBOc7+2RgyngeIdfa0yHCYCjQWjRmVYRMZMg8JjmA=",
-      "outHash": "sha256-qsyJIUV44iHdRizlFZjk66AGPQ2C0jOHvoyR8ITtQfs="
+      "hash": "sha256-muXaGkHplj9Rc8cF3kx405yhkVKsKh7c/xEqNcwEhYg=",
+      "outHash": "sha256-F6xrDUo6uBldNcOHJatW9zJ5fHgLpEE4I/8JIYsczqU="
     },
     "public": true,
-    "tag": "v0.6.24",
-    "version": "0.6.24"
+    "tag": "v0.6.25",
+    "version": "0.6.25"
   },
   "tack": {
     "type": "github",
