@@ -37,8 +37,8 @@ let
 
   # The router prunes stale fragments at activation, so two fixtures list the same backend with
   # its router on and off: the allowlist is the only thing that differs between them.
-  routed = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-strata"] {strata.router.enable = true;});
-  unrouted = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-strata"] {});
+  routed = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-valinor"] {valinor.router.enable = true;});
+  unrouted = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-valinor"] {});
   # hm-ank is the pinned release binary, handed straight to home.packages: it is a CLI, so there
   # is no wrap to look for. Identity is name + version, never outPath —
   # forcing that would download the asset behind the pin, exactly as the yazi check below.
@@ -182,8 +182,8 @@ let
         in
           keep != [] && lib.all (n: lib.elem n listed) keep)))
     (ck "a listed backend with its router off is pruned too"
-      (lib.hasInfix " strata " routed.home.activation.pruneStaleFragments.data
-        && !(lib.hasInfix " strata " unrouted.home.activation.pruneStaleFragments.data)))
+      (lib.hasInfix " valinor " routed.home.activation.pruneStaleFragments.data
+        && !(lib.hasInfix " valinor " unrouted.home.activation.pruneStaleFragments.data)))
   ];
 in
   suite "home" checks

@@ -110,11 +110,6 @@ tests/vm-fixture.nix checks 8
 # then 24 -> 23: the spike @test went with tests/vm-spike-run.sh, retired because tests/vm-run-push.sh
 # already boots a guest sshd can reach.
 tests/vm-check.bats assert 23
-# then 6 -> 7: features/hm-piweb's install phase now drops PI_WEB_PI_PACKAGE_DIR from the units
-# pi-web installs, and tests/piweb.nix pins that drop instead of trusting the sed.
-# then 7 -> 10: features/hm-piweb/home.nix declares the two systemd units upstream's
-# `pi-web install` writes, and tests/piweb.nix asserts their shape.
-tests/piweb.nix attrs 10
 # dsh's checksum gate, the counterpart of brave-verify's: the release's own manifest
 # against a throwaway asset, so a manifest naming another release -- or another arch -- fails
 # the build instead of verifying nothing.
@@ -129,98 +124,14 @@ tests/brave-drift.bats assert 11
 # then 8 -> 11: the root now lists the served docs, so the root test asserts the listing instead of
 # the 404. Nothing it proved was dropped — the unlisted-doc 404 still asserts on its own.
 tests/mdrender.bats assert 11
-# hm-strata's server half and its contribution to the shared router: options -> units, and the
-# generator that writes llama-swap's fragment from the run configs. The wrapper's own argv is the
-# bats suite next to it, on a stubbed
-# python3 (no engine, no GPU).
-# attrs 9 -> 10 -> 11 -> 13, assert 23 -> 27 -> 32: the unit names the Terminal and the configs Nix
-# ships, the wrapper resolves terminal/ paths itself, and the router now discovers models from the
-# run configs instead of a hardcoded list -- nothing else it proved was dropped.
-# then 13 -> 13: strata's own router unit became a contribution to hm-llamaswap's -- the fragment
-# path, absolute cmd/cmdStop, the refresh ordering and PartOf are asserted here instead of a
-# strata-owned listener, so the count is the same and what it proves moved.
-# 13 -> 14: the generator declares the context capability (capabilities.context) from the run
-# configs' own args -- the router cannot auto-discover it on this host.
-# 14 -> 17: the Terminal-era package is gone -- testEngineShipsTheTerminal gave way to four attrs
-# proving the fork build: both cmake engines from patched source, the engines/scripts/tree/BUILD.json
-# shipped beside them, the installCheck that proves the patchset landed, and the per-card archs
-# (gpuTargets reaches the derivation; an empty list is refused at eval).
-# 17 -> 15: c335608 replaced the fork-build attrs (both engines from patched source, the shipped
-# scripts, the installCheck proof) with the closure-presence attr -- engines.nix carries its own
-# installCheck upstream now -- and the ledger never moved; recorded here.
-tests/strata.nix attrs 17
 # 6 -> 4: contributed models stopped being eval data (backends write fragments from userspace files),
 # so the entry, null-drop and orphan-refusal attrs went; what remains is the unit, the scalars the
 # main config carries, the defaults, and the switch.
 # 4 -> 5: the router host ships llama-swap-unload (globalTTL is 0, so VRAM is only reclaimed on
 # demand): one guard proving the tool and that it points at the router's own address.
 tests/llamaswap.nix attrs 5
-# then 32 -> 34: the suite already counted 34 assert_* calls at HEAD with the floor left behind.
-# Floors ratchet up, so the ledger moves with the suite rather than the suite being trimmed.
-# 34 -> 36: the config dir became a runtime concern ($HOME/.config/strata, STRATA_CONFIG_DIR
-# overriding): the unset-var refusal became a HOME-resolved find plus a refusal naming the
-# resolved dir -- two tests where one was, four asserts where two were.
-# 36 -> 40: engine selection -- a config names the engine variant by bin/ name (`engine`), the
-# wrapper resolves it beside the default and refuses an unexecutable one: two tests, four asserts.
-# 40 -> 44: the variant may also be named by a bare `exe` -- what Strata's Qwen4 configs write --
-# so the wrapper resolves that too and refuses an unexecutable one: three tests, four asserts.
-# 44 -> 45: serve/server.py's --engine defaults to mock, so the handoff must name the real engine.
-tests/strata-server.bats assert 47
-# hm-llama's llama.cpp wiring: the Vulkan cmake flags (Vulkan on, native off, CPU variants
-# dispatchable, backends dlopen()ed), the source -> the `llama` tack pin fetched at build time, the
-# build info naming that pin, the chat UI built from ui/apps/chat, the install check that replaces
-# ctest, the fragment writer's own script text (the keep program as cmd, the unit stop as cmdStop,
-# this feature's port unless an entry names one, a proxy aimed at whichever port the entry carries,
-# `models` only), the template unit the server runs as (ExecStart, no start timeout, control-group
-# stop, PartOf the router), the units that refresh the fragment before the router, and the guard that
-# refuses models with no router listed. Nothing is built: the derivation and the scripts are all read
-# through drvAttrs.
-# 7 -> 9: the HIP/gpuTargets attrs became Vulkan ones, and the UI/build-info checks are new.
-# 9 -> 9: models became userspace data, so the eval-config comparison became writer text and units.
-# 9 -> 10: the server became a template unit, so cmd became the keep program and the unit's own
-# settings are asserted.
-# 10 -> 11: the writer extracts the context capability (capabilities.context) from each entry's own
-# args -- llama-swap's auto-discovery cannot fill the field on this host.
-# 11 -> 12: registering with the router became the opt-in (features.llama.router.enable, mirroring
-# hm-strata): the disabled config's empty shipment is now asserted, and the refusal test moved to an
-# enabled-without-router fixture.
-# 12 -> 13: the shared ccache plumbing (lib/ccache.nix) lands here -- one bucket named `llama`,
-# both launchers in the cmake argv, and the warn-only guard ahead of configure.
-tests/llama.nix attrs 13
-# The router's runtime contract, against the real llama-swap binary, the real writer, the real keep
-# program and the real user systemd: a userspace models.json becomes entries whose cmd is the keep
-# program and whose cmdStop stops llama-server@<name>.service, with a proxy aimed at this feature's
-# port or the entry's own --port; cmd is fork/exec'd and its port proxied; an idle ttl kills the child
-# without taking the router down; the keep program stays alive for a unit's lifetime and ends when the
-# unit does; and the runner turns an entry into `llama serve` arguments with the port passed once.
-# No GGUF is ever loaded -- a python stand-in answers the completion the router proxies, and the
-# runner names a file that does not exist. It runs a live server and costs a build, so like
-# mdrender.bats it stays outside tests/run.sh's eval-and-stub gate.
-# 6 -> 19: the `${PORT}` test became the writer's rendering, which is what hm-llama actually ships.
-# 19 -> 33: cmd became the keep program, and the keep/runner/template-unit contract became tests.
-# 33 -> 31: the suite's own assert_* helpers moved to helpers.bash, and the fake upstream became a
-# real HTTP stand-in, which is what made the fork/exec and ttl assertions honest.
-# then 31 -> 36: the writer extracts the context capability; the new @test pins both flag spellings,
-# the omission on an invalid size, and that a context-less entry still renders.
-# then 36 -> 39: the store convention -- the writer tests move to XDG_CONFIG_HOME, and a
-# user-authored yml merging with the backend fragment is pinned end-to-end.
-# then 39 -> 45: the router shim -- validate, cmd realizability, pass-through, pinned as three tests.
-# 45 -> 45: realizability left the shim for the keeper (one model refuses itself by name, the rest
-# keep serving), so that test now pins the graceful case instead of the refusal. Count unchanged.
-tests/llama-swap.bats assert 45
 #
-# hm-polystrata's server half and its contribution to the shared router, at 13 attributes on the
-# first commit: name routing, keep/cmdStop shape, proxy port 9933, ttl bake, run-config globbing,
-# context capability, path-unit regeneration, slow-load unit survival, store-path Environment and
-# instance, fallback config shipment, the pinned-asset package asserted through .drv strings (no
-# realization of the 1.4 GB asset), jq-only wrapper contract, router-disabled shipment.
-tests/polystrata.nix attrs 13
 #
-# 0 -> 7: hm-caldera's eval suite never had a floor, so the floors tier has been red on it since the
-# feature landed -- the missing line, not this change, is what the tier caught. Counted as it stands.
-tests/caldera.nix attrs 8
-# 0 -> 11: hm-radiance had no floor, so the floors tier was red on it; the ccache attr lands here too.
-tests/radiance.nix attrs 13
 #
 # 0 -> 6: hm-valinor's eval suite: the unit shape, the wrapper argv and its environment, the
 # fragment writer's four claims, the engine's build phases, and the router-off shipment. The

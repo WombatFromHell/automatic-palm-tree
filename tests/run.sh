@@ -250,7 +250,6 @@ rm -rf "$serial"
 # shellwrap is the shipped writeShellApplication text, which writeShellApplication shellchecks;
 # pinned-release builds modules/packages/pinned-release.nix over a stub asset it writes itself;
 # iets-classic builds features/hm-iets/_classic.nix over a stub nix and asserts the PATH layout.
-# polystrata-router runs hm-polystrata's shipped fragment writer over stub run configs and checks the YAML it lands: text assertions cannot see a jq syntax error inside the quoted program.
 # graphics-smoke runs the real Vulkan loader against the mesa the table pins, so the pins are proven to steer driver discovery (and to replace it, not join it) rather than merely to name paths that exist; lavapipe stands in for a GPU, so no hardware is required.
 # configs.nix evaluates one host per process (see its header): forcing the hosts into one eval
 # needs ~4GB, which is over the cap, so they are separate jobs here. support.nix is a fixture library
@@ -283,7 +282,6 @@ wave_jobs=(
   "brave-layout|tests/brave-layout.nix [deb fixture build]|nix build --no-link -f tests/brave-layout.nix"
   "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link -f tests/brave-pin.nix"
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link -f tests/shellwrap.nix"
-  "polystrata-router|tests/polystrata-router.nix [fragment writer smoke]|nix build --no-link -f tests/polystrata-router.nix"
   "inference-router|tests/inference-router.nix [parser contract]|nix build --no-link -f tests/inference-router.nix"
   "inference-runtime|tests/inference-runtime.nix [runtime wrapper smoke]|nix build --no-link -f tests/inference-runtime.nix"
   "graphics-smoke|tests/graphics-smoke.nix [real Vulkan loader]|nix build --no-link -f tests/graphics-smoke.nix"
@@ -418,12 +416,9 @@ fi
 # list below would boot a guest inside a gate whose point is that it only evaluates.
 # tests/mdrender.bats is the other suite this gate never runs: it drives a live server, so it needs
 # the app's own node and cmark-gfm and costs a build. Run it with `bats tests/mdrender.bats`.
-# strata-server.sh is the same shape: which run config it reads, the one field it rewrites (`exe`),
-# what the Terminal is launched with, and what it refuses. Its stub is python3, so no engine and no
-# GPU is touched; the options -> units wiring beside it is tests/strata.nix.
 stub_suites=(tests/bootstrap.bats tests/build-harness.bats tests/njust.bats tests/creds.bats
   tests/creds-sops.bats tests/xilo.bats tests/install.bats tests/install-deploy.bats tests/install-postdeploy.bats tests/install-terraform.bats tests/install-prepare.bats tests/cache-check.bats
-  tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/strata-server.bats tests/brave-verify.bats
+  tests/floors.bats tests/ci.bats tests/nix-eval.bats tests/brave-verify.bats
   tests/brave-drift.bats
   tests/dsh-verify.bats)
 for suite in "${stub_suites[@]}"; do
@@ -439,8 +434,7 @@ done
 # suites must be in stub_suites or out_of_gate_suites; eval suites must be imported
 # by tests/suite.nix or listed in wave_jobs. The entry point and drive-only VM
 # fixture are explicit exceptions. Copied repos without a ledger skip this guard.
-out_of_gate_suites=(tests/terraform.bats tests/vm-check.bats tests/mdrender.bats
-  tests/llama-swap.bats)
+out_of_gate_suites=(tests/terraform.bats tests/vm-check.bats tests/mdrender.bats)
 out_of_gate_eval_suites=(tests/vm-fixture.nix)
 if [ -r tests/suite-ledger.txt ]; then
   while read -r ledgered_suite kind _; do

@@ -63,10 +63,10 @@ in {
   # hm-llamaswap is the switch: a host that does not list it ships no router and no llama-swap.
   testInactiveRouterShipsNoUnitAndNoPackage = {
     expr =
-      (s.hmCfg (s.fixtureHost false ["hm-strata"] {})).systemd.user.services.llama-swap
+      (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).systemd.user.services.llama-swap
       or null
       == null
-      && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-strata"] {})).home.packages "llama-swap";
+      && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).home.packages "llama-swap";
     expected = true;
   };
   # globalTTL is 0, so nothing reclaims VRAM on its own: the router host ships the unload tool,

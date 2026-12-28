@@ -33,11 +33,11 @@ let
   # pin reports a version. Either is the value its derivation uses as `version`.
   lockVersion = n: pins._meta.${n}.version or pins._meta.${n}.rev;
 
-  # Pins whose derivation this suite forces, plus the ones tests/dsh.nix and tests/piweb.nix own.
+  # Pins whose derivation this suite forces, plus the ones tests/dsh.nix owns.
   migrated = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "tmux"];
 
   # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
-  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "polystrata" "dsh"];
+  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "dsh"];
 
   # Brave ships one release as three pins, so every Brave attribute reads the same three names.
   bravePins = ["brave" "brave-checksum" "brave-checksum-asc"];
@@ -56,7 +56,7 @@ let
 in {
   # Every pin moved to .tack, so the route it replaced is gone everywhere: no metadata.json for a
   # metadata reader to find, no update.sh symlink for an updater to move. A feature that gains a
-  # pin gains a pins.toml entry, not a per-feature script. hm-strata's rev-frozen pins are no
+  # pin gains a pins.toml entry, not a per-feature script. Rev-frozen pins are no
   # exception: a base bump is a hand decision (confirm all 5 patches still apply to the new base),
   # never a scripted move.
   testNoFeatureHoldsAMetadataPinOrUpdaterSymlink = {
@@ -92,10 +92,9 @@ in {
   # nests the tree under `$out/source` and hands out that nested path. So `archive.outHash` is the
   # hash of the nested tree and can never equal the flat `narHash` that fetchTree reports: a lock
   # that copied narHash into outHash names a store path whose `source` half does not exist, and the
-  # derivation dies in unpackPhase with "do not know how to unpack". pi-web and dsh are checked by
-  # name -- dsh left this list when it became a fixed release asset rather than a fetched tree, so
-  # only pi-web remains, and a second build-mode pin with a fresh lock would pass this gate while
-  # still pointing at nothing.
+  # derivation dies in unpackPhase with "do not know how to unpack". dsh is now a fixed release
+  # asset, so tmux is the remaining build-mode pin; a second one with a fresh lock would pass this
+  # gate while still pointing at nothing.
   testBuildModePinsRecordTheNestedArchiveTree = {
     expr =
       map
@@ -105,7 +104,7 @@ in {
         nested = a != null && a.outHash != lock.${n}.narHash;
         buildMode = pinsToml.inputs.${n}.fetch_mode or null == "build";
       })
-      ["piweb"];
+      ["tmux"];
     expected = [
       {
         nested = true;
