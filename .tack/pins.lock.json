@@ -18,6 +18,7 @@
     "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.gz",
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pi": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.gz",
+
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
     "polystrata-engine": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz",
     "polystrata-terminal": "github:simplexai-labs/PolyStrata",
@@ -163,9 +164,9 @@
   },
   "nixpkgs-unstable": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1151249+rev-cdaea047fcab9e534ffff5011e32872ec500665d/01a2ac70-9ad0-7882-9511-2b07bb17dcf0/source.tar.gz?rev=cdaea047fcab9e534ffff5011e32872ec500665d&revCount=1151249",
-    "narHash": "sha256-2rvXFYkA23euPm2t5DRYd3QPDFRqZ29gRciOCJCUpuU=",
-    "lastModified": 1798189392
+    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1152056+rev-08188e72276848880a783b2a36619fe3766f3173/01a2b5d2-df45-7e91-aa34-272eaf16c61f/source.tar.gz?rev=08188e72276848880a783b2a36619fe3766f3173&revCount=1152056",
+    "narHash": "sha256-RyqXT19cGiIB62mtaHsO+FqelbvC+LbF0q211xQyCxY=",
+    "lastModified": 1798346827
   },
   "pi": {
     "type": "fixed",
@@ -175,6 +176,7 @@
     "tag": "pi-bolt-v1.7.3",
     "version": "1.7.3"
   },
+
   "piweb": {
     "type": "github",
     "owner": "jmfederico",
@@ -213,16 +215,16 @@
     "type": "github",
     "owner": "AlienTekOrigin",
     "repo": "Pyroclast",
-    "rev": "3cc55e1c82134587f2f32ac517792dfa2aee5b90",
-    "narHash": "sha256-aFxOUcx8M5uFMiGpT7tbedF/HdRvStmYrDv7wvMQpBE=",
-    "lastModified": 1798330761,
+    "rev": "9b79d5a6aa132dce5b7814a54f46c605b8632f60",
+    "narHash": "sha256-hE67Qp3nVTlP1KydyvT1f7QtMrXmBXZHZyDAUb+V+Yo=",
+    "lastModified": 1798381993,
     "archive": {
-      "hash": "sha256-/TQXWogM16b0He27M7IwQ99gfAL/UXgPhW53Dmfhh2Y=",
-      "outHash": "sha256-XfMPMZYDwviYJim8NfkJuxMvDmZ47QR8AJd4GG8pqG4="
+      "hash": "sha256-MamBOc7+2RgyngeIdfa0yHCYCjQWjRmVYRMZMg8JjmA=",
+      "outHash": "sha256-qsyJIUV44iHdRizlFZjk66AGPQ2C0jOHvoyR8ITtQfs="
     },
     "public": true,
-    "tag": "v0.6.22",
-    "version": "0.6.22"
+    "tag": "v0.6.24",
+    "version": "0.6.24"
   },
   "tack": {
     "type": "github",

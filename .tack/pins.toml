@@ -122,32 +122,11 @@ type = "fixed"
 unpack = "tarball"
 tag = "pi-bolt-v{version}"
 
-[inputs.piweb]
-url = "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"
-type = "fetch"
-fetch_mode = "build"
-frozen = "09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"
-
 [inputs.iets]
 url = "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux"
 type = "fixed"
 unpack = "file"
 tag = "v{version}"
-
-[inputs.polystrata-engine]
-url = "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz"
-type = "fixed"
-unpack = "file"
-
-# The Terminal (strata.py CLI + serve/server.py) at the release's own tag, for the API server the
-# router proxies to. Copied into the store and run on nix Python; never compiled. Tag-discovered:
-# v{version}-poly.{build} matches final releases only (rc/hotfix suffixes fail the exact shape),
-# so `tack update polystrata-terminal` moves to the newest final.
-[inputs.polystrata-terminal]
-url = "github:simplexai-labs/PolyStrata"
-type = "fetch"
-tag = "v{version}-poly.{build}"
-frozen = "bb3381bda362cfac82dd15ae5ff791f95672f9ce"
 
 [inputs.therock-nixos]
 url = "github:lithinnon/therock-nixos"
@@ -158,7 +137,7 @@ frozen = "2b58843114047c298284b21a738a7dcdf6317851"
 url = "github:AlienTekOrigin/Pyroclast"
 type = "fetch"
 tag = "v{version}"
-frozen = "3cc55e1c82134587f2f32ac517792dfa2aee5b90"
+frozen = "9b79d5a6aa132dce5b7814a54f46c605b8632f60"
 
 # hm-tmux builds tmux from this tree, so the pin is a source fetch, not a release asset:
 # fetch_mode = "build" keeps the download at build time, so evaluating a config never fetches.
