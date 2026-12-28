@@ -5,7 +5,7 @@ slug: hm-piweb-builds-pi-web-from-the-pinned-commit-an
 title: hm-piweb builds pi-web from the pinned commit and keeps build-time Node, npm and python out of its runtime closure
 created: 2026-11-26T03:39:46Z
 author: josh@methyl-bazzite
-status: accepted
+status: superseded
 scope:
   - tests/piweb.nix
   - .tack/pins.toml
@@ -16,15 +16,17 @@ enforced_by:
   - tests/piweb.nix#testPiWebInstallsChecked
   - tests/piweb.nix#testPiWebNamesItsProgramAndPin
   - tests/piweb.nix#testPiWebRunsOnTheSharedSlimNode
-ratified: ad1d885f912d
-anchor: ee62589d2e62b579d44301b26ad7554ab7dc8187
+ratified: 72e7fd781acb
+anchor: 95728fe0d2176b6e33a18cbc930ff0aa28209477
 verified:
   - by: josh@methyl-bazzite
     at: 2026-11-26T03:41:17Z
   - by: josh@methyl-bazzite
     at: 2026-11-29T05:26:10Z
+  - by: josh@methyl-bazzite
+    at: 2026-12-27T23:54:50Z
 schema: 4
-version: 5
+version: 7
 ---
 
 pi-web publishes `v*` tags, but `version` holds the commit behind the tag and not the tag:

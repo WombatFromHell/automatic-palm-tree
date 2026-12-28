@@ -5,7 +5,7 @@ slug: hm-llama-builds-the-frozen-llama-cpp-pin-on-vulk
 title: hm-llama builds the frozen llama.cpp pin on Vulkan, not nixpkgs' own fetch
 created: 2026-12-06T17:45:36Z
 author: josh@methyl-bazzite
-status: accepted
+status: superseded
 scope:
   - features/hm-llama/**
 constraint: |
@@ -16,7 +16,7 @@ verified:
   - by: josh@methyl-bazzite
     at: 2026-12-06T17:53:04Z
 schema: 4
-version: 3
+version: 4
 ---
 
 Two decisions, both binding on what the server's bytes are:

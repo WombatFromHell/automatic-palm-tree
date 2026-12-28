@@ -5,7 +5,7 @@ slug: refactor-hm-pi-for-the-pinned-pi-bolt-release
 title: Refactor hm-pi for the pinned Pi-Bolt release
 created: 2026-12-27T23:00:52Z
 author: josh@methyl-bazzite
-status: in_progress
+status: open
 scope:
   - features/hm-pi/_package.nix
   - .tack/pins.toml
@@ -19,7 +19,7 @@ criteria_by: creator
 verify: [gate]
 method: tdd
 schema: 4
-version: 5
+version: 8
 ---
 
 Implementation starts only after ADR-3826ddf1fb1f is ratified. Preserve unrelated workspace changes, including the existing piweb and Pyroclast pin edits.

@@ -20,7 +20,7 @@ criteria_by: creator
 verify: [gate]
 method: tdd
 schema: 4
-version: 1
+version: 3
 ---
 
 Implementation waits for human ratification of ADR-c0bc9b60808c. Leave unrelated dead-scope faults untouched.
