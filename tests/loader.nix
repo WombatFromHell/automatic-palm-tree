@@ -88,13 +88,13 @@ in {
   # A package name is on the derivation as `pname`, falling back to `name`.
   testHasPkgMatchesPnameNameMissAndStops = {
     expr = [
-      (s.hasPkg [{ pname = "fish"; }] "fish")
-      (s.hasPkg [{ name = "yt-dlp"; }] "yt-dlp")
-      (s.hasPkg [{ pname = "fish"; }] "yt-dlp")
+      (s.hasPkg [{pname = "fish";}] "fish")
+      (s.hasPkg [{name = "yt-dlp";}] "yt-dlp")
+      (s.hasPkg [{pname = "fish";}] "yt-dlp")
       # A hit must not force the elements after it — the contract that keeps a presence check
       # from evaluating every package in a config. A miss scans the whole list, so absence is
       # asserted elsewhere (tests/configs.nix).
-      (s.hasPkg [{ pname = "fish"; } (throw "later package forced")] "fish")
+      (s.hasPkg [{pname = "fish";} (throw "later package forced")] "fish")
     ];
     expected = [true true false true];
   };
@@ -103,8 +103,11 @@ in {
   # without one say `name`. It is spelled five times across the suites today.
   testPkgNamePrefersPnameThenFallsBack = {
     expr = [
-      (s.pkgName { pname = "fish"; name = "fish-bin"; })
-      (s.pkgName { name = "yt-dlp"; })
+      (s.pkgName {
+        pname = "fish";
+        name = "fish-bin";
+      })
+      (s.pkgName {name = "yt-dlp";})
     ];
     expected = ["fish" "yt-dlp"];
   };
@@ -330,12 +333,31 @@ in {
   # --- hostLib merge semantics --------------------------------------------
   # mergeModules = lib.foldl' mergeAttrs {}, so it takes ONE list of modules.
   testMergeModulesScalarListAndNested = {
-    expr = {
-      a = (hostLib.mergeModules [{ a = 1; } { a = 2; }]).a;
-      l = (hostLib.mergeModules [{ l = [1 2]; } { l = [2 3]; }]).l;
-      n = (hostLib.mergeModules [{ n = { x = 1; y = 2; }; } { n = { y = 3; }; }]).n;
+    expr = let
+      scalar = hostLib.mergeModules [{a = 1;} {a = 2;}];
+      list = hostLib.mergeModules [{l = [1 2];} {l = [2 3];}];
+      nested = hostLib.mergeModules [
+        {
+          n = {
+            x = 1;
+            y = 2;
+          };
+        }
+        {n = {y = 3;};}
+      ];
+    in {
+      inherit (scalar) a;
+      inherit (list) l;
+      inherit (nested) n;
     };
-    expected = { a = 2; l = [1 2 3]; n = { x = 1; y = 3; }; };
+    expected = {
+      a = 2;
+      l = [1 2 3];
+      n = {
+        x = 1;
+        y = 3;
+      };
+    };
   };
   # host-lib treats anything with `_type` as a leaf, so a derivation-shaped value beats attrs.
   testMergeModulesDerivationLeafBeatsAttrs = {
@@ -358,9 +380,7 @@ in {
   # silently dropped, because dropping it makes a home config that quietly lacks a module.
   testMergeHomeForcesStandaloneRecord = {
     expr = {
-      isNixOS = mergeHomeCase.isNixOS;
-      nixosModules = mergeHomeCase.nixosModules;
-      features = mergeHomeCase.features;
+      inherit (mergeHomeCase) isNixOS nixosModules features;
       joshAdmin = mergeHomeCase.users.josh.isAdmin;
     };
     expected = {

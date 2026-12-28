@@ -118,9 +118,9 @@ in {
   # and pair with the wrong automount.
   testUnitNameEscapesDashSpaceAndKeepsPlain = {
     expr = map (p: fs.unitName p.path) [
-      { path = "/mnt/a-b"; }
-      { path = "/mnt/a b"; }
-      { path = "/mnt/a/b"; }
+      {path = "/mnt/a-b";}
+      {path = "/mnt/a b";}
+      {path = "/mnt/a/b";}
     ];
     expected = ["mnt-a\\x2db" "mnt-a\\x20b" "mnt-a-b"];
   };
@@ -178,16 +178,28 @@ in {
     expr = let
       u = unit {} {};
     in {
-      automounts = u.automounts;
+      inherit (u) automounts;
       hasRequires = builtins.head u.mounts ? requires;
       hasAfter = builtins.head u.mounts ? after;
     };
-    expected = { automounts = []; hasRequires = false; hasAfter = false; };
+    expected = {
+      automounts = [];
+      hasRequires = false;
+      hasAfter = false;
+    };
   };
   # automount adds <unit>.automount to the mount's requires and after.
   testAutomountAddsUnitToRequiresAndAfter = {
-    expr = let m = mount {} { what = "/dev/x"; automount = true; }; in { inherit (m) requires after; };
-    expected = { requires = ["mnt-x.automount"]; after = ["mnt-x.automount"]; };
+    expr = let
+      m = mount {} {
+        what = "/dev/x";
+        automount = true;
+      };
+    in {inherit (m) requires after;};
+    expected = {
+      requires = ["mnt-x.automount"];
+      after = ["mnt-x.automount"];
+    };
   };
   # The cycle guard: the automount is a lazy trigger, never a dependent.
   testAutomountWhitelistsKeys = {
@@ -363,13 +375,21 @@ in {
   # A UUID becomes a path component, so anything that would split it or escape the directory is
   # refused at eval rather than reaching mount as a device that names nothing.
   testRecipeUuidShapeAndSpaceThrow = {
-    expr = map
-      (uuid: (builtins.tryEval
-        (fs.mountsFromRecipe {
-          partitions = [
-            { name = "root"; label = "nixos"; inherit uuid; fs = "ext4"; mount = "/"; }
-          ];
-        })."/").success)
+    expr =
+      map
+      (uuid:
+        (builtins.tryEval
+          (fs.mountsFromRecipe {
+            partitions = [
+              {
+                name = "root";
+                label = "nixos";
+                inherit uuid;
+                fs = "ext4";
+                mount = "/";
+              }
+            ];
+          })."/").success)
       ["../../boot" "e7b0 e010"];
     expected = [false false];
   };
