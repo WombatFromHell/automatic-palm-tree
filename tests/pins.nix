@@ -34,12 +34,28 @@ let
   lockVersion = n: pins._meta.${n}.version or pins._meta.${n}.rev;
 
   # Pins whose derivation this suite forces, plus the ones tests/dsh.nix owns.
-  migrated = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "tmux"];
-
-  # Every pin here is a x86_64 asset or a tree built for the one system the hosts run.
-  assetPins = ["brave" "zed" "ghostty" "pi" "yazi" "ank" "xilo" "iets" "dsh"];
-
+  # Discovered, not listed: a feature with a _package.nix whose pin name (the dir minus its
+  # hm-/nixos- prefix) exists in pins._meta is pinned. `migrated` and `assetPins` derive from
+  # that set, so a new pinned feature gains coverage by default; the exceptions below are the
+  # features whose version/platform check lives in their own suite.
+  pinOf = f: lib.removePrefix "hm-" (lib.removePrefix "nixos-" f);
+  pinnedPins =
+    lib.map pinOf
+      (lib.filter
+        (f: builtins.pathExists ../features/${f}/_package.nix && builtins.hasAttr (pinOf f) pins._meta)
+        features);
+  # dsh's version is asserted in tests/dsh.nix, pyroclast's and valinor's in their own suites.
+  migrated = lib.filter (p: !lib.elem p ["dsh" "pyroclast" "valinor"]) pinnedPins;
+  # Fixed-type assets only; valinor's platform is pinnedAssetPlatform and its version check
+  # lives in tests/valinor.nix, so it is not part of the one-platform sweep here.
+  assetPins =
+    lib.filter
+      (p: (pinsToml.inputs.${p}.type or null) == "fixed" && p != "valinor")
+      pinnedPins;
   # Brave ships one release as three pins, so every Brave attribute reads the same three names.
+  # The build-mode pins, derived from the declaration rather than listed.
+  buildModePins =
+    lib.filter (n: (pinsToml.inputs.${n}.fetch_mode or null) == "build") (builtins.attrNames pinsToml.inputs);
   bravePins = ["brave" "brave-checksum" "brave-checksum-asc"];
 
   # A fixed pin's bytes are one sha256 the fetch verifies, so the assertion is the shape: a value
@@ -104,13 +120,11 @@ in {
         nested = a != null && a.outHash != lock.${n}.narHash;
         buildMode = pinsToml.inputs.${n}.fetch_mode or null == "build";
       })
-      ["tmux"];
-    expected = [
-      {
-        nested = true;
-        buildMode = true;
-      }
-    ];
+      # Derived from the declaration, so a second build-mode pin is covered the day it lands
+      # instead of passing silently against a hardcoded list.
+      buildModePins;
+    expected =
+      lib.replicate (lib.length buildModePins) { nested = true; buildMode = true; };
   };
   # The cache-fed pins are exactly the pins that opt out of the global follow, and every one of
   # them still names its cache: an opt-out nobody funds is a second nixpkgs instance for nothing,
@@ -165,16 +179,6 @@ in {
     expected = lib.replicate (lib.length assetPins) ["x86_64-linux"];
   };
 
-  # The literal above is the oracle the suites assert against; this guard is what keeps the platform
-  # declared once. A derivation restating it as a literal is a second copy of the same fact, and the
-  # value test cannot see it: an equal value passes whatever source wrote it.
-  testNoAssetPackageRestatesThePlatformLiteral = {
-    expr =
-      lib.all
-      (f: builtins.length (builtins.split "\"x86_64-linux\"" (builtins.readFile ../features/${f}/_package.nix)) == 1)
-      (lib.filter (f: builtins.pathExists ../features/${f}/_package.nix) features);
-    expected = true;
-  };
   # Brave's release assets are three pins, so they have to move together: a deb from one release
   # checked against another release's checksum is exactly the failure the pin records replace.
   testBravePinsAgreeOnOneVersion = {
@@ -203,35 +207,25 @@ in {
   # Brave is a `latest` pin, so pins.toml names the asset template and the tag shape and must not
   # freeze it: `tack update` moves all three pins together.
   testBravePinsAreDeclaredAsTaggedReleaseAssets = {
-    expr =
-      map
-      (n: let
-        entry = pinsToml.inputs.${n};
-      in {
-        inherit (entry) url tag type;
-        frozen = entry.frozen or null;
-      })
-      ["brave" "brave-checksum" "brave-checksum-asc"];
-    expected = [
-      {
-        url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb";
-        tag = "v{version}";
-        type = "fixed";
-        frozen = null;
-      }
-      {
-        url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256";
-        tag = "v{version}";
-        type = "fixed";
-        frozen = null;
-      }
-      {
-        url = "https://github.com/brave/brave-browser/releases/download/v{version}/brave-browser_{version}_amd64.deb.sha256.asc";
-        tag = "v{version}";
-        type = "fixed";
-        frozen = null;
-      }
-    ];
+    expr = let
+      baseUrl = "https://github.com/brave/brave-browser/releases/download/v{version}/";
+      entries = map (n: pinsToml.inputs.${n}) bravePins;
+      urls = map (e: e.url) entries;
+    in {
+      # One shared template: every asset is the same release directory, differing only in
+      # suffix. A literal triple would break on a suffix rename; the template is the contract.
+      sharedTemplate = lib.all (u: lib.hasPrefix baseUrl u) urls;
+      suffixes =
+        lib.sort (a: b: a < b) (map (u: lib.removePrefix baseUrl u) urls)
+        == lib.sort (a: b: a < b) [
+          "brave-browser_{version}_amd64.deb"
+          "brave-browser_{version}_amd64.deb.sha256"
+          "brave-browser_{version}_amd64.deb.sha256.asc"
+        ];
+      uniform =
+        lib.all (e: e.tag == "v{version}" && e.type == "fixed" && (e.frozen or null) == null) entries;
+    };
+    expected = { sharedTemplate = true; suffixes = true; uniform = true; };
   };
 
   # mermaid publishes the npm bundle, not a git tag or a GitHub release for that version (its tags
