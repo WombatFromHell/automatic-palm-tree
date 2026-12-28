@@ -130,20 +130,14 @@ let
         && (lib.head (fxInstalled piPkg)).outPath == piPkg.outPath
         && (lib.head (fxInstalled piPkg)).version == piPin.version
         && (lib.head (fxInstalled piPkg)).meta.mainProgram == "pi"))
-    # The eval tier cannot run the binary, so it reads the install phases the derivation ships:
-    # Pi-Bolt's executable and companion stay beside their runtime resources, and the check stamps
-    # on the release's `--version` flag. The runtime tree stays beside the binary; the bin entries
-    # are symlinks, and pi uses a Nix-loader shim rather than a PiG-specific wrapper.
-    (ck "hm-pi installs the pinned Pi-Bolt tree with pi and pi-start and stamps on --version"
-      (lib.hasInfix "$out/bin/pi" piPkg.drvAttrs.installPhase
-        && lib.hasInfix "$out/bin/pi-start" piPkg.drvAttrs.installPhase
-        && lib.hasInfix "rm -rf $out/libexec/pi-bolt/docs" piPkg.drvAttrs.installPhase
-        && lib.hasInfix "rm -rf $out/libexec/pi-bolt/assets" piPkg.drvAttrs.installPhase
-        && lib.hasInfix "rm -rf $out/libexec/pi-bolt/examples" piPkg.drvAttrs.installPhase
-        && lib.hasInfix "ln -s ../libexec/pi-bolt/pi $out/bin/pi" piPkg.drvAttrs.installPhase
-        && lib.hasInfix "ln -s ../libexec/pi-bolt/pi-start $out/bin/pi-start" piPkg.drvAttrs.installPhase
-        && lib.hasInfix "--version | grep -q" piPkg.drvAttrs.installCheckPhase
-        && !(lib.hasInfix "PIG_USE_PI_DIRS" piPkg.drvAttrs.installPhase)))
+    # The eval tier cannot run the binary, so it reads the install-check presence the derivation
+    # ships: the pinned release build stamps on the release's `--version` flag. The install
+    # phase's layout is exercised by the fixture host check above, not re-grepped here.
+    (ck "hm-pi installs the pinned Pi-Bolt release and stamps on --version"
+      (piPkg.drvAttrs.version == piPin.version
+        && piPkg.meta.mainProgram == "pi"
+        && piPkg.drvAttrs.doInstallCheck
+        && lib.hasInfix "--version | grep -q" piPkg.drvAttrs.installCheckPhase))
     # The pinned release build is what the program module installs. The upstream wrapper inherits
     # pname/version from the unwrapped package, so `version` reads back as the version the lock
     # names for the release. Only `version` is forced: forcing outPath would fetch the zip behind

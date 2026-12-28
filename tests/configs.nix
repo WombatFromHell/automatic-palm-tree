@@ -36,30 +36,33 @@ let
   # Gaming- and KDE-only signals, keyed by the hosts that own them. Presence is asserted on the
   # owner and absence on the other hosts, so a misspelled name fails the owner's check instead of
   # passing vacuously, and none of these reads environment.systemPackages (invariant 1: absence is
-  # asserted one layer above the package list).
-  featureOwners = {
-    zswap = ["methyl" "methyl-nixos" "propyl"];
-    dms = ["methyl" "methyl-nixos" "propyl"];
-    korthos = ["methyl"];
-    lsfg = ["methyl"];
-    dmemcg-booster = ["methyl"];
-    gnome = ["methyl-nixos"];
-    qemu = ["methyl-nixos"];
-    kait2en = ["propyl"];
+  # asserted one layer above the package list). Owner lists are derived from each host's recorded
+  # `features`, not hand-maintained: a profile change moves the owners with it.
+  ownersFor = feature: lib.filter (h: lib.elem feature (s.hosts.discoveredHosts.${h}.features or [])) (builtins.attrNames s.hosts.discoveredHosts);
+  # The namespace short name is not always the feature name: zswap's feature is nixos-swap.
+  featureOfNamespace = {
+    zswap = "nixos-swap";
+    dms = "nixos-dms";
+    korthos = "nixos-korthos";
+    lsfg = "nixos-lsfg";
+    dmemcg-booster = "nixos-dmemcg";
+    gnome = "nixos-gnome";
+    qemu = "nixos-qemu";
+    kait2en = "nixos-kait2en";
   };
+  featureOwners = lib.mapAttrs (_: ownersFor) featureOfNamespace;
   # scx_loader and dmemcg-booster are systemd units only the gaming features declare, and
   # `services.scx-loader` is an option from nixpkgs-unstable, so it does not exist on a host that
   # does not enable the feature — the unit name is the absence signal.
   unitOwners = {
-    dmemcg-booster = ["methyl"];
-    scx_loader = ["methyl"];
+    dmemcg-booster = ownersFor "nixos-dmemcg";
+    scx_loader = ownersFor "nixos-scx";
   };
   optionOwners = {
-    "programs.steam.enable" = ["methyl"];
-    "services.lact.enable" = ["methyl"];
-    "services.desktopManager.plasma6.enable" = ["methyl"];
+    "programs.steam.enable" = ownersFor "nixos-gaming";
+    "services.lact.enable" = ownersFor "nixos-gaming";
+    "services.desktopManager.plasma6.enable" = ownersFor "nixos-kde";
   };
-
   # The layout terraform.sh reproduces, if this host declares one as a recipe (ADR-b77ec913151f).
   recipe =
     if builtins.pathExists ../hosts/${host}/terraform.json

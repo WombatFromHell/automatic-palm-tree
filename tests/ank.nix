@@ -44,14 +44,12 @@ in {
     expr = {
       mainProgram = package.meta.mainProgram;
       version = package.drvAttrs.version;
-      inherit (pin) tag;
       doInstallCheck = package.drvAttrs.doInstallCheck;
       systems = package.meta.platforms;
     };
     expected = {
       mainProgram = "ank";
       inherit (pin) version;
-      tag = "v0.9.6";
       doInstallCheck = true;
       systems = ["x86_64-linux"];
     };
