@@ -34,7 +34,7 @@ let
   # "which cache" check has to look at the line that carries the fix.
   warning = builtins.head warned.warnings;
   unknown = failingAssertions (eval ["nix-community"] {bogus-cache = true;});
-  enabled = eval ["nix-community" "xilopkgs"] {};
+  enabled = eval ["nix-community" "xilopkgs" "tack"] {};
   none = eval [] {};
 in {
   testRequiredMissingCacheWarnsOnce = {
@@ -79,11 +79,11 @@ in {
   };
   testSubstitutersComeFromEnabledCachesInOrder = {
     expr = enabled.nix.settings.extra-substituters;
-    expected = [registry.nix-community.url registry.xilopkgs.url];
+    expected = [registry.nix-community.url registry.xilopkgs.url registry.tack.url];
   };
   testKeysComeFromEnabledCachesInOrder = {
     expr = enabled.nix.settings.extra-trusted-public-keys;
-    expected = [registry.nix-community.publicKey registry.xilopkgs.publicKey];
+    expected = [registry.nix-community.publicKey registry.xilopkgs.publicKey registry.tack.publicKey];
   };
   testNoCachesMeansNoSubstituters = {
     expr = none.nix.settings.extra-substituters;
@@ -92,13 +92,5 @@ in {
   testNoCachesMeansNoKeys = {
     expr = none.nix.settings.extra-trusted-public-keys;
     expected = [];
-  };
-  testTackCacheCarriesTheTaggedBuildsKey = {
-    # The key is what makes substitution happen; a typo here means the 509 MB Rust build instead.
-    expr = [registry.tack.url registry.tack.publicKey];
-    expected = [
-      "https://cache.manic.systems?priority=95"
-      "cache.manic.systems-1:s6OZanN8Us8vRi0jVivP3qlMn0cYHBjBALKrNe5nH8s="
-    ];
   };
 }

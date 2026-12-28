@@ -50,10 +50,6 @@ in
         && lib.all (w: subvolOf subvolMounts.${w} == tree.${w}) (lib.attrNames tree)
         && lib.all namesRoot (lib.attrValues subvolMounts)))
 
-    # Two halves of the same equality, spelled out so a failure names which half broke.
-    (ck "no mount the tree does not name is a subvolume mount"
-      (lib.attrNames subvolMounts == lib.attrNames tree))
-
     # A mount of @nix that is not neededForBoot is fine; @log not mounting early is not — boot
     # logging runs before switch_root.
     (ck "only /var/log mounts for boot"

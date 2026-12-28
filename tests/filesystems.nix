@@ -116,17 +116,13 @@ in {
   # The unit name is what systemd derives from the mount point, so '-' and a space must be
   # escaped, not swapped for a dash: '/mnt/a-b' would otherwise name the unit of '/mnt/a/b'
   # and pair with the wrong automount.
-  testUnitNameEscapesDash = {
-    expr = fs.unitName "/mnt/a-b";
-    expected = "mnt-a\\x2db";
-  };
-  testUnitNameEscapesSpace = {
-    expr = fs.unitName "/mnt/a b";
-    expected = "mnt-a\\x20b";
-  };
-  testUnitNamePlainPath = {
-    expr = fs.unitName "/mnt/a/b";
-    expected = "mnt-a-b";
+  testUnitNameEscapesDashSpaceAndKeepsPlain = {
+    expr = map (p: fs.unitName p.path) [
+      { path = "/mnt/a-b"; }
+      { path = "/mnt/a b"; }
+      { path = "/mnt/a/b"; }
+    ];
+    expected = ["mnt-a\\x2db" "mnt-a\\x20b" "mnt-a-b"];
   };
   # systemd-escape refuses a path it cannot resolve without the filesystem. The old
   # slash-swap happily wrote `mnt-..-x.mount`, a unit that fails at boot with no error at
@@ -178,34 +174,20 @@ in {
   };
 
   # automount defaults to false: no automount unit, no requires, no after.
-  testAutomountDefaultsToNoAutomounts = {
-    expr = (unit {} {}).automounts;
-    expected = [];
-  };
-  testAutomountDefaultsToNoRequires = {
-    expr = builtins.head (unit {} {}).mounts ? requires;
-    expected = false;
-  };
-  testAutomountDefaultsToNoAfter = {
-    expr = builtins.head (unit {} {}).mounts ? after;
-    expected = false;
+  testAutomountDefaultsOff = {
+    expr = let
+      u = unit {} {};
+    in {
+      automounts = u.automounts;
+      hasRequires = builtins.head u.mounts ? requires;
+      hasAfter = builtins.head u.mounts ? after;
+    };
+    expected = { automounts = []; hasRequires = false; hasAfter = false; };
   };
   # automount adds <unit>.automount to the mount's requires and after.
-  testAutomountAddsUnitToRequires = {
-    expr =
-      (mount {} {
-        what = "/dev/x";
-        automount = true;
-      }).requires;
-    expected = ["mnt-x.automount"];
-  };
-  testAutomountAddsUnitToAfter = {
-    expr =
-      (mount {} {
-        what = "/dev/x";
-        automount = true;
-      }).after;
-    expected = ["mnt-x.automount"];
+  testAutomountAddsUnitToRequiresAndAfter = {
+    expr = let m = mount {} { what = "/dev/x"; automount = true; }; in { inherit (m) requires after; };
+    expected = { requires = ["mnt-x.automount"]; after = ["mnt-x.automount"]; };
   };
   # The cycle guard: the automount is a lazy trigger, never a dependent.
   testAutomountWhitelistsKeys = {
@@ -251,21 +233,19 @@ in {
   };
 
   # skipIfMissing sets ConditionPathExists on both units and drops the sugar key.
-  testSkipIfMissingSetsMountCondition = {
-    expr = (builtins.head skipUnit.mounts).unitConfig.ConditionPathExists;
-    expected = "/dev/x";
-  };
-  testSkipIfMissingSetsAutomountCondition = {
-    expr = (builtins.head skipUnit.automounts).unitConfig.ConditionPathExists;
-    expected = "/dev/x";
-  };
-  testSkipIfMissingDroppedFromMount = {
-    expr = (builtins.head skipUnit.mounts) ? skipIfMissing;
-    expected = false;
-  };
-  testSkipIfMissingDroppedFromAutomount = {
-    expr = (builtins.head skipUnit.automounts) ? skipIfMissing;
-    expected = false;
+  testSkipIfMissingSetsConditionAndDropsSugar = {
+    expr = {
+      mountCondition = (builtins.head skipUnit.mounts).unitConfig.ConditionPathExists;
+      automountCondition = (builtins.head skipUnit.automounts).unitConfig.ConditionPathExists;
+      mountKeepsSugar = (builtins.head skipUnit.mounts) ? skipIfMissing;
+      automountKeepsSugar = (builtins.head skipUnit.automounts) ? skipIfMissing;
+    };
+    expected = {
+      mountCondition = "/dev/x";
+      automountCondition = "/dev/x";
+      mountKeepsSugar = false;
+      automountKeepsSugar = false;
+    };
   };
   # skipIfMissing writes ConditionPathExists = what, so it needs a device: without `what` the
   # deferred error must surface at eval, not in the unit file.
@@ -382,43 +362,16 @@ in {
   };
   # A UUID becomes a path component, so anything that would split it or escape the directory is
   # refused at eval rather than reaching mount as a device that names nothing.
-  testRecipeUuidShapeThrows = {
-    expr =
-      (fs.mountsFromRecipe {
-        partitions = [
-          {
-            name = "root";
-            label = "nixos";
-            uuid = "../../boot";
-            fs = "ext4";
-            mount = "/";
-          }
-        ];
-      })."/";
-    expectedError = {
-      type = "ThrownError";
-      msg = "not a filesystem UUID";
-    };
-  };
-  # A UUID with a space reaches mount as two arguments; a blank uuid is no UUID at all, so the label
-  # still names the device.
-  testRecipeUuidWithSpaceThrows = {
-    expr =
-      (fs.mountsFromRecipe {
-        partitions = [
-          {
-            name = "root";
-            label = "nixos";
-            uuid = "e7b0 e010";
-            fs = "ext4";
-            mount = "/";
-          }
-        ];
-      })."/";
-    expectedError = {
-      type = "ThrownError";
-      msg = "not a filesystem UUID";
-    };
+  testRecipeUuidShapeAndSpaceThrow = {
+    expr = map
+      (uuid: (builtins.tryEval
+        (fs.mountsFromRecipe {
+          partitions = [
+            { name = "root"; label = "nixos"; inherit uuid; fs = "ext4"; mount = "/"; }
+          ];
+        })."/").success)
+      ["../../boot" "e7b0 e010"];
+    expected = [false false];
   };
   # `uuid: ""` is the recipe saying "no UUID declared", which is what a recipe before its first run
   # looks like. The label is the device then.

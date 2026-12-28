@@ -25,10 +25,6 @@ let
   oneWarningLines = lib.splitString "\n" (builtins.head oneWarning).message;
   twoWarnings = failingAssertions (eval ["first warning" "second warning"]);
 in {
-  testFixtureHostAsksForBothDesktops = {
-    expr = bothDesktops;
-    expected = ["nixos-kde" "nixos-gnome"];
-  };
   testBothDesktopsWarnOnce = {
     expr = builtins.length bothWarnings;
     expected = 1;

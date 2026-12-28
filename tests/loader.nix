@@ -86,38 +86,27 @@ let
 in {
   # --- support.nix helpers ------------------------------------------------
   # A package name is on the derivation as `pname`, falling back to `name`.
-  testHasPkgMatchesPname = {
-    expr = s.hasPkg [{pname = "fish";}] "fish";
-    expected = true;
-  };
-  testHasPkgMatchesName = {
-    expr = s.hasPkg [{name = "yt-dlp";}] "yt-dlp";
-    expected = true;
-  };
-  testHasPkgMissIsAMiss = {
-    expr = s.hasPkg [{pname = "fish";}] "yt-dlp";
-    expected = false;
-  };
-  # A hit must not force the elements after it — the contract that keeps a presence check from
-  # evaluating every package in a config. A miss scans the whole list, so absence is asserted
-  # elsewhere (tests/configs.nix).
-  testHasPkgStopsAtTheFirstMatch = {
-    expr = s.hasPkg [{pname = "fish";} (throw "later package forced")] "fish";
-    expected = true;
+  testHasPkgMatchesPnameNameMissAndStops = {
+    expr = [
+      (s.hasPkg [{ pname = "fish"; }] "fish")
+      (s.hasPkg [{ name = "yt-dlp"; }] "yt-dlp")
+      (s.hasPkg [{ pname = "fish"; }] "yt-dlp")
+      # A hit must not force the elements after it — the contract that keeps a presence check
+      # from evaluating every package in a config. A miss scans the whole list, so absence is
+      # asserted elsewhere (tests/configs.nix).
+      (s.hasPkg [{ pname = "fish"; } (throw "later package forced")] "fish")
+    ];
+    expected = [true true false true];
   };
 
   # The name rule every package helper shares: the derivation says `pname`, and packages built
   # without one say `name`. It is spelled five times across the suites today.
-  testPkgNamePrefersPname = {
-    expr = s.pkgName {
-      pname = "fish";
-      name = "fish-bin";
-    };
-    expected = "fish";
-  };
-  testPkgNameFallsBackToName = {
-    expr = s.pkgName {name = "yt-dlp";};
-    expected = "yt-dlp";
+  testPkgNamePrefersPnameThenFallsBack = {
+    expr = [
+      (s.pkgName { pname = "fish"; name = "fish-bin"; })
+      (s.pkgName { name = "yt-dlp"; })
+    ];
+    expected = ["fish" "yt-dlp"];
   };
 
   # --- feature discovery --------------------------------------------------
@@ -340,29 +329,13 @@ in {
 
   # --- hostLib merge semantics --------------------------------------------
   # mergeModules = lib.foldl' mergeAttrs {}, so it takes ONE list of modules.
-  testMergeModulesLaterScalarWins = {
-    expr = (hostLib.mergeModules [{a = 1;} {a = 2;}]).a;
-    expected = 2;
-  };
-  testMergeModulesUnionsAndDedupesLists = {
-    expr = (hostLib.mergeModules [{l = [1 2];} {l = [2 3];}]).l;
-    expected = [1 2 3];
-  };
-  testMergeModulesDeepMergesNestedAttrsets = {
-    expr =
-      (hostLib.mergeModules [
-        {
-          n = {
-            x = 1;
-            y = 2;
-          };
-        }
-        {n = {y = 3;};}
-      ]).n;
-    expected = {
-      x = 1;
-      y = 3;
+  testMergeModulesScalarListAndNested = {
+    expr = {
+      a = (hostLib.mergeModules [{ a = 1; } { a = 2; }]).a;
+      l = (hostLib.mergeModules [{ l = [1 2]; } { l = [2 3]; }]).l;
+      n = (hostLib.mergeModules [{ n = { x = 1; y = 2; }; } { n = { y = 3; }; }]).n;
     };
+    expected = { a = 2; l = [1 2 3]; n = { x = 1; y = 3; }; };
   };
   # host-lib treats anything with `_type` as a leaf, so a derivation-shaped value beats attrs.
   testMergeModulesDerivationLeafBeatsAttrs = {
@@ -383,21 +356,19 @@ in {
   # --- mergeHome: the footgun that turns a profile into a standalone host --
   # A home-only feature list survives untouched; a `nixos-` one is rejected rather than
   # silently dropped, because dropping it makes a home config that quietly lacks a module.
-  testMergeHomeForcesAStandaloneHostRecord = {
-    expr = mergeHomeCase.isNixOS;
-    expected = false;
-  };
-  testMergeHomeDropsNixosModules = {
-    expr = mergeHomeCase.nixosModules;
-    expected = [];
-  };
-  testMergeHomeKeepsHomeFeatureList = {
-    expr = mergeHomeCase.features;
-    expected = ["hm-base" "hm-tmux"];
-  };
-  testMergeHomeClearsAdmin = {
-    expr = mergeHomeCase.users.josh.isAdmin;
-    expected = false;
+  testMergeHomeForcesStandaloneRecord = {
+    expr = {
+      isNixOS = mergeHomeCase.isNixOS;
+      nixosModules = mergeHomeCase.nixosModules;
+      features = mergeHomeCase.features;
+      joshAdmin = mergeHomeCase.users.josh.isAdmin;
+    };
+    expected = {
+      isNixOS = false;
+      nixosModules = [];
+      features = ["hm-base" "hm-tmux"];
+      joshAdmin = false;
+    };
   };
   testMergeHomeRejectsANixosFeature = {
     expr = hostLib.mergeHome [{features = ["nixos-kde" "hm-base"];}];
