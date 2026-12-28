@@ -4,9 +4,9 @@
 # over stub config dirs. The writer seam is what proves .yaml is first-class and .json a backup, that
 # a stem present as both is rejected instead of guessed, that an invalid document is skipped while the
 # rest still route, and that the rendered fragment is still JSON text (which llama-swap reads).
-{ ... }: let
+let
   s = import ./support.nix;
-  inherit (s) lib pkgs;
+  inherit (s) pkgs;
   python = pkgs.python3.withPackages (ps: [ps.pyyaml]);
 
   # The writers are read straight off the feature options (mkRouterConfig exports them), so this
@@ -16,7 +16,7 @@
   });
   pyroclastCfg = s.hmCfg (s.fixtureHost false ["hm-pyroclast" "hm-llamaswap"] {
     pyroclast.router.enable = true;
-    pyroclast.extraServeArgs = [ "--ctx" "32768" ];
+    pyroclast.extraServeArgs = ["--ctx" "32768"];
   });
   # Both features contribute to the same hm-llamaswap router, so both fragments land in one dir.
   llamaswapDir = valinorCfg.features.llamaswap.fragmentDir;
