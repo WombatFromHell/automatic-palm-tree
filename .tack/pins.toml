@@ -117,10 +117,10 @@ type = "fixed"
 unpack = "file"
 
 [inputs.pi]
-url = "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz"
+url = "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.gz"
 type = "fixed"
 unpack = "tarball"
-tag = "v{version}"
+tag = "pi-bolt-v{version}"
 
 [inputs.piweb]
 url = "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3"

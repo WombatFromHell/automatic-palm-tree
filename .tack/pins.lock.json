@@ -17,7 +17,7 @@
     "nix-cachyos-kernel": "github:xddxdd/nix-cachyos-kernel/release",
     "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.gz",
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
-    "pi": "https://github.com/MichaelKinsy/PiG/releases/download/{tag}/pig-{version}-linux-amd64.tar.gz",
+    "pi": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.gz",
     "piweb": "github:jmfederico/pi-web?rev=09d6e5fbb342f22f9abb32d18e83a2953ebd01d3",
     "polystrata-engine": "https://github.com/simplexai-labs/PolyStrata/releases/download/v0.2.20-poly.15/strata-poly-linux-x64-hip-rdna4-deecbf6bd284aef4.tar.gz",
     "polystrata-terminal": "github:simplexai-labs/PolyStrata",
@@ -169,11 +169,11 @@
   },
   "pi": {
     "type": "fixed",
-    "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.9.6/pig-0.9.6-linux-amd64.tar.gz",
-    "sha256": "sha256-H5S4y6iMulHLYg4HdIK8ldglg4d9UtEjbyARKg6zikI=",
+    "url": "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.3/pi-bolt-linux-x64.tar.gz",
+    "sha256": "sha256-rQGX11kWsuJuj6agCVHT821NghrzP3FMN3kreE7GmmU=",
     "unpack": "tarball",
-    "tag": "v0.9.6",
-    "version": "0.9.6"
+    "tag": "pi-bolt-v1.7.3",
+    "version": "1.7.3"
   },
   "piweb": {
     "type": "github",
