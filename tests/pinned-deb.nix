@@ -49,7 +49,11 @@ let
       mkdir -p pkg/DEBIAN pkg/usr/lib/tool/runtime/grammars pkg/usr/lib/tool/runtime/queries/rust
       printf 'Package: tool\nVersion: 1.2.3-1\nArchitecture: amd64\nMaintainer: fixture <fixture@example.test>\nDescription: fixture .deb for the pinned-deb guard\n' > pkg/DEBIAN/control
       cp tool pkg/usr/lib/tool/tool
-      printf 'ELF stub\n' > pkg/usr/lib/tool/runtime/grammars/rust.so
+      # A real C++ shared library, not a text stub: it NEEDs libstdc++.so.6, so the helper's
+      # runtime rpath patch has something real to prove, and the layout asserts the rpath landed.
+      $CC -x c++ -shared -fPIC -o pkg/usr/lib/tool/runtime/grammars/rust.so - <<'EOF'
+      extern "C" int tree_sitter_rust(void) { return 0; }
+      EOF
       printf '(source)\n' > pkg/usr/lib/tool/runtime/queries/rust/highlights.scm
       ${pkgs.dpkg}/bin/dpkg-deb --build pkg $out
     '';
@@ -102,6 +106,9 @@ in
     test -x "${debPkg}/lib/tool/tool"
     test ! -e "${debPkg}/tool"
     test -e "${debPkg}/lib/tool/runtime/grammars/rust.so"
+    # The grammar is a real C++ library that NEEDs libstdc++, and the helper gave it the
+    # binary's rpath — the exact value the prebuilt-elf contract computes for this build.
+    test "$(patchelf --print-rpath "${debPkg}/lib/tool/runtime/grammars/rust.so")" = "${builtElf.rpath}"
     test -e "${debPkg}/lib/tool/runtime/queries/rust/highlights.scm"
 
     # The ELF is rewritten: the interpreter is the pinned cc's dynamic linker, not the host's

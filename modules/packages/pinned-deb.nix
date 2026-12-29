@@ -88,6 +88,13 @@ in
       patchelf --set-interpreter "${elf.linker}" --set-rpath "${elf.rpath}" \
         "$out/lib/${pname}/${lib.baseNameOf binary}"
 
+      # Grammar .so files in the runtime tree may link against libstdc++ and need the same rpath
+      # as the binary, otherwise dlopen resolves against the system libs and fails.
+      ${lib.optionalString (runtime != null) ''
+        find "$out/lib/${pname}/${lib.baseNameOf runtime}" -name '*.so' -exec \
+          patchelf --set-rpath "${elf.rpath}" {} \;
+      ''}
+
       for name in ${lib.concatStringsSep " " names}; do
         makeWrapper "$out/lib/${pname}/${lib.baseNameOf binary}" "$out/bin/$name" \
           ${lib.concatStringsSep " " (lib.mapAttrsToList (k: v: "--set ${k} ${v}") env)}

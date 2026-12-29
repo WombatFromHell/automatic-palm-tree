@@ -50,6 +50,11 @@ in
     # proves the grammars dlopen and the highlight queries load from the runtime we install.
     extraCheck = ''
       export HOME="$TMPDIR"
-      "$out/bin/ms" --health rust | grep -q parser
+      # --health exits 0 even when a parser is unavailable, so the proof is the text: the
+      # parser line must say loaded, not merely contain the word parser.
+      "$out/bin/ms" --health rust | grep -q "parser.*loaded"
+      # yaml.so NEEDs libstdc++: without the runtime rpath it cannot dlopen and the parser
+      # is unavailable — the regression this check exists for.
+      "$out/bin/ms" --health yaml | grep -q "parser.*loaded"
     '';
   }
