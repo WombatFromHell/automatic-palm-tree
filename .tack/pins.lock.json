@@ -13,12 +13,13 @@
     "iets": "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux",
     "kait2en": "github:kaiT2en/KaiT2en-NixOS",
     "mermaid": "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js",
+    "mitos": "https://github.com/mitos-editor/mitos/releases/download/v{version}/mitos_{version}-1_amd64.deb",
     "niri-spicy": "github:WombatFromHell/niri-spicy-builder",
     "nix-cachyos-kernel": "github:xddxdd/nix-cachyos-kernel/release",
     "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.gz",
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pi": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.gz",
-    "pyroclast": "github:AlienTekOrigin/Pyroclast?rev=7c87ef60536dbb40c87decc69b3fa137e7b7f562",
+    "pyroclast": "github:AlienTekOrigin/Pyroclast?rev=16de69f131511e5d229848cda6def053541f85ae",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos",
     "tmux": "github:tmux/tmux?rev=f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05",
@@ -134,6 +135,14 @@
     "sha256": "sha256-qN/JMIok1WFVMIAJNqSDc5F0bJwNknGk9un8bkX3628=",
     "unpack": "file"
   },
+  "mitos": {
+    "type": "fixed",
+    "url": "https://github.com/mitos-editor/mitos/releases/download/v0.4.0/mitos_0.4.0-1_amd64.deb",
+    "sha256": "sha256-X2uhS5uhNwvhGIu14loxZBS6rejrKP9Ew0WJe1p0tto=",
+    "unpack": "file",
+    "tag": "v0.4.0",
+    "version": "0.4.0"
+  },
   "niri-spicy": {
     "type": "github",
     "owner": "WombatFromHell",
@@ -176,12 +185,12 @@
     "type": "github",
     "owner": "AlienTekOrigin",
     "repo": "Pyroclast",
-    "rev": "7c87ef60536dbb40c87decc69b3fa137e7b7f562",
-    "narHash": "sha256-HgwfY9OKIrfa7YSAr/1GP/M5K8dc3pW08e876RjXfA0=",
-    "lastModified": 1798503421,
+    "rev": "16de69f131511e5d229848cda6def053541f85ae",
+    "narHash": "sha256-RNrdLoteCHnmaAmbLTkZzlH+QFlfzKgJtvLgp5MoP0c=",
+    "lastModified": 1798567137,
     "archive": {
-      "hash": "sha256-Lp2Irn/HZPTcLzRojIChSoXSp3FxVCuZaypbcCufEn4=",
-      "outHash": "sha256-F++Lv6y7uEF++Qt30iOf37EslGPvgILgUapavG7NC3M="
+      "hash": "sha256-uxK+tAPMLU9xhv39siBGwvOFvIOqhY1dIzKDHR2cNQM=",
+      "outHash": "sha256-fNTs2zTIW30DjmZuOFMxlLYerrrMNhwm70EJ0mggGJs="
     },
     "public": true
   },

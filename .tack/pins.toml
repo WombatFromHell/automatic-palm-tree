@@ -134,9 +134,9 @@ type = "fetch"
 frozen = "2b58843114047c298284b21a738a7dcdf6317851"
 
 [inputs.pyroclast]
-url = "github:AlienTekOrigin/Pyroclast?rev=7c87ef60536dbb40c87decc69b3fa137e7b7f562"
+url = "github:AlienTekOrigin/Pyroclast?rev=16de69f131511e5d229848cda6def053541f85ae"
 type = "fetch"
-frozen = "7c87ef60536dbb40c87decc69b3fa137e7b7f562"
+frozen = "16de69f131511e5d229848cda6def053541f85ae"
 
 # hm-tmux builds tmux from this tree, so the pin is a source fetch, not a release asset:
 # fetch_mode = "build" keeps the download at build time, so evaluating a config never fetches.
@@ -157,6 +157,20 @@ tag = "v{version}"
 
 [inputs.valinor-checksum]
 url = "https://github.com/chaples55/valinor-llm/releases/download/v{version}/valinor-linux-x64-hip.tar.gz.sha256"
+type = "fixed"
+unpack = "file"
+tag = "v{version}"
+
+# The fork's release deb, not a source tree: the tag names the release and the lock's sha256 is
+# the deb's bytes, so url plus hash is the whole identity of what ships — v0.4.0 is commit
+# 29835757dbf9b1ae72c17a37fd2be61fcb5655b6. unpack = "file" keeps the download as the deb
+# itself; the pinned-deb derivation unpacks it (the features/hm-mitos shape). The literal -1 is
+# the deb revision — a future packaging bump (0.5.0-2) 404s that tag and tack will not advance;
+# fix the template then. The v0.4.0 line begins the semver track: nightly-* and
+# mitos-plugin-v* tags do not match v{version}, and discovery takes the first tag whose asset
+# is actually served (v0.2.0 has none).
+[inputs.mitos]
+url = "https://github.com/mitos-editor/mitos/releases/download/v{version}/mitos_{version}-1_amd64.deb"
 type = "fixed"
 unpack = "file"
 tag = "v{version}"
