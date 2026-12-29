@@ -26,7 +26,7 @@
       cachix
       curl
       git
-      helix
+      neovim
       python3
       wget
     ]

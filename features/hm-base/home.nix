@@ -27,7 +27,6 @@
       btdu
       duperemove
       fish
-      helix
       ncdu
       squashfuse
     ]
