@@ -4,8 +4,10 @@
 # attribute rather than a separate file. Nothing here builds a real package: the exceptions are
 # tests/appdir.nix, which builds a synthetic AppDir fixture and downloads nothing,
 # tests/shellwrap.nix, which builds the two writeShellApplication wrappers so nixpkgs' shellcheck
-# runs on the text that ships, and tests/pinned-release.nix, which
-# builds modules/packages/pinned-release.nix over a stub asset this file writes.
+# runs on the text that ships, tests/pinned-release.nix builds
+# modules/packages/pinned-release.nix over a stub asset this file writes, and
+# tests/pinned-deb.nix builds modules/packages/pinned-deb.nix over a stub .deb (a dpkg-deb
+# build of a compiled stub tree this file writes).
 #
 # The drive tier -- tests/terraform.bats on real filesystems and the VM fixture host -- is NOT run by
 # default: `tests/run.sh --drive` runs it, and config.yml declares it as drivegate so it only runs
@@ -278,6 +280,7 @@ wave_jobs=(
   "appdir|tests/appdir.nix [fixture build]|nix build --no-link -f tests/appdir.nix"
   "dsh-appdir|tests/dsh-appdir.nix [fixture build]|nix build --no-link -f tests/dsh-appdir.nix"
   "pinned-release|tests/pinned-release.nix [fixture build]|nix build --no-link -f tests/pinned-release.nix"
+  "pinned-deb|tests/pinned-deb.nix [deb fixture build]|nix build --no-link -f tests/pinned-deb.nix"
   "iets-classic|tests/iets-classic.nix [fixture build]|nix build --no-link -f tests/iets-classic.nix"
   "brave-layout|tests/brave-layout.nix [deb fixture build]|nix build --no-link -f tests/brave-layout.nix"
   "brave-pin|tests/brave-pin.nix [mock fixed pins + verify.sh]|nix build --no-link -f tests/brave-pin.nix"
