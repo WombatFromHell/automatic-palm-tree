@@ -483,8 +483,8 @@ the suite is governed by five rules.
   tier, `vm-*` VM tier, `fixtures/` data), and the ledger, `suite.nix` and `.ank/config.yml`
   all key on those paths, so a move touches every consumer for a navigation win the convention
   already gives.
-- **Fixtures follow ADR-31bf2f9a6a3d:** plain factories in the files that own them, shipped
-  only when they remove three or more call sites; adding a scenario costs one factory call plus
+- **Fixtures follow ADR-db13cbdecad3:** plain factories in the files that own them, shipped
+  only when they remove two or more call sites; adding a scenario costs one factory call plus
   one assertion.
 - **Names describe behavior, not values.** Test and attribute names must stay true when a
   constant moves: `testMemoryCeilingIs97Percent` is the counter-example — if the ceiling changes
