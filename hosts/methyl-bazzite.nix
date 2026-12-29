@@ -21,6 +21,7 @@ in
           "hm-dsh"
           "hm-iets"
           "hm-llamaswap"
+          "hm-mitos"
           "hm-pi"
           "hm-pyroclast"
           "hm-tmux"
