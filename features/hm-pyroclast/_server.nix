@@ -15,13 +15,12 @@
   config,
   pkgs,
   inferenceRouter,
-  ccacheLib,
   ...
 }: let
   cfg = config.features.pyroclast;
   inherit (cfg) gpuTargets;
 
-  engine = pkgs.callPackage ./_package.nix {inherit gpuTargets ccacheLib;};
+  engine = pkgs.callPackage ./_package.nix {inherit gpuTargets;};
 
   # The runtime HIP library: pyroclast dlopens the exact file from PYROCLAST_HIP (src/hip.rs),
   # and libamdhip64 lives in the SDK's core prefix. Same TheRock resolution the package uses.

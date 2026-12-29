@@ -5,20 +5,20 @@
 # used raw.
 #
 # build.rs compiles the HIP kernels with the SDK's clang++ for the named gfx architectures
-# (PYROCLAST_CHIPS, comma-separated), and pyroclast's own ccache switch (PYROCLAST_CCACHE=1, the
-# ccache on PATH) routes them through the shared bucket. The runtime library is NOT baked in:
-# pyroclast dlopens libamdhip64 from PYROCLAST_HIP at start (src/hip.rs), so the unit's
-# environment carries the exact file -- nothing here needs an rpath rewrite.
-#
-# Wired like hm-radiance's: bucket /nix/var/cache/ccache/pyroclast, warn-only guard.
+# (PYROCLAST_CHIPS, comma-separated). No ccache plumbing: only the kernel compiles go through
+# it, and their absolute build-dir paths miss across source changes, so the wrapper machinery
+# does not earn its keep. The runtime library is NOT baked in: pyroclast dlopens libamdhip64
+# from PYROCLAST_HIP at start (src/hip.rs), so the unit's environment carries the exact file --
+# nothing here needs an rpath rewrite.
 {
   lib,
   pkgs,
   rustPlatform,
   tackPins,
   gpuTargets,
-  ccacheLib,
 }: let
+  # Frozen to an untagged rev, so the lock carries a rev and no version (the hm-tmux pattern).
+  pyroclastMeta = tackPins._meta.pyroclast;
   # The shared TheRock setup: one SDK for every HIP engine here.
   therockLib = (import ../../lib/therock.nix {inherit lib;}) {inherit pkgs tackPins gpuTargets;};
 in
@@ -27,7 +27,7 @@ in
   else
     rustPlatform.buildRustPackage (finalAttrs: {
       pname = "pyroclast";
-      version = tackPins._meta.pyroclast.version; # the pin's tag, not a restated literal
+      version = pyroclastMeta.version or pyroclastMeta.rev;
       src = tackPins.pyroclast; # the pinned tree as-is; vendored deps only, no crates.io fetch
 
       # Vendor from the pin's own Cargo.lock, read at eval time: importCargoLock derives the
@@ -45,18 +45,10 @@ in
       # Tests off for packaging, the hm-radiance pattern; installCheck below is the shipped proof.
       doCheck = false;
 
-      env =
-        {
-          PYROCLAST_ROCM = "${therockLib.rock.sdk}";
-          PYROCLAST_CHIPS = builtins.concatStringsSep "," gpuTargets;
-          PYROCLAST_CCACHE = "1"; # the ccache on PATH (nativeBuildInputs), with the shared bucket
-        }
-        // ccacheLib.env "pyroclast";
-
-      nativeBuildInputs = [pkgs.ccache];
-
-      preBuild = ''${ccacheLib.cacheDir "pyroclast"}'';
-      postBuild = ''ccache -s | tail -n 6 || true'';
+      env = {
+        PYROCLAST_ROCM = "${therockLib.rock.sdk}";
+        PYROCLAST_CHIPS = builtins.concatStringsSep "," gpuTargets;
+      };
 
       doInstallCheck = true;
 

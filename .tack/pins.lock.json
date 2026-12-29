@@ -18,7 +18,7 @@
     "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.gz",
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pi": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.gz",
-    "pyroclast": "github:AlienTekOrigin/Pyroclast",
+    "pyroclast": "github:AlienTekOrigin/Pyroclast?rev=7c87ef60536dbb40c87decc69b3fa137e7b7f562",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos",
     "tmux": "github:tmux/tmux?rev=f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05",
@@ -176,16 +176,14 @@
     "type": "github",
     "owner": "AlienTekOrigin",
     "repo": "Pyroclast",
-    "rev": "2158db2f4c62c81d70c4728a57c19451a42598b0",
-    "narHash": "sha256-cUORG9AL7yW4774g2oPT+aszaP2rnjz/rh4pR25oilY=",
-    "lastModified": 1798417379,
+    "rev": "7c87ef60536dbb40c87decc69b3fa137e7b7f562",
+    "narHash": "sha256-HgwfY9OKIrfa7YSAr/1GP/M5K8dc3pW08e876RjXfA0=",
+    "lastModified": 1798503421,
     "archive": {
-      "hash": "sha256-muXaGkHplj9Rc8cF3kx405yhkVKsKh7c/xEqNcwEhYg=",
-      "outHash": "sha256-F6xrDUo6uBldNcOHJatW9zJ5fHgLpEE4I/8JIYsczqU="
+      "hash": "sha256-Lp2Irn/HZPTcLzRojIChSoXSp3FxVCuZaypbcCufEn4=",
+      "outHash": "sha256-F++Lv6y7uEF++Qt30iOf37EslGPvgILgUapavG7NC3M="
     },
-    "public": true,
-    "tag": "v0.6.25",
-    "version": "0.6.25"
+    "public": true
   },
   "tack": {
     "type": "github",
