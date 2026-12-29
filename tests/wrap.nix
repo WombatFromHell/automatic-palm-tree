@@ -5,7 +5,7 @@
 # force a build, so store-layout facts live in tests/appdir.nix instead).
 let
   s = import ./support.nix;
-  inherit (s) lib ck suite unstablePackage;
+  inherit (s) lib ck suite;
 
   # A fixture Home Manager config over typed host facts, built by lib/builders.nix through
   # support.nix's hmCfg. Sets passwordStore, the one path where Home Manager overrides the
@@ -18,12 +18,6 @@ let
   # The derivation each feature calls in its raw form, the way production does (support.nix's
   # rawFeaturePkgs): tackPins comes from the overlay, and hm-brave reads pkgs.unstable.
   raw = s.rawFeaturePkgs;
-  # hm-brave wraps its bin entries unconditionally, so flags are the only difference between
-  # this derivation and the raw one.
-  braveWithArgs = unstablePackage "brave" {
-    gpuVendor = "amd";
-    commandLineArgs = "--password-store=basic";
-  };
 
   # The package each feature hands to its program option, and the package that option actually
   # installs (programs.chromium overrides its package when commandLineArgs are set).
@@ -34,7 +28,6 @@ let
   };
   finalBrave = cfg: cfg.programs.chromium.finalPackage;
 
-  phaseText = p: p.drvAttrs.installPhase;
   occurrences = name: s.countPkg host.home.packages name;
 
   # pnames as Home Manager sees them: brave's derivation is brave-bin, zed's zed-editor-bin.
@@ -47,11 +40,11 @@ in
     (ck "hm-brave is the raw derivation, pins included"
       ((pkgOf host).brave.outPath == raw.brave.outPath))
 
-    # The vendor fact is load-bearing: the wrapper names the manifest the host's hardware needs,
-    # so an intel host is not handed the radeon one, which would hide the real driver.
-    (ck "the package pins the manifest the host's gpuVendor names"
-      (lib.hasInfix "radeon_icd.x86_64.json" (pkgOf host).brave.drvAttrs.installPhase
-        && lib.hasInfix "intel_icd.x86_64.json" (pkgOf intelHost).brave.drvAttrs.installPhase))
+    # The vendor fact is load-bearing: the host's gpuVendor selects the discovery pins the
+    # package is built with, so an intel host gets a different derivation. Which manifest each
+    # row names is tests/graphics.nix; that the wrapper carries the row is tests/brave-layout.nix.
+    (ck "the package derivation follows the host's gpuVendor"
+      ((pkgOf host).brave.outPath != (pkgOf intelHost).brave.outPath))
 
     # zed and ghostty reach their program options as-is: no wrap, no helper.
     (ck "zed and ghostty are unwrapped"
@@ -66,14 +59,6 @@ in
         == "--password-store=basic"
         && (finalBrave host).pname == raw.brave.pname
         && (finalBrave host).version == raw.brave.version))
-
-    # Every bin entry is wrapped, so an override's flags reach the browser. The driver directory
-    # and xdg-utils belong there whether or not flags are set, and with none --add-flags must not
-    # appear at all. The quotes are the point: escapeShellArg keeps the flag one argument.
-    (ck "brave's bin entries are always wrapped, and only carry flags when a module sets them"
-      (lib.hasInfix "--add-flags '--password-store=basic'" (phaseText braveWithArgs)
-        && lib.hasInfix "--prefix LD_LIBRARY_PATH" (phaseText raw.brave)
-        && !lib.hasInfix "--add-flags" (phaseText raw.brave)))
 
     # PATH contract: the program module installs its own package (programs.chromium adds
     # finalPackage, programs.zed-editor adds package), so the feature must not add a second

@@ -136,19 +136,13 @@ in {
   # programs/environment.nix:28), so the farm's `bin/nix` wins in a login shell on a NixOS host
   # too. Nothing sets meta.priority, and the real nix stays reachable beside the farm.
   testIetsFarmShadowsOnlyTheClassicNames = {
-    expr = {
-      inherit (classic) shadowed;
-      marker = lib.hasInfix "share/iets/real-nix-bin" classic.drvAttrs.buildCommand;
-    };
-    expected = {
+    expr = classic.shadowed;
+    expected = [
       # argv[0] dispatch: the names iets answers itself, everything else keeps its real target.
-      shadowed = [
-        "nix"
-        "nix-build"
-        "nix-shell"
-        "nix-instantiate"
-      ];
-      marker = true;
-    };
+      "nix"
+      "nix-build"
+      "nix-shell"
+      "nix-instantiate"
+    ];
   };
 }

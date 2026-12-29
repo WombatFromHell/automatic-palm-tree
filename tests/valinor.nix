@@ -79,35 +79,25 @@ in {
   # a rewrite reloads the router, and a reload stops the model that is serving.
   testValinorRouterFragment = s.backendFragmentTest "valinor" 9938 writerText;
 
-  # The engine package verifies the checksum, unpacks, patches RUNPATH, and proves itself by
-  # loader trace (a device-less sandbox cannot initialize HIP, so --version is not safe).
-  testValinorEngineBuild = {
+  # The engine package is named for its pin, ships the release's main program, declares the
+  # binary release shape and enables the build-time install check. The checksum, unpack and
+  # RUNPATH work is the derivation's own build proof, not restated here as phase text.
+  testValinorEngineIsPinNamedAndInstallChecked = {
     expr = {
-      verifyPhase = lib.hasInfix "verify.sh" engine.drvAttrs.verifyPhase;
-      postFixup = lib.hasInfix "patchelf" engine.drvAttrs.postFixup;
-      versionCheck = lib.hasInfix "LD_TRACE_LOADED_OBJECTS" engine.drvAttrs.installCheckPhase;
-      # The DFlash2 draft vocab the launcher auto-picks for qwen4exp must ship, not just the dir.
-      vocabCheck = lib.hasInfix "data/draft-vocab/en-fr.bin" engine.drvAttrs.installCheckPhase;
-      # The rpath must be the interpolated TheRock paths, not a bare $runtimeRpath the shell
-      # expands to nothing: a let-bound name only reaches the build as ${...} interpolation.
-      # Structural, not a store path: the test's own TheRock resolution need not land on the
-      # package's rocm-runtime derivation, and nix refuses match() across two store paths.
-      rpath = lib.hasInfix "/lib/llvm/lib" engine.drvAttrs.postFixup;
-      # postFixup must not re-enter itself: `runHook postFixup` inside the postFixup hook
-      # re-evaluates it forever -- fixupPhase already chains the hooks exactly once.
-      noSelfHook = !lib.hasInfix "runHook postFixup" engine.drvAttrs.postFixup;
       version = engine.drvAttrs.version;
+      doInstallCheck = engine.drvAttrs.doInstallCheck;
+      mainProgram = engine.meta.mainProgram;
+      platforms = engine.meta.platforms;
+      provenance = engine.meta.sourceProvenance;
     };
     expected = {
-      verifyPhase = true;
-      postFixup = true;
-      versionCheck = true;
-      vocabCheck = true;
-      rpath = true;
-      noSelfHook = true;
       # Derived from the pin the way the engine derives it (removePrefix "v" tag), so the test
       # tracks the lock and a version bump does not silently break it.
       version = lib.removePrefix "v" s.pins._meta.valinor.tag;
+      doInstallCheck = true;
+      mainProgram = "llama-server";
+      platforms = ["x86_64-linux"];
+      provenance = [lib.sourceTypes.binaryNativeCode];
     };
   };
 

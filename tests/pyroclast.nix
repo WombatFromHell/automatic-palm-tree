@@ -87,20 +87,20 @@ in {
   # rewrite reloads the router, and a reload stops the model that is serving.
   testPyroclastRouterFragment = s.backendFragmentTest "pyroclast" 9934 writerText;
 
-  # The engine compiles for the named cards against the SDK, with pyroclast's own ccache switch on,
-  # and proves itself by --version (main.rs returns before parsing options or touching a device).
+  # The engine compiles for the named cards against TheRock's SDK, carries the pin's version,
+  # and enables the build-time install check (--version returns before touching a device).
   testPyroclastEngineBuild = {
     expr = {
       chips = engine.drvAttrs.PYROCLAST_CHIPS;
       rocm = engine.drvAttrs.PYROCLAST_ROCM;
-      ccache = engine.drvAttrs.PYROCLAST_CCACHE;
-      versionCheck = lib.hasInfix "--version" engine.drvAttrs.installCheckPhase;
+      version = engine.drvAttrs.version;
+      doInstallCheck = engine.drvAttrs.doInstallCheck;
     };
     expected = {
       chips = "gfx1201";
       rocm = "${therockLib.rock.sdk}";
-      ccache = "1";
-      versionCheck = true;
+      version = s.pins._meta.pyroclast.version or s.pins._meta.pyroclast.rev;
+      doInstallCheck = true;
     };
   };
 

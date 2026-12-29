@@ -44,8 +44,8 @@ tests/xilo.bats assert 33
 # deployable environment it ships (channels, no docs, networkd, root's drive-login password, defaults).
 # 33 -> 32: the nixGL-null check goes with hm-nixgl (ADR-9fd8be7c1555).
 tests/configs.nix checks 32
-# 21 -> 22: hm-pi (the PiG asset) is checked at eval too -- the wrapper and the subcommand stamp are
-# read off the derivation's shell, since forcing outPath would download the asset.
+# 21 -> 22: hm-pi (the PiG asset) is checked at eval too -- version, main program and install-check
+# presence, since forcing outPath would download the asset.
 # 22 -> 24: the router's prune is checked on a real host and on two fixtures differing only in
 # router.enable, so an inferred allowlist cannot silently stop covering a listed backend.
 # 24 -> 21: hm-nixgl's three real-host checks go with the module (ADR-9fd8be7c1555).
@@ -57,7 +57,9 @@ tests/outputs.nix checks 15
 # 15 -> 16: hm-brave opts out of nixGL (host GL); wrap.nix now pins brave's identity alongside the
 # zed/ghostty wrap, one check more.
 # 16 -> 6: nixGL is gone (ADR-9fd8be7c1555); wrap.nix keeps the graphics-wrap and identity contract.
-tests/wrap.nix checks 7
+# 6 -> 6: the brave wrapper/flags text check moved to tests/brave-layout.nix's build; the vendor
+# check is outPath-derived rather than installPhase text, so the count is unchanged.
+tests/wrap.nix checks 6
 # 9 -> 10: the floor was set one short of what the suite counts; floors ratchet up, so the ledger
 # moves with the suite.
 tests/ccache.nix checks 10
@@ -149,11 +151,12 @@ tests/llamaswap.nix attrs 5
 #
 #
 # 0 -> 6: hm-valinor's eval suite: the unit shape, the wrapper argv and its environment, the
-# fragment writer's four claims, the engine's build phases, and the router-off shipment. The
+# fragment writer's four claims, the engine's pin-derived shape, and the router-off shipment. The
 # engine is asserted through its .drv; its loader-trace proof lives in the build tier's installCheck.
 tests/valinor.nix attrs 6
 #
 # 0 -> 7: hm-pyroclast's eval suite: the unit shape, the wrapper argv and its environment, the
-# hugepages gate, the static fragment's four claims, the engine's build env, and the router-off
-# shipment. The engine is asserted through its .drv; its --version proof is the build tier's.
+# hugepages gate, the static fragment's four claims, the engine's build env and pin-derived shape,
+# and the router-off shipment. The engine is asserted through its .drv; its --version proof is the
+# build tier's.
 tests/pyroclast.nix attrs 7

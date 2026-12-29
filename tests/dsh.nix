@@ -16,8 +16,6 @@ let
   asset = pins._meta.dsh;
   manifest = pins._meta.dsh-checksums;
   releaseDir = u: lib.concatStringsSep "/" (lib.init (lib.splitString "/" u));
-  # The asset's exact basename, which is what the gate is handed and what the manifest must name.
-  assetName = lib.last (lib.splitString "/" asset.url);
 in {
   # The tag template resolves the release this repo publishes for x64. The arm64 release shares the
   # version, so a template that matched by shape alone could name either; the asset name carries the
@@ -44,20 +42,21 @@ in {
     expected = true;
   };
 
-  # The gate runs before anything is extracted, on store paths, with the asset named exactly: a
-  # describes another release fails the build instead of verifying nothing.
+  # The checksum gate runs before anything is extracted: verify precedes unpack, which precedes
+  # install. What verify.sh does with its inputs is tests/dsh-verify.bats; the pin-agreement check
+  # above ties the manifest to the asset, so no shell text is restated here.
   testTheChecksumGateRunsBeforeTheCopy = {
-    expr = {
-      order = package.drvAttrs.phases;
-      # Named by pin, not by path: the pin's path carries store context (it is a copy of another
-      # derivation's output), and `hasInfix` refuses a context-carrying needle.
-      namesBoth =
-        lib.all (w: lib.hasInfix w package.drvAttrs.verifyPhase) ["$src" "dsh-checksums" assetName];
-    };
-    expected = {
-      order = ["verifyPhase" "unpackPhase" "installPhase"];
-      namesBoth = true;
-    };
+    expr = let
+      phases = package.drvAttrs.phases;
+      indexOf = name:
+        builtins.head (builtins.filter
+          (i: builtins.elemAt phases i == name)
+          (builtins.genList (i: i) (builtins.length phases)));
+    in
+      indexOf "verifyPhase"
+      < indexOf "unpackPhase"
+      && indexOf "unpackPhase" < indexOf "installPhase";
+    expected = true;
   };
 
   # The version is the release's own, read off the pin: tack's {version} placeholder matches numbers

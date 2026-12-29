@@ -115,6 +115,8 @@ in
     grep -qa xdg-utils-scrubbed "$P/bin/brave"
     # The GPU driver directory, which is what addDriverRunpath's setup hook hands the wrapper.
     grep -qa "${pkgs.addDriverRunpath.driverLink}/lib" "$P/bin/brave"
+    # With no module flags, the un-flagged wrapper carries no --add-flags at all.
+    ! grep -qa -- '--add-flags' "$P/bin/brave" "$P/bin/brave-browser"
     # The package's own wrapper carries every pin, as absolute paths into the same mesa the
     # package rpath lists. --set, not --set-default: after a flake bump, a long-lived process that
     # inherited stale pins from the old generation must not outrank the new wrapper's pins
