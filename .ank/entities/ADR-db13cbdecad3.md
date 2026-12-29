@@ -5,7 +5,7 @@ slug: a-suite-contributes-assertions-and-the-gate-repo
 title: A suite contributes assertions, and the gate reports the count it measured
 created: 2026-12-28T01:35:28Z
 author: josh@methyl-bazzite
-status: proposed
+status: accepted
 scope:
   - tests/helpers.bash
   - tests/disk-fixture.bash
@@ -22,8 +22,13 @@ enforced_by:
   - tests/support.nix#fixtureHost
   - tests/helpers.bash#stub
 supersedes: ADR-31bf2f9a6a3d
+ratified: 4a6c5d950227
+anchor: 2fe9ef0ab9e7546c3a12fcc1e91ba1c610917b83
+verified:
+  - by: josh@methyl-bazzite
+    at: 2026-12-29T18:35:19Z
 schema: 4
-version: 1
+version: 2
 ---
 
 Supersedes ADR-31bf2f9a6a3d with one change: the shared-fixture threshold moves from three or more call sites to two or more. The valinor/pyroclast backend harness is the first consumer of the new threshold: two suites share the unit, wrapper, and fragment shape, and the duplication removed is roughly ten assertions per suite, not one call site's worth. Everything else — plain function, no registry, no implementation-string assertions, floor ratchet, verdict counts — is unchanged.
