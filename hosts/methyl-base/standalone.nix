@@ -7,6 +7,7 @@ _: {
     "hm-creds"
     "hm-njust"
     "hm-ank"
+    "hm-mitos"
     #
     "hm-brave"
   ];
