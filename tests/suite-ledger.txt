@@ -160,3 +160,8 @@ tests/valinor.nix attrs 6
 # and the router-off shipment. The engine is asserted through its .drv; its --version proof is the
 # build tier's.
 tests/pyroclast.nix attrs 7
+#
+# 0 -> 3: hm-mitos's eval suite: the .deb-unpack phases, the lock-record identity (name and src),
+# and the pin-derived meta (mainProgram, version, installed check, single platform). The rewrite
+# and the runtime wiring are the build tier's.
+tests/mitos.nix attrs 3

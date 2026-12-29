@@ -14,6 +14,7 @@ let
     (import ./filesystems.nix)
     (import ./package-flags.nix)
     (import ./ank.nix)
+    (import ./mitos.nix)
     (import ./dsh.nix)
     (import ./iets.nix)
     (import ./pins.nix)
