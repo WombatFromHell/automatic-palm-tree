@@ -44,8 +44,9 @@ let
     (lib.filter
       (f: builtins.pathExists ../features/${f}/_package.nix && builtins.hasAttr (pinOf f) pins._meta)
       features);
-  # dsh's version is asserted in tests/dsh.nix, pyroclast's and valinor's in their own suites.
-  migrated = lib.filter (p: !lib.elem p ["dsh" "pyroclast" "valinor"]) pinnedPins;
+  # dsh's version is asserted in tests/dsh.nix, pyroclast's, valinor's and radiance's in their
+  # own suites (the last three take callPackage args the bare package set cannot supply).
+  migrated = lib.filter (p: !lib.elem p ["dsh" "pyroclast" "valinor" "radiance"]) pinnedPins;
   # Fixed-type assets only; valinor's platform is pinnedAssetPlatform and its version check
   # lives in tests/valinor.nix, so it is not part of the one-platform sweep here.
   assetPins =

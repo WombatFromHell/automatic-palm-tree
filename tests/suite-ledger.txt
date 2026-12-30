@@ -165,3 +165,13 @@ tests/pyroclast.nix attrs 7
 # and the pin-derived meta (mainProgram, version, installed check, single platform). The rewrite
 # and the runtime wiring are the build tier's.
 tests/mitos.nix attrs 3
+#
+# 0 -> 11: hm-radiance's eval suite: the unit shape, the wrapper argv and its environment, the
+# fragment writer's claims, the refresh wiring, the engine's build flags and ccache plumbing, and
+# the router-off shipment. The two packer/gguf attrs stay out until the `gguf-on-radiance` pin
+# returns (_gguf_plugin.nix is parked dead code). The engine is asserted through its .drv; its
+# loader-trace proof lives in the build tier's installCheck.
+# 11 -> 12: with-gguf became with-exl3 (./_exl3_plugin.nix, tack pin `radiance-exl3`); the
+# opt-in wiring and its RADIANCE_HOME shape are now the added attr. The lock-version assertion
+# joined testRadianceEngineBuildFlags rather than counting as its own.
+tests/radiance.nix attrs 12
