@@ -17,6 +17,7 @@ let
   tokenWith = prefix: lib.findFirst (t: lib.hasPrefix prefix t) "" tokens;
 
   rendered = builtins.fromJSON cfg.features.llamaswap.evalConfigText;
+  handoffText = s.textOf "llama-handoff" cfg;
 in {
   # One unit, on the router's own port, reading the eval config plus every backend's fragment dir.
   testRouterUnitMergesTheEvalConfigWithTheFragmentDir = {
@@ -65,22 +66,29 @@ in {
     expected = true;
   };
 
-  # hm-llamaswap is the switch: a host that does not list it ships no router and no llama-swap.
+  # hm-llamaswap is the switch: a host that does not list it ships no router, no llama-swap,
+  # and no handoff or unload tool.
   testInactiveRouterShipsNoUnitAndNoPackage = {
     expr =
       (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).systemd.user.services.llama-swap
       or null
       == null
-      && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).home.packages "llama-swap";
+      && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).home.packages "llama-swap"
+      && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).home.packages "llama-handoff"
+      && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).home.packages "llama-swap-unload";
     expected = true;
   };
-  # globalTTL is 0, so nothing reclaims VRAM on its own: the router host ships the unload tool,
-  # wired to this router's address.
-  testRouterHostShipsTheUnloadTool = {
+  # globalTTL is 0, so VRAM is only reclaimed on demand: the router host ships llama-handoff,
+  # which stops every active *-server@*.service instance and llama-swap.service, sleeps 5,
+  # runs the command, and restarts the router by trap. llama-swap-unload is deprecated.
+  testRouterHostShipsTheHandoffTool = {
     expr =
-      lib.any
-      (p: s.pkgName p == "llama-swap-unload" && lib.hasInfix "http://${cfg.features.llamaswap.bindAddress}:${toString cfg.features.llamaswap.port}/api/models/unload" p.drvAttrs.text)
-      cfg.home.packages;
+      lib.hasInfix "-server@[^ ]*\\.service" handoffText
+      && lib.hasInfix "systemctl --user stop llama-swap.service" handoffText
+      && lib.hasInfix "sleep 5" handoffText
+      && lib.hasInfix "trap 'systemctl --user restart llama-swap.service' EXIT" handoffText
+      && lib.hasInfix "\"$@\"" handoffText
+      && !s.hasPkg cfg.home.packages "llama-swap-unload";
     expected = true;
   };
 }

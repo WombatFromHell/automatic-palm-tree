@@ -51,6 +51,27 @@
       exec "$swap" "$@"
     '';
   };
+
+  # Free every engine's VRAM for a test command, then restore the router: stop every
+  # active *-server@*.service instance (the backstop for manually-started ones --
+  # mkServerUnit's BindsTo already cascades a router stop to the routed ones), stop
+  # llama-swap, sleep 5, run the command, restart the router by trap. The trap is
+  # installed only after the stop succeeds, so a failed stop aborts before the command.
+  handoff = pkgs.writeShellApplication {
+    name = "llama-handoff";
+    runtimeInputs = [pkgs.systemd];
+    text = ''
+      [ "$#" -ge 1 ] || { echo "usage: llama-handoff <cmd> [args...]" >&2; exit 2; }
+      units=$(systemctl --user list-units --type=service --no-legend | awk '$1 ~ /-server@[^ ]*\.service$/ && $3 == "active" { print $1 }') || exit 1
+      for unit in $units; do
+        systemctl --user stop "$unit" || exit 1
+      done
+      systemctl --user stop llama-swap.service || exit 1
+      trap 'systemctl --user restart llama-swap.service' EXIT
+      sleep 5
+      "$@"
+    '';
+  };
 in {
   # Listing this feature is the switch: `active` is set unconditionally, and everything the router
   # ships is gated on it so a host that sets it back to false ships nothing.
@@ -67,13 +88,11 @@ in {
     # shortcut: the Go build reads go.mod/go.sum from a fetched source (import from derivation),
     # so iets defers the whole eval to standard nix on router hosts; upgrade by vendoring it with
     # an explicit goModules path.
-    # globalTTL defaults to 0, so nothing reclaims VRAM on its own: llama-swap-unload frees every
-    # loaded model gracefully (cmdStop + unloadTimeout) with the router staying up.
+    # globalTTL defaults to 0, so nothing reclaims VRAM on its own: llama-handoff stops
+    # every active engine and the router, runs the command, and restarts the router.
     home.packages = lib.optionals cfg.active [
       pkgs.unstable.llama-swap
-      (pkgs.writeShellScriptBin "llama-swap-unload" ''
-        exec ${lib.getExe pkgs.curl} -sfX POST http://${cfg.bindAddress}:${toString cfg.port}/api/models/unload
-      '')
+      handoff
     ];
 
     # A backend that leaves the feature list, or stays listed with its router off, leaves its
