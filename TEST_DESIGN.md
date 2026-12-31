@@ -41,17 +41,17 @@ root.
 
 ## Gate shape
 
-Every ledgered eval suite must be registered to execute: either imported by `tests/suite.nix` or listed in `tests/run.sh` `wave_jobs`. The entry point `tests/suite.nix` and the drive-only `tests/vm-fixture.nix` are explicit exceptions. The gate statically checks this invariant and fails with the suite name when registration is missing; assertion floors alone do not prove execution.
+Every ledgered eval suite must be registered in the default wave, the heavy wave, or `out_of_gate_eval_suites`. The entry point `tests/suite.nix` and the drive-only `tests/vm-fixture.nix` are explicit exceptions. The default gate prints `skip` for heavy tiers; `tests/run.sh --heavy` runs them serially through `tests/nix-eval.sh`. The gate statically checks registration and fails with the suite name when registration is missing; assertion floors alone do not prove execution.
 
 ```mermaid
 flowchart TD
   R["tests/run.sh"] --> N["tests/nix-eval.sh<br/>transient systemd scope per capped step<br/>(MemoryMax / MemoryHigh / MemorySwapMax)<br/>peak= reported on stderr"]
   R --> LN["shipped shell lint<br/>shellcheck over the scripts writeShellApplication never sees:<br/>bootstrap.sh, lib/cache-check.sh, lib/style.sh, lib/mdrender.sh, install.sh,<br/>terraform.sh + lib/drive-*.sh (the drive modules it reads), lib/confirm.sh,<br/>features/hm-brave/verify.sh, features/hm-creds/credsctl.sh,<br/>features/hm-xilo/xilo.sh, the pinentry + nasmount scripts"]
   R --> DV["nix develop resolves tack, disk and parallel tools<br/>curl jq nix bats parallel shellcheck shfmt nix-unit gnupg tack<br/>+ sfdisk blkid mkfs.vfat mkfs.ext4 mcopy"]
-  N --> U["tests/suite.nix<br/>nix-unit test* attributes in one process<br/>filesystems, package-flags, ank, dsh, iets, piweb, pins, caches, warnings,<br/>ptrace, niri-watcher, swap, oomd, strata, llamaswap, llama, loader + tripwires;<br/>a failing attribute prints its own diff<br/>skip when nix-unit is absent from the devShell"]
-  N --> G["eval suites, one process each<br/>tests/home.nix, mounts.nix, outputs.nix, wrap.nix<br/>via nix eval --impure --file"]
+  N --> U["heavy: tests/suite.nix<br/>nix-unit test* attributes, selected only with tests/run.sh --heavy<br/>a failing attribute prints its own diff<br/>skip when nix-unit is absent from the devShell"]
+  N --> G["heavy: host/output eval suites, one process each<br/>tests/home.nix, mounts.nix, outputs.nix, wrap.nix<br/>selected only with tests/run.sh --heavy"]
   N --> B["fixture builds — the build's exit status is the assertion<br/>appdir, dsh-appdir, pinned-release, brave-layout, brave-pin, shellwrap"]
-  N --> C["configs.nix, one host per process<br/>TEST_HOST = methyl | methyl-nixos | propyl"]
+  N --> C["heavy: configs.nix, one host per process<br/>TEST_HOST = methyl | methyl-nixos | propyl<br/>selected only with tests/run.sh --heavy"]
   R --> M["bootstrap.sh mocked rebuild<br/>stub sudo + stub nixos-rebuild report their own cgroup:<br/>the scope wrap is observed, not grepped; plus the no-user-bus fallback"]
   R --> P["stub bats suites, against PATH stubs<br/>bootstrap, build-harness, njust, creds, creds-sops, xilo, install,<br/>cache-check (apps.cache-check's exit codes against a stubbed `nix`),<br/>strata-server (the server wrapper's argv against a stubbed store runner),<br/>floors, ci, nix-eval, brave-verify (Brave's vendored checksum proof,<br/>real gpg, throwaway keypairs), dsh-verify (the release's SHA256SUMS.txt<br/>against a throwaway asset)<br/>skip when bats is absent"]
   R --> T["drive tier only — tests/run.sh --drive, verifier drivegate<br/>tests/terraform.bats inside `nix develop`, which carries the disk tools, inside a scope,<br/>bats --jobs: real mkfs/blkid/mtools/sfdisk on sparse images whose partitions are files,<br/>plus the tests/vm-fixture.nix eval; selected only when the drive's own files changed"]
@@ -71,11 +71,12 @@ An eval suite's verdict is `nix eval`'s exit status: a failing check throws with
 named, and `run.sh` prints the tail of the output on `FAIL`. Only the shell lint and the bootstrap
 grep invariant run outside a scope, because neither touches Nix.
 
-Guide rule: `tests/run.sh` runs the lightweight tests only — eval, stubs, mocked rebuild — and VM
-tests live in their own gate, `tests/vm-run.sh`. The two never share a run, because the gate has to
-work on any machine while the VM tier needs `/dev/kvm`, SELinux permissive, and a gigabyte for
-minutes. `run.sh` rejects a `vm-*.bats` suite in its own list, so the split cannot be broken by
-adding a suite to it; `tests/ci.bats` asserts that refusal.
+Guide rule: the default `tests/run.sh` gate runs lightweight stub/lint checks and small fixture builds.
+Heavy host/output evals, `tests/suite.nix`, and `graphics-smoke` run only with `tests/run.sh --heavy`,
+serially through `tests/nix-eval.sh`; unselected tiers print `skip`. VM tests remain in their own gate,
+`tests/vm-run.sh`, because they need `/dev/kvm`, SELinux permissive, and a gigabyte for minutes.
+`run.sh` rejects a `vm-*.bats` suite in its own list, so the split cannot be broken by adding a suite to it;
+`tests/ci.bats` asserts that refusal.
 
 Style is outside the gate: `nix run .#apps.<system>.style` (lib/style.sh: every `.nix` through
 alejandra + statix, every `.sh`/`.bats` through shfmt + shellcheck, markdown through oxfmt with

@@ -19,11 +19,13 @@
 set -u
 cd "$(dirname "$0")/.." || exit
 drive=0
+heavy=0
 for arg in "$@"; do
   case "$arg" in
   --drive) drive=1 ;;
+  --heavy) heavy=1 ;;
   *)
-    echo "usage: tests/run.sh [--drive]" >&2
+    echo "usage: tests/run.sh [--drive] [--heavy]" >&2
     exit 2
     ;;
   esac
@@ -228,12 +230,15 @@ devpath() { printf '%s\n' "$devtools_text" | grep "^$1=" | cut -d= -f2-; }
 # failing attribute prints its own diff and the rest keep running instead of the whole suite
 # throwing at the first failure. nix-unit comes from the devShell, so this is skipped when absent,
 # exactly like the bats tier. --impure because tests/support.nix reads the flake itself.
-if [ -n "$(devpath nix-unit)" ]; then
-  gate "tests/suite.nix" nix-unit nix develop --command nix-unit --impure tests/suite.nix
+if [ "$heavy" = 1 ]; then
+  if [ -n "$(devpath nix-unit)" ]; then
+    gate "tests/suite.nix" nix-unit nix develop --command nix-unit --impure tests/suite.nix
+  else
+    missing "tests/suite.nix" "nix-unit not in the devShell"
+  fi
 else
-  missing "tests/suite.nix" "nix-unit not in the devShell"
+  echo "skip tests/suite.nix [heavy tier: tests/run.sh --heavy]"
 fi
-
 rm -rf "$serial"
 
 # These tiers share nothing but the Nix store, so they run concurrently rather than back to back:
@@ -258,25 +263,11 @@ rm -rf "$serial"
 # and asserts nothing, so it is not run. methyl-test joins as its own job: it ships no Home Manager
 # generation, so its checks read a config none of the other hosts' checks can share.
 #
-# The lane is split by what the command does. The fixture builds are the smallest jobs
-# (0.3-1.65s, <=423MB) and were holding slots behind 736-1004MB evals, so they go first, inside
-# their own subshell: `jobs -r` cannot see a subshell's jobs, so the heavy lane's throttle never
-# counts them, and each build still gets its own scope and its own verdict line. The heavy eval
-# lane is capped at 3 concurrent -- four heavy evals in flight is ~2.5GB, and the caps are per
-# scope, not global (ADR-3ffe3179ebdf).
-# One entry per job, "scope|label|cmd". Three parallel arrays had to stay in sync by hand, and
-# drifting one silently mislabels a verdict or renames a scope unit -- the scope name is what shows
-# up in the telemetry line and in the OOM message. No entry contains a '|'.
-wave_jobs=(
-  "home|tests/home.nix|nix eval --impure --file tests/home.nix"
-  "mounts|tests/mounts.nix|nix eval --impure --file tests/mounts.nix"
-  "outputs|tests/outputs.nix|nix eval --impure --file tests/outputs.nix"
-  "ccache|tests/ccache.nix|nix eval --impure --file tests/ccache.nix"
-  "therock|tests/therock.nix|nix eval --impure --file tests/therock.nix"
-  "runtime-libs|tests/runtime-libs.nix|nix eval --impure --file tests/runtime-libs.nix"
-  "prebuilt-elf|tests/prebuilt-elf.nix|nix eval --impure --file tests/prebuilt-elf.nix"
-  "wrap|tests/wrap.nix|nix eval --impure --file tests/wrap.nix"
-  "graphics|tests/graphics.nix|nix eval --impure --file tests/graphics.nix"
+# Default wave: small fixture builds. Heavy wave: host/output evals and real-loader graphics-smoke.
+# --heavy launches heavy jobs serially through the same scoped runner; default prints skip for them.
+# Per-job caps are not a global cap, so heavy mode deliberately uses one job at a time.
+# Entries use "scope|label|cmd"; no entry contains a '|'.
+light_jobs=(
   "appdir|tests/appdir.nix [fixture build]|nix build --no-link -f tests/appdir.nix"
   "dsh-appdir|tests/dsh-appdir.nix [fixture build]|nix build --no-link -f tests/dsh-appdir.nix"
   "pinned-release|tests/pinned-release.nix [fixture build]|nix build --no-link -f tests/pinned-release.nix"
@@ -287,12 +278,28 @@ wave_jobs=(
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link -f tests/shellwrap.nix"
   "inference-router|tests/inference-router.nix [parser contract]|nix build --no-link -f tests/inference-router.nix"
   "inference-runtime|tests/inference-runtime.nix [runtime wrapper smoke]|nix build --no-link -f tests/inference-runtime.nix"
+)
+heavy_jobs=(
+  "home|tests/home.nix|nix eval --impure --file tests/home.nix"
+  "mounts|tests/mounts.nix|nix eval --impure --file tests/mounts.nix"
+  "outputs|tests/outputs.nix|nix eval --impure --file tests/outputs.nix"
+  "ccache|tests/ccache.nix|nix eval --impure --file tests/ccache.nix"
+  "therock|tests/therock.nix|nix eval --impure --file tests/therock.nix"
+  "runtime-libs|tests/runtime-libs.nix|nix eval --impure --file tests/runtime-libs.nix"
+  "prebuilt-elf|tests/prebuilt-elf.nix|nix eval --impure --file tests/prebuilt-elf.nix"
+  "wrap|tests/wrap.nix|nix eval --impure --file tests/wrap.nix"
+  "graphics|tests/graphics.nix|nix eval --impure --file tests/graphics.nix"
   "graphics-smoke|tests/graphics-smoke.nix [real Vulkan loader]|nix build --no-link -f tests/graphics-smoke.nix"
   "configs-methyl|tests/configs.nix [methyl]|env TEST_HOST=methyl nix eval --impure --file tests/configs.nix"
   "configs-methyl-nixos|tests/configs.nix [methyl-nixos]|env TEST_HOST=methyl-nixos nix eval --impure --file tests/configs.nix"
   "configs-propyl|tests/configs.nix [propyl]|env TEST_HOST=propyl nix eval --impure --file tests/configs.nix"
   "configs-methyl-test|tests/configs.nix [methyl-test]|env TEST_HOST=methyl-test nix eval --impure --file tests/configs.nix"
 )
+if [ "$heavy" = 1 ]; then
+  wave_jobs=("${heavy_jobs[@]}")
+else
+  wave_jobs=("${light_jobs[@]}")
+fi
 
 if [ "$drive" = 1 ]; then
   # The VM fixture host, asserted against the subvolume tree terraform.sh creates. Eval only: the VM
@@ -309,23 +316,43 @@ launch() {
   gate_job "$wave/$i" "$scope" bash -c "${entry#*|*|}"
 }
 
-(
+if [ "$heavy" = 1 ]; then
   for i in "${!wave_jobs[@]}"; do
-    case "${wave_jobs[i]}" in *'|nix build '*) launch "${wave_jobs[i]}" "$i" ;; esac
+    launch "${wave_jobs[i]}" "$i"
+    wait
+  done
+else
+  (
+    for i in "${!wave_jobs[@]}"; do
+      case "${wave_jobs[i]}" in *'|nix build '*) launch "${wave_jobs[i]}" "$i" ;; esac
+    done
+    wait
+  ) &
+  for i in "${!wave_jobs[@]}"; do
+    case "${wave_jobs[i]}" in *'|nix build '*) continue ;; esac
+    throttle 3
+    launch "${wave_jobs[i]}" "$i"
   done
   wait
-) &
-for i in "${!wave_jobs[@]}"; do
-  case "${wave_jobs[i]}" in *'|nix build '*) continue ;; esac
-  throttle 3
-  launch "${wave_jobs[i]}" "$i"
-done
-wait
+fi
 collect "shipped shell lint" "$wave/lint"
 for i in "${!wave_jobs[@]}"; do
   label="${wave_jobs[i]#*|}"
   verdict "${label%%|*}" "$wave/$i"
 done
+if [ "$heavy" = 1 ]; then
+  for entry in "${light_jobs[@]}"; do
+    label=${entry%%|*}
+    label=${label%%|*}
+    echo "skip $label [light tier: default tests/run.sh]"
+  done
+else
+  for entry in "${heavy_jobs[@]}"; do
+    label=${entry%%|*}
+    label=${label%%|*}
+    echo "skip $label [heavy tier: tests/run.sh --heavy]"
+  done
+fi
 if [ "$drive" = 0 ]; then
   echo "skip tests/vm-fixture.nix [drive tier: tests/run.sh --drive]"
 fi
@@ -413,10 +440,10 @@ fi
 # The two bats tiers touch nothing in common — every suite and every fixture gets its own temp dir —
 # so they overlap instead of running back to back: 8s + 22s -> ~22s, concurrent peak ~850MB. Each
 # keeps its own scope, and the verdicts are still printed one per line, stub tier first.
-# Guide rule (TEST_DESIGN.md): this gate is eval-and-stub only — nothing in it boots a VM. The VM
-# tier needs /dev/kvm, SELinux permissive and a systemd memory scope, and it costs minutes plus a
-# gigabyte, so it runs separately with `bats tests/vm-check.bats`. A vm-*.bats suite added to the
-# list below would boot a guest inside a gate whose point is that it only evaluates.
+# Guide rule: the default gate is lightweight stub/lint checks and small fixture builds. Heavy
+# host/output evals, tests/suite.nix, and graphics-smoke run only with --heavy, serially. The VM
+# tier needs /dev/kvm, SELinux permissive and a systemd memory scope, and runs separately with
+# bats tests/vm-check.bats. A vm-*.bats suite added to stub_suites is rejected.
 # tests/mdrender.bats is the other suite this gate never runs: it drives a live server, so it needs
 # the app's own node and cmark-gfm and costs a build. Run it with `bats tests/mdrender.bats`.
 stub_suites=(tests/bootstrap.bats tests/build-harness.bats tests/njust.bats tests/creds.bats
@@ -433,12 +460,23 @@ for suite in "${stub_suites[@]}"; do
   esac
 done
 
-# F10: floors count a ledgered file's content, not whether this gate runs it. Bats
-# suites must be in stub_suites or out_of_gate_suites; eval suites must be imported
-# by tests/suite.nix or listed in wave_jobs. The entry point and drive-only VM
-# fixture are explicit exceptions. Copied repos without a ledger skip this guard.
+# F10: floors count a ledgered file's content, not whether this gate runs it. Bats suites must be in
+# stub_suites or out_of_gate_suites; eval suites must be imported by tests/suite.nix, listed in
+# wave_jobs, or registered in out_of_gate_eval_suites for the heavy tier.
 out_of_gate_suites=(tests/terraform.bats tests/vm-check.bats tests/mdrender.bats)
-out_of_gate_eval_suites=(tests/vm-fixture.nix)
+out_of_gate_eval_suites=(
+  tests/vm-fixture.nix
+  tests/home.nix
+  tests/mounts.nix
+  tests/outputs.nix
+  tests/ccache.nix
+  tests/therock.nix
+  tests/runtime-libs.nix
+  tests/prebuilt-elf.nix
+  tests/wrap.nix
+  tests/graphics.nix
+  tests/configs.nix
+)
 if [ -r tests/suite-ledger.txt ]; then
   while read -r ledgered_suite kind _; do
     listed=0

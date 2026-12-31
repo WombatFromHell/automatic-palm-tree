@@ -8,13 +8,15 @@ load helpers
   run env CI=1 PATH="$stubs:/usr/bin:/bin" bash "$repo/tests/run.sh"
   [ "$status" != 0 ]
   assert_out "FAIL bats suites [bats not installed]"
-  assert_out "FAIL tests/suite.nix [nix-unit not in the devShell]"
+  assert_out "skip tests/suite.nix [heavy tier: tests/run.sh --heavy]"
 }
 
 @test "locally the same tier is reported as a skip" {
   run env -u CI PATH="$stubs:/usr/bin:/bin" bash "$repo/tests/run.sh"
   assert_out "skip bats suites [bats not installed]"
-  assert_out "skip tests/suite.nix [nix-unit not in the devShell]"
+  assert_out "skip tests/suite.nix [heavy tier: tests/run.sh --heavy]"
+  assert_out "skip home [heavy tier: tests/run.sh --heavy]"
+  assert_out "skip graphics-smoke [heavy tier: tests/run.sh --heavy]"
 }
 
 # The VM tier boots a guest on this machine, so it must never join the eval gate: a suite listed in
@@ -77,4 +79,10 @@ load helpers
   assert_call 'features/hm-demo/helper.sh'
   assert_out 'shipped shell lint'
   rm -rf "$gate_repo"
+}
+
+@test "heavy mode selects the merged suite deliberately" {
+  run env CI=1 PATH="$stubs:/usr/bin:/bin" bash "$repo/tests/run.sh" --heavy
+  [ "$status" != 0 ]
+  assert_out "FAIL tests/suite.nix [nix-unit not in the devShell]"
 }
