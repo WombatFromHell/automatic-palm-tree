@@ -10,6 +10,7 @@
     features = {
       iets.enable = true;
       pyroclast.router.enable = true;
+      radiance.router.enable = true;
     };
   };
 in
