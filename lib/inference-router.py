@@ -193,6 +193,77 @@ def _optional_limit(document, path, key):
     return value
 
 
+def _without_caps(text):
+    models = json.loads(text).get("models", {})
+    for entry in models.values():
+        entry.pop("capabilities", None)
+    return json.dumps(models, sort_keys=True)
+
+
+def _write_fragment(out_path, fragment, suppress_capabilities_only=False):
+    old = out_path.read_text() if out_path.exists() else ("{}" if suppress_capabilities_only else "")
+    if suppress_capabilities_only:
+        old_compare = _without_caps(old)
+        new_compare = _without_caps(fragment)
+    else:
+        old_compare = old
+        new_compare = fragment
+    if new_compare == old_compare:
+        return False
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out_path.with_name(f".{out_path.stem}.{os.getpid()}.yaml")
+    tmp.write_text(fragment)
+    tmp.replace(out_path)
+    return True
+
+
+def _load_radiance_text(text, what, report):
+    try:
+        document = yaml.safe_load(text) or {}
+    except Exception as error:
+        report(f"{what}: {error}")
+        return {}
+    if not isinstance(document, dict):
+        report(f"{what}: not a mapping")
+        return {}
+    return document
+
+
+def _write_radiance_fragment(
+    *, config_dir, out_path, keep, systemctl, unit, ttl, report, extra_docs
+):
+    config_dir = Path(config_dir)
+    out_path = Path(out_path)
+    nix_docs = extra_docs or {}
+    documents = {}
+    if config_dir.is_dir():
+        for path in sorted(config_dir.glob("*.y*ml")):
+            documents[path.stem] = _load_radiance_text(path.read_text(), path.name, report)
+
+    entries = {}
+    for name in sorted(set(documents) | set(nix_docs)):
+        document = documents.get(name) or _load_radiance_text(nix_docs.get(name, ""), name, report)
+        server = document.get("server") or {}
+        model = (document.get("models") or {}).get(name) or {}
+        entry = {
+            "cmd": f"{keep} {name}",
+            "cmdStop": f"{systemctl} --user stop {unit}{name}.service",
+            "proxy": f"http://{server.get('host', '127.0.0.1')}:{server.get('port', 8000)}",
+            "ttl": ttl,
+        }
+        context = model.get("max-model-len")
+        if isinstance(context, int) and not isinstance(context, bool) and context > 0:
+            entry["capabilities"] = {"context": context}
+        for served in list(document.get("models") or {}) or [name]:
+            if served in entries:
+                report(f"{served} is claimed by two documents")
+                continue
+            entries[served] = entry
+
+    fragment = json.dumps({"models": entries}, sort_keys=True)
+    return _write_fragment(out_path, fragment, suppress_capabilities_only=True)
+
+
 def write_routing_fragment(
     *,
     config_dir,
@@ -205,8 +276,24 @@ def write_routing_fragment(
     ttl,
     report,
     default_max_tokens=None,
+    format="repo",
+    extra_docs=None,
 ):
-    """Render a llama-swap YAML model fragment, skipping bad documents and idempotently writing."""
+    """Render a llama-swap fragment using the selected backend's routing policy."""
+    if format == "radiance":
+        return _write_radiance_fragment(
+            config_dir=config_dir,
+            out_path=out_path,
+            keep=keep,
+            systemctl=systemctl,
+            unit=unit,
+            ttl=ttl,
+            report=report,
+            extra_docs=extra_docs,
+        )
+    if format != "repo":
+        raise DocumentError(f"unknown fragment format {format!r}")
+
     config_dir = Path(config_dir)
     out_path = Path(out_path)
     documents = discover_documents(config_dir) if config_dir.is_dir() else {}
@@ -235,14 +322,7 @@ def write_routing_fragment(
         default_flow_style=False,
         width=10**9,
     )
-    old = out_path.read_text() if out_path.exists() else ""
-    if fragment == old:
-        return False
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out_path.with_name(f".{out_path.stem}.{os.getpid()}.yaml")
-    tmp.write_text(fragment)
-    tmp.replace(out_path)
-    return True
+    return _write_fragment(out_path, fragment)
 
 
 def document_path(config_dir, instance):

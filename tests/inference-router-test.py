@@ -344,5 +344,131 @@ serveArgs: |
             )
 
 
+    def test_radiance_fragment_preserves_native_contract(self):
+        module = load_app()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "radiance"
+            config_dir.mkdir()
+            (config_dir / "demo.yml").write_text("""server:
+  host: 127.0.0.1
+  port: 9935
+models:
+  demo:
+    model: /m.rad
+    max-model-len: 32768
+""")
+            out = root / "fragment" / "radiance.yaml"
+            errors = []
+            kwargs = dict(
+                config_dir=config_dir,
+                out_path=out,
+                default_port=8000,
+                extra_args=[],
+                keep="/keep",
+                systemctl="/systemctl",
+                unit="radiance-server@",
+                ttl=300,
+                report=errors.append,
+                format="radiance",
+                extra_docs={},
+            )
+            self.assertTrue(module.write_routing_fragment(**kwargs))
+            expected = {
+                "models": {
+                    "demo": {
+                        "cmd": "/keep demo",
+                        "cmdStop": "/systemctl --user stop radiance-server@demo.service",
+                        "proxy": "http://127.0.0.1:9935",
+                        "ttl": 300,
+                        "capabilities": {"context": 32768},
+                    }
+                }
+            }
+            self.assertEqual(out.read_text(), json.dumps(expected, sort_keys=True))
+            self.assertEqual(errors, [])
+            self.assertFalse(module.write_routing_fragment(**kwargs))
+
+    def test_radiance_fragment_preserves_invalid_and_fallback_policies(self):
+        module = load_app()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "radiance"
+            config_dir.mkdir()
+            (config_dir / "broken.yml").write_text("not: [valid\n")
+            (config_dir / "empty.yaml").write_text("")
+            out = root / "fragment" / "radiance.yaml"
+            errors = []
+            kwargs = dict(
+                config_dir=config_dir,
+                out_path=out,
+                default_port=8000,
+                extra_args=[],
+                keep="/keep",
+                systemctl="/systemctl",
+                unit="radiance-server@",
+                ttl=300,
+                report=errors.append,
+                format="radiance",
+                extra_docs={
+                    "empty": "server:\n  port: 9001\nmodels:\n  empty:\n    max-model-len: 1000\n"
+                },
+            )
+            self.assertTrue(module.write_routing_fragment(**kwargs))
+            expected = {
+                "models": {
+                    "broken": {
+                        "cmd": "/keep broken",
+                        "cmdStop": "/systemctl --user stop radiance-server@broken.service",
+                        "proxy": "http://127.0.0.1:8000",
+                        "ttl": 300,
+                    },
+                    "empty": {
+                        "cmd": "/keep empty",
+                        "cmdStop": "/systemctl --user stop radiance-server@empty.service",
+                        "proxy": "http://127.0.0.1:9001",
+                        "ttl": 300,
+                        "capabilities": {"context": 1000},
+                    },
+                }
+            }
+            self.assertEqual(out.read_text(), json.dumps(expected, sort_keys=True))
+            self.assertEqual(len(errors), 1)
+            self.assertIn("broken.yml", errors[0])
+
+    def test_radiance_fragment_suppresses_capabilities_only_rewrites(self):
+        module = load_app()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "radiance"
+            config_dir.mkdir()
+            document = config_dir / "demo.yaml"
+            document.write_text("""server:
+  port: 9935
+models:
+  demo:
+    max-model-len: 32768
+""")
+            out = root / "fragment" / "radiance.yaml"
+            kwargs = dict(
+                config_dir=config_dir,
+                out_path=out,
+                default_port=8000,
+                extra_args=[],
+                keep="/keep",
+                systemctl="/systemctl",
+                unit="radiance-server@",
+                ttl=300,
+                report=lambda error: None,
+                format="radiance",
+                extra_docs={},
+            )
+            self.assertTrue(module.write_routing_fragment(**kwargs))
+            original = out.read_text()
+            document.write_text(document.read_text().replace("32768", "65536"))
+            self.assertFalse(module.write_routing_fragment(**kwargs))
+            self.assertEqual(out.read_text(), original)
+
+
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0]])

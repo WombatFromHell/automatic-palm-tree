@@ -1,6 +1,6 @@
 # Build-tier contract tests for the shared inference router. Two seams, both through the code a
 # caller actually runs: the parser CLI (lib/inference-router.py) is invoked with literal YAML/JSON
-# documents and its normalized invocation inspected, and the two fragment writers are built and run
+# documents and its normalized invocation inspected, and the three fragment writers are built and run
 # over stub config dirs. The writer seam is what proves .yaml is first-class and .json a backup, that
 # a stem present as both is rejected instead of guessed, that an invalid document is skipped while the
 # rest still route, and that the rendered fragment is idiomatic YAML whose commands are names, not
@@ -22,13 +22,28 @@ let
       maxTokens = 16384;
     };
   });
-  # Both features contribute to the same hm-llamaswap router, so both fragments land in one dir.
+  # All three features contribute to the same hm-llamaswap router, so their fragments land in one dir.
+  radianceCfg = s.hmCfg (s.fixtureHost false ["hm-radiance" "hm-llamaswap"] {
+    radiance = {
+      router.enable = true;
+      runConfigs.shipped = ''
+        server:
+          host: 127.0.0.1
+          port: 9935
+        models:
+          shipped:
+            max-model-len: 32768
+      '';
+    };
+  });
+
   llamaswapDir = valinorCfg.features.llamaswap.fragmentDir;
 in
   pkgs.runCommand "inference-router-contract" {
     nativeBuildInputs = [
       valinorCfg.features.valinor.fragmentWriter
       pyroclastCfg.features.pyroclast.fragmentWriter
+      radianceCfg.features.radiance.fragmentWriter
       pkgs.jq
     ];
   } ''
@@ -123,6 +138,32 @@ in
       and .models.yamlonly.cmd == "pyroclast-router-keep yamlonly"
       and .models.yamlonly.cmdStop == "systemctl --user stop pyroclast-server@yamlonly.service"
     ' >/dev/null
+
+    # hm-radiance writer: preserve native YAML discovery, served-name IDs, stem units,
+    # runConfigs fallback, invalid-document entries, absolute commands, and capabilities-only
+    # rewrite suppression through the actual generated program.
+    mkdir -p "$XDG_CONFIG_HOME/radiance"
+    printf 'server:\n  host: 127.0.0.1\n  port: 9935\nmodels:\n  demo:\n    max-model-len: 32768\n' >"$XDG_CONFIG_HOME/radiance/demo.yml"
+    printf 'server:\n  port: 9940\nmodels:\n  served:\n    max-model-len: 65536\n' >"$XDG_CONFIG_HOME/radiance/multi.yaml"
+    printf 'not: [valid\n' >"$XDG_CONFIG_HOME/radiance/broken.yml"
+    radiance-router-config 2>"$out/radiance.err"
+    yaml_json "$out/home/${llamaswapDir}/radiance.yaml" | jq -e '
+      (.models | keys) == ["broken", "demo", "served", "shipped"]
+      and .models.demo.proxy == "http://127.0.0.1:9935"
+      and .models.demo.capabilities.context == 32768
+      and (.models.demo.cmd | startswith("/nix/store/"))
+      and (.models.demo.cmdStop | endswith("radiance-server@demo.service"))
+      and .models.served.proxy == "http://127.0.0.1:9940"
+      and (.models.served | has("capabilities") | not)
+      and .models.broken.proxy == "http://127.0.0.1:8000"
+      and .models.shipped.capabilities.context == 32768
+    ' >/dev/null
+    grep -q 'broken.yml' "$out/radiance.err"
+    grep -q '^{"models":' "$out/home/${llamaswapDir}/radiance.yaml"
+    cp "$out/home/${llamaswapDir}/radiance.yaml" "$out/radiance.before"
+    printf 'server:\n  host: 127.0.0.1\n  port: 9935\nmodels:\n  demo:\n    max-model-len: 65536\n' >"$XDG_CONFIG_HOME/radiance/demo.yml"
+    radiance-router-config 2>"$out/radiance-capabilities.err"
+    cmp "$out/radiance.before" "$out/home/${llamaswapDir}/radiance.yaml"
 
     mkdir -p "$out"
   ''

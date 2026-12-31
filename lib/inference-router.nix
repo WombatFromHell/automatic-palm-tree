@@ -32,12 +32,9 @@
       '';
     };
 
-  # The fragment writer every router-contributing backend shares: it scans the feature's config dir
-  # and renders <feature>.yaml in the router's fragment dir as idiomatic YAML through the shared
-  # Python helper. Documents that fail to parse are reported and skipped; a duplicate stem is fatal
-  # and writes nothing. The writer is idempotent, so refreshing unchanged documents does not reload
-  # the router. cmd/cmdStop name command names (the keeper is installed on the home profile,
-  # systemctl comes with systemd) rather than baking store paths into the generated fragment.
+  # Shared fragment writer for repo and radiance routing policies. Repo documents use YAML/JSON,
+  # skip bad documents, reject duplicate stems, and emit path-free commands. Radiance selects its
+  # native .yml/.yaml policy, including runConfigs and its existing output/rewrite behavior.
   mkFragmentWriter = {
     pkgs,
     name,
@@ -46,15 +43,22 @@
     extraArgs ? [],
     ttl,
     maxTokens ? null,
+    format ? "repo",
+    extraDocs ? null,
+    keep ? null,
+    systemctl ? null,
   }: let
     python = pkgs.python3.withPackages (ps: [ps.pyyaml]);
+    extraDocsText = if extraDocs == null then "{}" else builtins.readFile extraDocs;
+    keepCommand = if keep == null then "${name}-router-keep" else keep;
+    systemctlCommand = if systemctl == null then "systemctl" else systemctl;
   in
     pkgs.writeShellApplication {
       name = "${name}-router-config";
       text = ''
         base="''${XDG_CONFIG_HOME:-$HOME/.config}"
         exec ${python}/bin/python3 - "$base/${fragmentDir}" <<'PY'
-        import importlib.util, pathlib, sys
+        import importlib.util, json, pathlib, sys
 
         spec = importlib.util.spec_from_file_location(
             "inference_router", "${./inference-router.py}")
@@ -65,8 +69,10 @@
         cfg_dir = fragment_dir.parent / "${name}"
         out = fragment_dir / "${name}.yaml"
 
-        keep = "${name}-router-keep"
-        systemctl = "systemctl"
+        keep = ${builtins.toJSON keepCommand}
+        systemctl = ${builtins.toJSON systemctlCommand}
+        format = ${builtins.toJSON format}
+        extra_docs = json.loads(${builtins.toJSON extraDocsText})
         ttl = ${toString ttl}
         default_port = ${toString portDefault}
         extra_args = ${builtins.toJSON extraArgs}
@@ -91,6 +97,8 @@
                 ttl=ttl,
                 report=report,
                 default_max_tokens=default_max_tokens,
+                format=format,
+                extra_docs=extra_docs,
             )
         except ir.DocumentError as error:
             report(error)
