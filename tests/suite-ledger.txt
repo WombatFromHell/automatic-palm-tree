@@ -33,7 +33,7 @@ tests/install-prepare.bats assert 22
 # deleted caches out from under a `njust ca`; cc* add that GC plus `--optimise`, cc*f drop
 # `--keep-one`. One assertion per alias plus the scope a caller passes over the alias's own.
 tests/njust.bats assert 244
-tests/nix-eval.bats assert 8
+tests/nix-eval.bats assert 14
 # then 264 -> 276 and 61 -> 67: a recipe may declare a btrfs subvolume tree, so terraform.sh stages
 # exactly what it declares and lib/filesystems.nix derives the mounts from it; both suites assert the
 # new shapes and the refusals. Then 276 -> 284: --emit reads that tree off what is mounted on the
@@ -115,7 +115,7 @@ tests/suite.nix attrs 4
 tests/warnings.nix attrs 12
 tests/swap.nix attrs 19
 tests/floors.bats assert 6
-tests/ci.bats assert 9
+tests/ci.bats assert 12
 # 8 -> 7: the attrNames-only subvolume check dropped (the full tree-equality check above
 # already asserts it).
 tests/vm-fixture.nix checks 7
@@ -146,6 +146,9 @@ tests/mdrender.bats assert 11
 # main config carries, the defaults, and the switch.
 # 4 -> 5: the router host ships llama-swap-unload (globalTTL is 0, so VRAM is only reclaimed on
 # demand): one guard proving the tool and that it points at the router's own address.
+# 5 -> 5: llama-swap-unload is deprecated in favour of llama-handoff (stop every active
+# *-server@*.service instance and the router, run the command, restart by trap): the guard
+# now proves the handoff shape and that the unload tool is gone.
 tests/llamaswap.nix attrs 5
 #
 #
@@ -174,4 +177,10 @@ tests/mitos.nix attrs 3
 # 11 -> 12: with-gguf became with-exl3 (./_exl3_plugin.nix, tack pin `radiance-exl3`); the
 # opt-in wiring and its RADIANCE_HOME shape are now the added attr. The lock-version assertion
 # joined testRadianceEngineBuildFlags rather than counting as its own.
+# 12 -> 11: the out-of-tree plugin paths go (./_exl3_plugin.nix and ./_gguf_plugin.nix dropped,
+# `radiance-exl3` pin removed); GGUF models convert and serve via bin/rad-convert and the
+# share/radiance/recipes pair, asserted in _package.nix's installCheck instead. The exl3
+# wiring attr is the one removed.
+# 11 -> 12: regression guard for the duplicated kernels.rkb `for` loop in installCheckPhase
+# (unclosed loop broke the generated stdenv setup).
 tests/radiance.nix attrs 12
