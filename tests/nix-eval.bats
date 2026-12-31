@@ -99,3 +99,45 @@ EOF
   assert_out_count "peak=" 1
   assert_out "abc"
 }
+
+@test "a scoped command is stopped at TEST_TIMEOUT_SEC" {
+  run env TEST_TIMEOUT_SEC=1 tests/nix-eval.sh 200 -- sleep 5
+  [ "$status" = 124 ]
+  assert_out "timed out after 1s"
+  assert_call "systemctl --user stop"
+}
+
+@test "the unscoped fallback also honors TEST_TIMEOUT_SEC" {
+  stub systemd-run <<EOF
+#!/usr/bin/env bash
+printf 'systemd-run %s\n' "\$*" >>"$calls"
+exit 1
+EOF
+  run env TEST_TIMEOUT_SEC=1 tests/nix-eval.sh 200 -- sleep 5
+  [ "$status" = 124 ]
+  assert_out "timed out after 1s"
+  assert_out "peak=n/a"
+}
+
+@test "the default timeout is 300 seconds" {
+  stub timeout <<EOF
+#!/usr/bin/env bash
+printf 'timeout %s\n' "\$*" >>"$calls"
+shift
+exec "\$@"
+EOF
+  run env -u TEST_TIMEOUT_SEC tests/nix-eval.sh 200 -- true
+  [ "$status" = 0 ]
+  assert_call "timeout 300 systemd-run"
+}
+
+@test "TEST_TIMEOUT_SEC=0 disables the timeout wrapper" {
+  stub timeout <<EOF
+#!/usr/bin/env bash
+echo 'timeout must not run' >&2
+exit 99
+EOF
+  run env TEST_TIMEOUT_SEC=0 tests/nix-eval.sh 200 -- true
+  [ "$status" = 0 ]
+  assert_no_call "timeout"
+}

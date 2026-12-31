@@ -12,10 +12,22 @@
 # expression passed as an argument.
 #
 # Usage: tests/nix-eval.sh <memory-max-MB> -- <command> [args...]
+# TEST_TIMEOUT_SEC defaults to 300 seconds; set it to 0 to disable the wall-clock limit.
 # Prints `peak=<MB>` on stderr: the highest the scope ever reached. Set TEST_SCOPE_NAME to name
 # the unit (must be a systemd unit name: no '/'). Falls back to an unscoped run, reporting
 # `peak=n/a`, when no scope can be started.
 set -u
+timeout_sec="${TEST_TIMEOUT_SEC:-300}"
+case "$timeout_sec" in
+'' | *[!0-9]*)
+  echo "nix-eval.sh: TEST_TIMEOUT_SEC must be a non-negative integer" >&2
+  exit 2
+  ;;
+esac
+if [ "$timeout_sec" -gt 0 ] && ! command -v timeout >/dev/null 2>&1; then
+  echo "nix-eval.sh: timeout is required when TEST_TIMEOUT_SEC is nonzero" >&2
+  exit 2
+fi
 
 cap="${1:?usage: nix-eval.sh <memory-max-MB> -- <command> [args...]}"
 shift
@@ -30,8 +42,15 @@ shift
 # error. A failed probe is the fact, so it runs unscoped and prints peak=n/a — the same line
 # tests/run.sh already turns into peak=n/a when no peak comes back.
 if ! systemd-run --user --scope -q --unit="nix-eval-probe-$$.scope" true >/dev/null 2>&1; then
-  "$@"
+  if [ "$timeout_sec" -gt 0 ]; then
+    timeout "$timeout_sec" "$@"
+  else
+    "$@"
+  fi
   code=$?
+  if [ "$code" = 124 ] && [ "$timeout_sec" -gt 0 ]; then
+    echo "nix-eval.sh: timed out after ${timeout_sec}s" >&2
+  fi
   # The command's own output may end without a newline (`nix eval --raw` does), which would run
   # the peak line into the last output line and corrupt whatever parses it.
   printf '\npeak=n/a\n' >&2
@@ -49,9 +68,17 @@ trap 'rm -f "$tmp"' EXIT
 # 'failed' in systemd's unit table, and a second systemd-run with the same --unit then refuses
 # with "already loaded" instead of running.
 unit="${TEST_SCOPE_NAME:-nix-eval}-$$.scope"
-systemd-run --user --scope -q --expand-environment=no --unit="$unit" \
-  -p MemoryHigh=$((cap * 9 / 10))M -p MemoryMax="${cap}M" -p MemorySwapMax=$((cap / 2))M \
-  "$@" >"$tmp" 2>&1 &
+run=(
+  systemd-run --user --scope -q --expand-environment=no --unit="$unit"
+  -p "MemoryHigh=$((cap * 9 / 10))M"
+  -p "MemoryMax=${cap}M"
+  -p "MemorySwapMax=$((cap / 2))M"
+  "$@"
+)
+if [ "$timeout_sec" -gt 0 ]; then
+  run=(timeout "$timeout_sec" "${run[@]}")
+fi
+"${run[@]}" >"$tmp" 2>&1 &
 runner=$!
 # MemoryPeak is anonymous RAM; MemorySwapPeak is what spilled to disk, which is the part that
 # stalls the machine rather than killing the unit. Older systemd reports nothing for it, so it
@@ -77,6 +104,10 @@ while kill -0 "$runner" 2>/dev/null; do
 done
 wait "$runner"
 code=$?
+if [ "$code" = 124 ] && [ "$timeout_sec" -gt 0 ]; then
+  systemctl --user stop "$unit" >/dev/null 2>&1 || true
+  echo "nix-eval.sh: timed out after ${timeout_sec}s" >&2
+fi
 if [ "$code" = 137 ]; then
   echo "nix-eval.sh: killed at ${cap}MB (MemoryMax) — raise TEST_MEMORY_MAX_MB or split the eval" >&2
 fi
