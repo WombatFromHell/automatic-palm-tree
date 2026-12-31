@@ -10,15 +10,16 @@
       alejandra
       aria2
       bats
+      pkgs.unstable.diskwatch
       gh
-      oras
-      rustup
       pkgs.unstable.lazygit
       pkgs.unstable.lazydocker
       nil
       nixd
+      oras
       python314
       ruff
+      rustup
       shellcheck
       shfmt
       statix
