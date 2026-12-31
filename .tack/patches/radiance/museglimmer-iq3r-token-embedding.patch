@@ -1,0 +1,68 @@
+diff --git a/arch/museglimmer/museglimmer.cpp b/arch/museglimmer/museglimmer.cpp
+index 58448172..7b42eec8 100644
+--- a/arch/museglimmer/museglimmer.cpp
++++ b/arch/museglimmer/museglimmer.cpp
+@@ -512,8 +512,14 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
+     RAD_ARCH_TRY(map_copy_alt(b, nm.f("output.weight"), nm.ckpt("lm_head.weight"),
+                               nm.ckpt("model.language_model.embed_tokens.weight")));
+ 
+-    m.w_tok = decl_w(b, nm.f("token_embd.weight"), RAD_BF16, {g.n_vocab, g.n_embd},
+-                     RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
++    {
++        RadEncoding te{};
++        const bool q = weight_enc(b, nm.f("token_embd.weight"), &te) && !rad_enc_is(&te, "plain");
++        m.w_tok = q ? decl_view(b, nm.f("token_embd.weight"), nullptr, nullptr, te.plane[0].dtype,
++                                {g.n_vocab, g.n_embd}, RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model())
++                    : decl_w(b, nm.f("token_embd.weight"), RAD_BF16, {g.n_vocab, g.n_embd},
++                             RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
++    }
+     /* A plain RMSNorm with a gain: declared at f32, cast at load, read with wadd 0. */
+     m.w_out_norm = decl_w(b, nm.f("output_norm.weight"), RAD_F32, {g.n_embd},
+                           RAD_ACCESS_PER_TOKEN, RAD_SHARD_NONE, grp_model());
+diff --git a/tests/museglimmer_test.cpp b/tests/museglimmer_test.cpp
+index d298e3f8..5f275052 100644
+--- a/tests/museglimmer_test.cpp
++++ b/tests/museglimmer_test.cpp
+@@ -3145,4 +3145,42 @@ TEST(museglimmer_declares_the_control_vector_projection_on_its_stream) {
+     CHECK_EQ(count_issued(issued_ops(bi, *vi[0]), "ar_rmsnorm_post_had_quant_i8g"), 0);
+ }
+ 
++TEST(museglimmer_ct_declares_plain_and_u6_zero_token_embeddings) {
++    {   /* Plain BF16 keeps the original declaration and vocabulary access. */
++        RadBuilder b;
++        b.encs = { { "token_embd.weight", rad_enc_plain(RAD_BF16) } };
++        b.encs_after_map = true;
++        RadBuildCtx ctx = muse_ctx(0, 1);
++        REQUIRE_EQ(museglimmer_ct::declare(&b, muse_meta().meta(), &ctx), RAD_OK);
++        const RecWeight* tok = find_w(b, "token_embd.weight");
++        REQUIRE(tok != nullptr);
++        CHECK_EQ(tok->d.dtype, (uint32_t)RAD_BF16);
++        CHECK_EQ(tok->d.access, RAD_ACCESS_VOCAB);
++        CHECK_EQ(tok->d.shard, RAD_SHARD_ROW);
++    }
++    {   /* The container's U6 codes, U6 zero points, and BF16 scales stay in one view. */
++        RadBuilder b;
++        RadEncoding te = rad_enc_affine(RAD_U6, RAD_BF16, 1, 128);
++        rad_enc_add_plane(&te, "zero", RAD_U6, 1, 128);
++        b.encs = { { "token_embd.weight", te } };
++        b.encs_after_map = true;
++        RadBuildCtx ctx = muse_ctx(1, 2);
++        REQUIRE_EQ(museglimmer_ct::declare(&b, muse_meta().meta(), &ctx), RAD_OK);
++        const RecWeight* tok = find_w(b, "token_embd.weight");
++        REQUIRE(tok != nullptr);
++        CHECK_EQ(tok->d.dtype, (uint32_t)RAD_U6);
++        CHECK_EQ(tok->d.access, RAD_ACCESS_VOCAB);
++        CHECK_EQ(tok->d.shard, RAD_SHARD_ROW);
++        CHECK_EQ(tok->d.shape[0], 256);
++        CHECK_EQ(tok->d.shape[1], 128);
++        const RecOp* embed = find_op(b, "embed_lookup");
++        REQUIRE(embed != nullptr);
++        REQUIRE_EQ(embed->w.size(), (size_t)1);
++        CHECK_EQ(embed->w[0], w_h(b, "token_embd.weight"));
++        const museglimmer_ct::Model& m = museglimmer_ct::g_model[rad_build_slot(&ctx)];
++        CHECK_EQ(m.w_tok, w_h(b, "token_embd.weight"));
++        CHECK_EQ(pint(embed, "vocab_offset"), m.g.vocab_off);
++    }
++}
++
+ RAD_TEST_MAIN()

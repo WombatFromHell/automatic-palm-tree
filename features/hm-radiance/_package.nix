@@ -1,9 +1,14 @@
 # hm-radiance's engine package: the pinned radiance tree (tack pin `radiance`, frozen rev on the
 # read-only mirror) built against TheRock's ROCm 10.2 SDK (tack pin `therock-nixos`). No pin flake
 # is imported, so the whole derivation stands on this repo's pins, the way hm-strata's does. A
-# `tack patch add radiance <file>`; none is needed today, so the pin's tree is used raw.
+# `tack patch add radiance <file>` vendors patches under `.tack/patches/radiance`;
+# `src = tackPins.radiance` below therefore builds the patched pinned tree.
 #
 # bin/radiance     the server: one process, one port, models named in a YAML config
+# bin/radiance     the server: one process, one port, models named in a YAML config
+# bin/rad-convert  GGUF/safetensors -> .rad repack (the qwen4 GGUF sets convert and
+#                    serve this way, no out-of-tree plugins); recipes ship in
+#                    share/radiance/recipes, including the qwen4-35b-a3b gguf/df2 pair.
 # share/radiance   kernels/architectures/quantizers .rkb and fixtures, at RAD_DEFAULT_HOME (baked
 #                   from CMAKE_INSTALL_PREFIX, so no RADIANCE_HOME is needed at run time)
 # Skipped deliberately: ffmpeg media decoding (`-DRAD_WITH_FFMPEG=OFF`, the only non-vendored dep and
@@ -34,7 +39,7 @@
     pname = "radiance";
     # A frozen source fetch on the read-only mirror, so the lock carries a rev and no version.
     version = tackPins._meta.radiance.version or tackPins._meta.radiance.rev;
-    src = tackPins.radiance; # the pinned tree as-is; vendored deps only, no FetchContent fetch
+    src = tackPins.radiance; # the tack-patched pinned tree; vendored deps only, no FetchContent fetch
 
     outputs = ["out" "dev"];
 
@@ -128,6 +133,12 @@
       fi
       for f in kernels.rkb kernels_moe.rkb; do
         [ -f "$out/share/radiance/$f" ] || { echo "radiance: share/radiance/$f missing" >&2; exit 1; }
+      done
+      if [ "$(head -c 4 "$out/bin/rad-convert" | od -An -tx1 | tr -d ' \n')" != "7f454c46" ]; then
+        echo "radiance: rad-convert is not an ELF binary" >&2; exit 1
+      fi
+      for f in qwen4-35b-a3b-gguf.recipe qwen4-35b-a3b-df2.recipe; do
+        [ -f "$out/share/radiance/recipes/$f" ] || { echo "radiance: share/radiance/recipes/$f missing" >&2; exit 1; }
       done
       runHook postInstallCheck
       # The packing tool's python half: prove the patched shebang resolves and the script runs.

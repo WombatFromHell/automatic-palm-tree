@@ -182,11 +182,4 @@ tag = "v{version}"
 url = "git+https://git.stilldeadco.de/radiance/radiance-ro.git?rev=9de96b5faed138c869a36611e8f269d229454c4c"
 type = "fetch"
 frozen = "9de96b5faed138c869a36611e8f269d229454c4c"
-
-# The radiance-exl3 fork (EXL3 routed-expert plugins, C++/HIP, built by _exl3_plugin.nix against
-# the pinned radiance tree). Frozen like the engine pin: the plugins check the engine's ABI at
-# configure time, so a bump is a hand decision, never a `tack update`.
-[inputs.radiance-exl3]
-url = "github:WombatFromHell/radiance-exl3"
-type = "fetch"
-frozen = "c88ba2b4601ef93ad6fa30b338af9228bba91c4c"
+patches = ["patches/radiance/museglimmer-iq3r-token-embedding.patch", "patches/radiance/radiance-pr1902-xprefetch-own-pipe.patch", "patches/radiance/radiance-pr1914-xprefetch-landed-copies.patch"]

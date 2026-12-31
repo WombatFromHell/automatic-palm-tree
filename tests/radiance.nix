@@ -62,15 +62,9 @@ let
     lib.findFirst (e: lib.hasPrefix prefix e) (throw "no ${prefix} in the unit's Environment")
     nixOnlyCfg.systemd.user.services."radiance-server@".Service.Environment;
 
+  # The engine package, asserted through its .drv shape rather than built.
   engine =
     lib.findFirst (p: s.pkgName p == "radiance") (throw "no radiance engine package") cfg.home.packages;
-  # The exl3 path is opt-in: a second fixture turns it on. Eval-only, like the rest -- the plugin
-  # derivation is asserted through its shape, never built. (./_gguf_plugin.nix stays parked dead
-  # code, unpinned, untested.)
-  exl3Cfg = s.hmCfg (s.fixtureHost false ["hm-radiance" "hm-llamaswap"] {
-    radiance.router.enable = true;
-    radiance.with-exl3.enable = true;
-  });
 in {
   testRadianceServerUnitShape = {
     expr = {
@@ -131,44 +125,31 @@ in {
     };
   };
 
+  # The generated program must use the shared writer with radiance's compatibility options.
+  # Document parsing and fragment behavior are exercised by tests/inference-router-test.py.
   testRadianceRouterFragmentWriter = {
     expr = {
-      fragment = lib.hasInfix ''radiance.yaml'' genText;
-      # A fragment outlives the configs that wrote it, so a model can name a unit that no longer
-      # exists. The keeper refuses that by name: systemd's own `start` failure names neither the model
-      # nor the fragment, and llama-swap only reports an empty child exit.
+      fragment = lib.hasInfix "radiance.yaml" genText;
+      shared = lib.hasInfix "ir.write_routing_fragment(" genText;
+      format = lib.hasInfix ''format = "radiance"'' genText;
+      absoluteCommands =
+        lib.hasInfix ''keep = "/nix/store/'' genText
+        && lib.hasInfix ''systemctl = "/nix/store/'' genText
+        && ! lib.hasInfix "keep = /nix/store" genText;
+      unit = lib.hasInfix ''unit="radiance-server@"'' genText;
+      extraDocs = lib.hasInfix "extra_docs = json.loads(" genText;
       keep =
-        lib.hasInfix ''unit="radiance-server@''${inst}.service"'' keepText
+        lib.hasInfix ''unit="radiance-server@''${inst}.service'' keepText
         && lib.hasInfix "systemd-cat" keepText;
-      stop = lib.hasInfix "--user stop radiance-server@" genText;
-      # The writer's python is source, so every store path must be a quoted literal: an unquoted one
-      # with a leading zero digit (`06n2v8...`) is a SyntaxError that fails the whole fragment.
-      pyLiterals =
-        lib.hasInfix ''keep = "/nix/store/'' genText && ! lib.hasInfix "keep = /nix/store" genText;
-      # The proxy is the document's own listen address, so two models never share a listener.
-      proxyFromDoc =
-        lib.hasInfix ''server.get("host", "127.0.0.1")'' genText && lib.hasInfix ''server.get("port", 8000)'' genText;
-      ctxFromDoc = lib.hasInfix ''model.get("max-model-len")'' genText;
-      # One document per model, named after it: the repo's user-facing configs are .yml.
-      ymlDocs = lib.hasInfix ''glob("*.y*ml")'' genText;
-      # `import yaml` must resolve and the interpreter must be executable: pyyaml's env root run
-      # directly exits 126 (measured), so the pin is the env's bin/python3.
-      yamlImportable = lib.hasInfix "-env/bin/python3 - <<'PY'" genText;
-      # The id llama-swap routes is the name the document serves, not the file stem: a stem that
-      # differs loads and then 404s every request, so the writer must key on the served name.
-      idFollowsServedName =
-        lib.hasInfix "entries[served] = entry" genText && ! lib.hasInfix "entries[name] = entry" genText;
     };
     expected = {
       fragment = true;
+      shared = true;
+      format = true;
+      absoluteCommands = true;
+      unit = true;
+      extraDocs = true;
       keep = true;
-      stop = true;
-      proxyFromDoc = true;
-      ctxFromDoc = true;
-      ymlDocs = true;
-      pyLiterals = true;
-      yamlImportable = true;
-      idFollowsServedName = true;
     };
   };
 
@@ -208,6 +189,19 @@ in {
     };
   };
 
+  # Regression: a duplicated `for f in kernels.rkb ...; do` left the outer loop unclosed and
+  # the generated stdenv setup died with "unexpected end of file from `for' command".
+  testRadianceInstallCheckKernelsLoopIsWellFormed = {
+    expr = {
+      kernelsLoops = builtins.length (lib.splitString "for f in kernels.rkb kernels_moe.rkb; do" engine.drvAttrs.installCheckPhase) == 2;
+      checksShare = lib.hasInfix "[ -f \"$out/share/radiance/$f\" ]" engine.drvAttrs.installCheckPhase;
+    };
+    expected = {
+      kernelsLoops = true;
+      checksShare = true;
+    };
+  };
+
   # The router is the switch: without it there is no fragment, no keeper and no per-model unit.
   testRadianceWithoutRouterShipsNothingRouted = {
     expr = {
@@ -239,34 +233,6 @@ in {
       sloppiness = true;
       cap = true;
       hipLauncher = true;
-    };
-  };
-
-  # The exl3 plugins ride home.packages only when opted in, and the unit then puts the plugin home
-  # ahead of the engine's share dir on RADIANCE_HOME (the repo's own serve shape). The plugin's
-  # shape: the four plugins' install list is the whole contract -- asserted through the derivation,
-  # never built (its .so proof lives in the build tier's installCheck).
-  testRadianceExl3Wiring = {
-    expr = let
-      exl3PluginsPkg =
-        lib.findFirst (p: s.pkgName p == "radiance-exl3-plugins") (throw "no radiance-exl3-plugins package")
-        exl3Cfg.home.packages;
-      homeEnv =
-        lib.findFirst (e: lib.hasPrefix "RADIANCE_HOME=" e) (throw "no RADIANCE_HOME in the exl3 unit's Environment")
-        exl3Cfg.systemd.user.services."radiance-server@".Service.Environment;
-    in {
-      withExl3 = s.hasPkg exl3Cfg.home.packages "radiance-exl3-plugins";
-      withoutExl3 = s.hasPkg cfg.home.packages "radiance-exl3-plugins";
-      homeFirst = lib.hasPrefix "RADIANCE_HOME=${exl3PluginsPkg}/home:" homeEnv;
-      engineShareLast = lib.hasSuffix ":${engine}/share/radiance" homeEnv;
-      versionFromLock = exl3PluginsPkg.drvAttrs.version == s.pins._meta."radiance-exl3".rev;
-    };
-    expected = {
-      withExl3 = true;
-      withoutExl3 = false;
-      homeFirst = true;
-      engineShareLast = true;
-      versionFromLock = true;
     };
   };
 }

@@ -18,32 +18,33 @@ models:
     max-model-len: 32768 # becomes llama-swap's static context capability
 ```
 
-Pack paths absolutely, and a raw `.gguf` is not loadable as `model:` — pack it with `pack-gguf`
+Pack paths absolutely, and a raw `.gguf` is not loadable as `model:` — convert it with `rad-convert`
 (below). `max-model-len` is the only per-model key the writer copies into the fragment; anything else
 llama-swap needs goes under the document's own `capabilities:` block.
 
 ## Pack a GGUF
 
-Needs `features.radiance.with-gguf.enable`, which is what puts the plugins — and the packer — on
-PATH:
+## Pack a GGUF
+
+`rad-convert` ships in the engine closure (`bin/rad-convert`, with the recipes
+in `share/radiance/recipes`), so a GGUF converts directly -- no out-of-tree
+plugins. The qwen4-35b-a3b pair:
 
 ```bash
-pack-gguf /var/mnt/data0/models/foo-IQ4_XS.gguf /var/mnt/data0/models/foo.rad
+rad-convert MODEL-00001-of-00002.gguf -o OUT.rad \
+  --set quantization_config.quant_method= --max-ctx 262144 \
+  --draft-model DRAFTER_DIR \
+  --recipe "$(dirname "$(command -v rad-convert)")/../share/radiance/recipes/qwen4-35b-a3b-df2.recipe" \
+  --recipe "$(dirname "$(command -v rad-convert)")/../share/radiance/recipes/qwen4-35b-a3b-gguf.recipe"
 ```
 
-It writes the container beside a scratch skeleton it removes on exit, so the output directory needs
-room for roughly the model's size twice over. The first thing it runs is rad-convert's plan gate, so
-an unsupported family, a weight type no kernel serves, or a shape that does not divide fails in about
-a second with rad-convert's own message and writes nothing. Anything after the output path reaches
-rad-convert unchanged, which is the escape hatch when the gate names a weight to requantise:
-`pack-gguf foo.gguf --quant 'output.weight=rtn:codes=i8,group=128'`.
-
-The plugin home baked into the script is the one this generation built, so the container's declares match
-the server that will load it. The packer checks that before touching a model: it loads the home against the
-engine it is about to run (`rad-convert --list-quantizers`), and an ABI mismatch is a refusal at load, not a
-55 GiB container that will not serve. With `--mtp-gguf` it also requires the loaded `ggufimport` to take a
-`head` option, which is what the head's rules need. Rebuild the feature after bumping the
-`gguf-on-radiance` pin, or the packer keeps using the old plugins and refuses the head.
+The `--set` clears the GGUF's `file_type` descriptor (an unclaimed
+`gguf_ftype_26` otherwise refuses the run); df2 first so its rules decide the
+drafter's weights and the gguf recipe decides everything else. The multi-shard
+split (including the ple n-gram table shard) is read as one checkpoint from the
+first shard. `--draft-model` takes a safetensors drafter dir (BF16, not a
+quantised GGUF drafter). Rebuild the feature after bumping the `radiance` pin,
+so the recipes and the engine move together.
 
 ## Start and check
 

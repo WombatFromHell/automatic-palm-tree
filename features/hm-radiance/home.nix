@@ -51,15 +51,6 @@
       '';
     };
 
-    # Out-of-tree EXL3 plugins (radiance-exl3), built against the same pinned radiance tree as the
-    # engine. The package lands in home.packages; the server unit puts the plugin home on
-    # RADIANCE_HOME when this is on. (./_gguf_plugin.nix stays parked dead code, unpinned.)
-    with-exl3 = {
-      enable = lib.mkEnableOption ''
-        the radiance-exl3 plugins (qwen4exp_exl3/exl3r4d/exl3ref/exl3_quant). Needs the tack pin
-        `radiance-exl3` (the fork); the build is pure and ccache-bucketed like the engine's.
-      '';
-    };
 
     router = {
       enable = lib.mkEnableOption ''

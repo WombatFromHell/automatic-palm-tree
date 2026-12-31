@@ -1,0 +1,464 @@
+diff --git a/arch/museglimmer/museglimmer.cpp b/arch/museglimmer/museglimmer.cpp
+--- a/arch/museglimmer/museglimmer.cpp
++++ b/arch/museglimmer/museglimmer.cpp
+@@ -512,8 +512,14 @@
+     RAD_ARCH_TRY(map_copy_alt(b, nm.f("output.weight"), nm.ckpt("lm_head.weight"),
+                               nm.ckpt("model.language_model.embed_tokens.weight")));
+ 
+-    m.w_tok = decl_w(b, nm.f("token_embd.weight"), RAD_BF16, {g.n_vocab, g.n_embd},
+-                     RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
++    {
++        RadEncoding te{};
++        const bool q = weight_enc(b, nm.f("token_embd.weight"), &te) && !rad_enc_is(&te, "plain");
++        m.w_tok = q ? decl_view(b, nm.f("token_embd.weight"), nullptr, nullptr, te.plane[0].dtype,
++                                {g.n_vocab, g.n_embd}, RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model())
++                    : decl_w(b, nm.f("token_embd.weight"), RAD_BF16, {g.n_vocab, g.n_embd},
++                             RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
++    }
+     /* A plain RMSNorm with a gain: declared at f32, cast at load, read with wadd 0. */
+     m.w_out_norm = decl_w(b, nm.f("output_norm.weight"), RAD_F32, {g.n_embd},
+                           RAD_ACCESS_PER_TOKEN, RAD_SHARD_NONE, grp_model());
+diff --git a/core/device/aql.cpp b/core/device/aql.cpp
+--- a/core/device/aql.cpp
++++ b/core/device/aql.cpp
+@@ -751,7 +751,8 @@
+     /* Creation parity on the card (0 or 1): MES assigns consecutive compute queues across CP pipes
+      * in order, and hsa_amd_queue_set_priority does not migrate an existing queue between pipes.
+      * Matching high_priority != 0 (lane 1) to parity 1 and normal streams (lane 0) to parity 0
+-     * keeps dual-lane queues on separate CP pipes instead of colliding on one pipe. */
++     * keeps dual-lane queues on separate CP pipes instead of colliding on one pipe. The expert
++     * prefetch's stream takes the parity the stream it works beside does not have. */
+     uint8_t         pipe_hint = 0;
+     bool            agent_only = false;       /* rad_xp_stream_create: never a system-scope acquire */
+     bool            high = false;             /* created or last reused at high priority */
+@@ -2290,7 +2291,8 @@
+     delete s;
+ }
+ 
+-int a_stream_create(RadStream* out, int high_priority) {
++/* `want_pipe`: the parity (Stream::pipe_hint) of the kept queue the stream takes, if there is one. */
++int stream_create_on(RadStream* out, int high_priority, uint8_t want_pipe) {
+     if (!out) return RAD_E_INVAL;
+     int ord = 0;
+     if (hipGetDevice(&ord) != hipSuccess || ord < 0 || ord >= (int)G().dev.size()) {
+@@ -2301,7 +2303,6 @@
+     if (ord < kMaxDevices) {
+         Stream* r = nullptr;
+         {
+-            const uint8_t want_pipe = high_priority ? 1u : 0u;
+             std::lock_guard<std::mutex> lk(g_spare_mu);
+             auto& v = g_spare[ord];
+             if (!v.empty()) {
+@@ -2487,6 +2488,10 @@
+     return RAD_OK;
+ }
+ 
++int a_stream_create(RadStream* out, int high_priority) {
++    return stream_create_on(out, high_priority, high_priority ? 1u : 0u);
++}
++
+ void a_stream_destroy(RadStream rs) {
+     Stream* s = ours(rs);
+     if (!s) return;
+@@ -4151,8 +4156,12 @@
+ 
+ int a_xp_supported(int device) { return xp_queue(device) != nullptr; }
+ 
+-int a_xp_stream_create(RadStream* out) {
+-    const int rc = a_stream_create(out, 0);
++/* Never on `beside`'s pipe if a queue of the other one is kept: with a second busy queue on its pipe
++ * the compute stream starts every ordered dispatch about 10 us later. */
++int a_xp_stream_create(RadStream* out, RadStream beside) {
++    const Stream* b = ours(beside);
++    if (!b) return RAD_E_INVAL;
++    const int rc = stream_create_on(out, 0, (uint8_t)(b->pipe_hint ^ 1u));
+     if (rc < 0) return rc;
+     ours(*out)->agent_only = true;
+     return RAD_OK;
+@@ -6448,6 +6457,12 @@
+     return RAD_OK;
+ }
+ 
++int queue_parity(void* stream) {
++    const Stream* s = ours(stream);
++
++    return s ? s->pipe_hint : -1;
++}
++
+ int chain_marks(void* stream, unsigned* seen, unsigned n) {
+     if (!ours(stream) || !seen) return RAD_E_INVAL;
+     for (unsigned i = 0; i < n; ++i)
+@@ -6861,6 +6876,7 @@
+ int64_t signals_made() { return 0; }
+ int chain_probe(void*, unsigned*, unsigned*, unsigned, unsigned) { return RAD_E_UNSUPPORTED; }
+ int chain_marks(void*, unsigned*, unsigned) { return RAD_E_UNSUPPORTED; }
++int queue_parity(void*) { return -1; }
+ int chains(void*) { return 0; }
+ bool chain_env_off() { return false; }
+ const char* chain_blocked_why() { return nullptr; }
+diff --git a/core/device/aql.h b/core/device/aql.h
+--- a/core/device/aql.h
++++ b/core/device/aql.h
+@@ -99,6 +99,9 @@
+  * store from its own arguments, so a launch that read another's leaves a word unwritten
+  * (tests/device_test.cpp). RAD_E_UNSUPPORTED in a build without the backend. */
+ int chain_marks(void* stream, unsigned* seen, unsigned n);
++/* The creation parity of `stream`'s hardware queue, which tells the card's two CP pipes apart; -1 for a
++ * stream that is not this backend's. For tests. */
++int queue_parity(void* stream);
+ 
+ /* `n` chained launches onto `stream`, each a card-side copy of `bytes` (a multiple of 16) from
+  * `src` to `dst` that also stores at seen[i] whether it found a chain record in its argument
+diff --git a/core/device/device.h b/core/device/device.h
+--- a/core/device/device.h
++++ b/core/device/device.h
+@@ -187,7 +187,9 @@
+  * signal pool. RAD_E_STATE when no DMA word is outstanding. */
+ extern "C" int     rad_event_dma_complete(RadEvent ev, RadStream s);
+ extern "C" int     rad_xp_supported(int device);
+-extern "C" int     rad_xp_stream_create(RadStream* out);
++/* `beside`: the stream the prefetch works beside. The new one gets a queue on the other CP pipe
++ * where the card keeps one. */
++extern "C" int     rad_xp_stream_create(RadStream* out, RadStream beside);
+ extern "C" int     rad_ride(RadStream s, void** token);
+ extern "C" int     rad_ride_wait(RadStream s, void* token);
+ extern "C" void    rad_ride_release(void* token, RadStream after, int64_t packets);
+@@ -409,7 +411,7 @@
+     /* ---- expert prefetch device half: see rad_xp_supported. Last in the table, so a backend
+      * listing its entries positionally leaves them null. */
+     int     (*xp_supported)(int device);
+-    int     (*xp_stream_create)(RadStream* out);
++    int     (*xp_stream_create)(RadStream* out, RadStream beside);
+     int     (*ride)(RadStream s, void** token);
+     int     (*ride_wait)(RadStream s, void* token);
+     void    (*ride_release)(void* token, RadStream after, int64_t packets);
+diff --git a/core/device/dispatch.cpp b/core/device/dispatch.cpp
+--- a/core/device/dispatch.cpp
++++ b/core/device/dispatch.cpp
+@@ -1231,8 +1231,8 @@
+     return d->xp_supported && d->xp_stream_create && d->ride && d->ride_wait && d->ride_release && d->xp_list &&
+            d->xp_behind && d->alloc_uncached && d->free_uncached && d->xp_supported(device);
+ }
+-int rad_xp_stream_create(RadStream* out) {
+-    if (const auto f = dev()->xp_stream_create) return f(out);
++int rad_xp_stream_create(RadStream* out, RadStream beside) {
++    if (const auto f = dev()->xp_stream_create) return f(out, beside);
+     return RAD_E_UNSUPPORTED;
+ }
+ int rad_ride(RadStream s, void** token) {
+diff --git a/core/runtime/ctx.cpp b/core/runtime/ctx.cpp
+--- a/core/runtime/ctx.cpp
++++ b/core/runtime/ctx.cpp
+@@ -1007,7 +1007,10 @@
+     /* High priority on the collective overlap lane so small TP all-reduce grids dispatch across
+      * all ranks in lockstep instead of stalling behind thousands of normal-priority compute
+      * workgroups on lane 0 (lane 0 stays normal priority so it never preempts the mover). */
+-    RAD_TRY(rad_stream_create(&lane1_, 1));
++    RAD_TRY(xp_yield_stream());
++    const int opened = rad_stream_create(&lane1_, 1);
++    xp_resume_stream(opened < 0 ? stream_ : lane1_);
++    if (opened < 0) return opened;
+     own_lane1_ = true;
+     /* Local scope: a lane join only orders this card's two queues. */
+     for (int i = 0; i < 2; ++i) {
+diff --git a/core/runtime/ctx.h b/core/runtime/ctx.h
+--- a/core/runtime/ctx.h
++++ b/core/runtime/ctx.h
+@@ -390,6 +390,10 @@
+     void xp_update_pools(const uint64_t* lo, const uint64_t* hi, const uint64_t* stride, int n);
+     void xp_close();
+     bool xp_on() const { return xp_ != nullptr; }
++    /* Lane 1 needs the CP pipe the prefetch's stream took: xp_yield_stream gives its queue back
++     * ahead of the lane's stream, xp_resume_stream opens another beside `busy`. */
++    int  xp_yield_stream();
++    void xp_resume_stream(RadStream busy);
+     /* The CPU tail (cputail.h): host-pool experts computed on the CPU at decode. ct_open at
+      * bringup under RADIANCE_CPU_TAIL=1, after placement has made its pinned pools. ct_post
+      * returns 1 when it issued its kernel, and the block must then issue ct_merge. */
+diff --git a/core/runtime/xprefetch.cpp b/core/runtime/xprefetch.cpp
+--- a/core/runtime/xprefetch.cpp
++++ b/core/runtime/xprefetch.cpp
+@@ -24,7 +24,7 @@
+ extern "C" int rad_xp_logits_f32_launch(const uint16_t*, const float*, float*, uint32_t, uint32_t, uint32_t, void*) {
+     return -1;
+ }
+-extern "C" int rad_xp_step_launch(const rad::XpRec*, const int32_t*, const rad::XpRec*, const int32_t*,
++extern "C" int rad_xp_step_launch(const rad::XpRec*, const int32_t*, rad::XpRec*, const int32_t*,
+                                   const uint32_t*, uint32_t, void*) {
+     return -1;
+ }
+@@ -45,11 +45,12 @@
+ constexpr int64_t kXpMarkHold = 4096;
+ /* Payoff, on one rank (the engine opens no prefetch over several: engine_bringup.cpp). A used copy
+  * saves link time under the GEMM; an unused one costs link time the GEMMs wanted, and the
+- * prediction always costs a little. On Qwen3.8-Flash-Next at --tp 1 break-even is near a quarter
+- * of copies used (half were, and decode was 3.6% faster). Every kXpWindow predictions the share
+- * used over the last window is judged; below kXpMinUse the prefetch rests for kXpRest passes. A
+- * window with fewer than kXpMinJudged copies is not judged on its share, which one sequence with
+- * few misses never reaches.
++ * prediction always costs a little. Used means landed before its step and routed by it: a copy
++ * dropped behind a slow queue, or late, saved nothing, however good the prediction was. On
++ * Qwen3.8-Flash-Next at --tp 1 break-even is near a quarter of copies used (half were, and decode
++ * was 3.6% faster). Every kXpWindow predictions the share used over the last window is judged;
++ * below kXpMinUse the prefetch rests for kXpRest passes. A window with fewer than kXpMinJudged
++ * copies is not judged on its share, which one sequence with few misses never reaches.
+  *
+  * The stream costs even when it copies nothing: each routed layer parks a barrier on it until the
+  * router runs, and the firmware time-slices a pipe between its queues, so a compute queue sharing
+@@ -187,7 +188,7 @@
+     x->done   = (uint32_t*)rad_dev_alloc(4 * kXpGroups, RAD_MEM_HOST_PINNED);
+     x->stats_h = (XpStats*)rad_dev_alloc((int64_t)sizeof(XpStats), RAD_MEM_HOST_PINNED);
+     bool ok = x->ring && x->rec && x->nrec && x->stats && x->logits && x->maps && x->places && x->box &&
+-              x->done && x->stats_h && rad_xp_stream_create(&x->stream) >= 0 &&
++              x->done && x->stats_h && rad_xp_stream_create(&x->stream, stream_) >= 0 &&
+               rad_event_create_local(&x->tail) >= 0 && rad_event_create_local(&x->sync) >= 0;
+     if (ok) {
+         bool enqueued = false;
+@@ -217,6 +218,25 @@
+     xp_ = std::move(x);
+ }
+ 
++/* A prediction waits for the router's dispatch, which its block issues right behind it and before it
++ * changes lanes, so the drain ends. */
++int Ctx::xp_yield_stream() {
++    if (!xp_ || !xp_->stream) return RAD_OK;
++    RAD_TRY(rad_stream_sync(xp_->stream));
++    rad_stream_destroy(xp_->stream);
++    xp_->stream = nullptr;
++    xp_->tail_live = false;
++    return RAD_OK;
++}
++
++void Ctx::xp_resume_stream(RadStream busy) {
++    if (!xp_ || xp_->stream || rad_xp_stream_create(&xp_->stream, busy) >= 0) return;
++    const char* why = rad_dev_last_error();
++    RAD_WARN("rank %d: expert prefetch off from here: %s", rank_, why && *why ? why : "no stream for it");
++    xp_->stream = nullptr;
++    xp_->rest_until = INT64_MAX;
++}
++
+ void Ctx::xp_update_pools(const uint64_t* lo, const uint64_t* hi, const uint64_t* stride, int n) {
+     if (!xp_) return;
+     XpPools p{};
+@@ -268,12 +288,14 @@
+         x.pend.ms = nullptr;
+         x.pend.valid = false;
+     }
+-    /* Summary: copies planned, and how many restored copies the step routed. */
++    /* Summary: copies planned, how many of those looked back on landed in time, and how many of them
++     * the step routed. */
+     if (x.stream && rad_memcpy_async(x.stats_h, x.stats, sizeof(XpStats), x.stream) >= 0 &&
+         rad_stream_sync(x.stream) >= 0 && x.stats_h->planned)
+-        RAD_INFO("rank %d: expert prefetch: %u copies planned, %u of %u looked back on routed (%.1f%%), %lld "
+-                 "requests dropped behind a slow queue, %lld rests", rank_, x.stats_h->planned, x.stats_h->routed,
+-                 x.stats_h->copied, x.stats_h->copied ? 100.0 * x.stats_h->routed / x.stats_h->copied : 0.0,
++        RAD_INFO("rank %d: expert prefetch: %u copies planned, %u of %u looked back on landed in time and %u were "
++                 "used (%.1f%%), %lld requests dropped behind a slow queue, %lld rests", rank_, x.stats_h->planned,
++                 x.stats_h->landed, x.stats_h->copied, x.stats_h->routed,
++                 x.stats_h->copied ? 100.0 * x.stats_h->routed / x.stats_h->copied : 0.0,
+                  (long long)x.dropped.load(), (long long)x.rests);
+     xp_free(x);
+     xp_.reset();
+@@ -388,9 +410,9 @@
+     return true;
+ }
+ 
+-/* Judges the share of copies used from the counters sent to the host one window ago, then sends the
+- * next window's. The first window after a rest is not judged (its counters predate the rest), so
+- * each rest is followed by one full fresh window. */
++/* Judges the share of planned copies used from the counters sent to the host one window ago, then
++ * sends the next window's. The first window after a rest is not judged (its counters predate the
++ * rest), so each rest is followed by one full fresh window. */
+ void Ctx::xp_judge(XpState& x) {
+     if (x.have_snap) {
+         const volatile XpStats* h = x.stats_h;
+@@ -563,7 +585,7 @@
+     if (!patch && x.restore_g < 0) return RAD_OK;
+     const XpRec* rrec = x.restore_g >= 0 ? x.rec + (size_t)x.restore_g * kXpSlots : nullptr;
+     const int32_t* rn = x.restore_g >= 0 ? x.nrec + x.restore_g : nullptr;
+-    const XpRec* prec = patch ? x.rec + (size_t)L->g * kXpSlots : nullptr;
++    XpRec* prec = patch ? x.rec + (size_t)L->g * kXpSlots : nullptr;
+     const int32_t* pn = patch ? x.nrec + L->g : nullptr;
+     const uint32_t* done = patch ? (const uint32_t*)rad_dev_device_ptr(x.done + L->g) : nullptr;
+     if (rad_xp_step_launch(rrec, rn, prec, pn, done, patch ? L->seq : 0, (void*)cur_stream())) return RAD_E_DEVICE;
+diff --git a/core/runtime/xprefetch.h b/core/runtime/xprefetch.h
+--- a/core/runtime/xprefetch.h
++++ b/core/runtime/xprefetch.h
+@@ -51,7 +51,7 @@
+     void*          newv[kXpEnts];
+     const int32_t* cnt;
+     int32_t        place;
+-    int32_t        pad;
++    int32_t        landed;    /* 1 once xp_step found the copy on the card and redirected to it */
+ };
+ struct XpJob {
+     uint64_t src, dst, bytes, tag;    /* tag: the request's number, written after the rest */
+@@ -66,9 +66,10 @@
+     uint64_t lo[kXpMaxPools], hi[kXpMaxPools], stride[kXpMaxPools];
+     int32_t  n;
+ };
+-/* Restored records: [0] units copied, [1] of them the step routed; [2] units planned. */
++/* The records looked back on: `copied` of them, `landed` in time for their step, `routed` of those
++ * by the step. A request dropped or late leaves records too, which never landed. `planned`: all. */
+ struct XpStats {
+-    unsigned int copied, routed, planned, pad;
++    unsigned int copied, routed, planned, landed;
+ };
+ 
+ /* Device bytes the prefetch takes for `layers` routed layers with largest expert unit `unit` bytes:
+@@ -146,5 +147,5 @@
+                                   int sig, const float* bias, void* stream);
+ extern "C" int rad_xp_logits_f32_launch(const uint16_t* h, const float* w, float* logits, uint32_t rows,
+                                         uint32_t n_embd, uint32_t ne, void* stream);
+-extern "C" int rad_xp_step_launch(const rad::XpRec* rrec, const int32_t* rn, const rad::XpRec* prec,
++extern "C" int rad_xp_step_launch(const rad::XpRec* rrec, const int32_t* rn, rad::XpRec* prec,
+                                   const int32_t* pn, const uint32_t* done, uint32_t seq, void* stream);
+diff --git a/core/runtime/xprefetch.hip b/core/runtime/xprefetch.hip
+--- a/core/runtime/xprefetch.hip
++++ b/core/runtime/xprefetch.hip
+@@ -116,8 +116,8 @@
+     }
+ }
+ 
+-/* One block. Counts whether the step routed the group's previous records, takes each row's top-k
+- * with softmax probabilities, keeps distinct experts whose entries sit in one pinned pool slot
++/* One block. Counts whether the group's previous records landed and were routed, takes each row's
++ * top-k with softmax probabilities, keeps distinct experts whose entries sit in one pinned pool slot
+  * (xp_unit_slot), scores each by its highest probability (x1.5 if the previous pass routed it at
+  * this layer), and writes the kXpSlots best as jobs, then the mailbox number. xp_step has already
+  * restored the previous records' entries. */
+@@ -145,6 +145,8 @@
+         for (int t = 0; t < nr; ++t) {
+             const rad::XpRec& rc = rec[t];
+             atomicAdd(&stats->copied, 1u);
++            if (!rc.landed) continue;
++            atomicAdd(&stats->landed, 1u);
+             if (rc.cnt && rc.place >= 0 && rc.cnt[rc.place] > 0) atomicAdd(&stats->routed, 1u);
+         }
+     }
+@@ -249,6 +251,7 @@
+             __hip_atomic_store(&box->jobs[j].bytes, st, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM);
+             rec[j].cnt = cnt;
+             rec[j].place = place ? place[e] : -1;
++            rec[j].landed = 0;
+         }
+         /* Only an entry that names the slot is redirected; another table's entry of the same weight
+          * that names something else (its op not issued since a move, or ever) is left as it is. */
+@@ -279,9 +282,9 @@
+ /* Compute stream, before a layer's routed GEMMs. Restores the previous layer's patches (its GEMMs
+  * are earlier in the stream), then points this layer's units at the ring, only where an entry still
+  * holds what the plan read (a later heat-engine move wins) and only if `done` holds the request
+- * number, which the DMA list writes after its copies. */
++ * number, which the DMA list writes after its copies. Marks the units it redirects as landed. */
+ __global__ __launch_bounds__(128) void xp_step(const rad::XpRec* __restrict__ rrec, const int32_t* __restrict__ rn,
+-                                               const rad::XpRec* __restrict__ prec, const int32_t* __restrict__ pn,
++                                               rad::XpRec* __restrict__ prec, const int32_t* __restrict__ pn,
+                                                const uint32_t* done, uint32_t seq) {
+     static_assert(rad::kXpSlots * rad::kXpEnts <= 128, "one thread an entry of a group's records");
+     const int t = (int)threadIdx.x;
+@@ -308,8 +311,9 @@
+     asm volatile("s_dcache_inv\n\ts_waitcnt lgkmcnt(0)" ::: "memory");
+ #endif
+     if (t >= *pn * rad::kXpEnts) return;
+-    const rad::XpRec& r = prec[t / rad::kXpEnts];
++    rad::XpRec& r = prec[t / rad::kXpEnts];
+     const int q = t % rad::kXpEnts;
++    if (q == 0) r.landed = 1;
+     if (r.ent[q])
+         atomicCAS((unsigned long long*)r.ent[q], (unsigned long long)r.oldv[q], (unsigned long long)r.newv[q]);
+ }
+@@ -343,7 +347,7 @@
+     return hipGetLastError() == hipSuccess ? 0 : -1;
+ }
+ 
+-extern "C" int rad_xp_step_launch(const rad::XpRec* rrec, const int32_t* rn, const rad::XpRec* prec,
++extern "C" int rad_xp_step_launch(const rad::XpRec* rrec, const int32_t* rn, rad::XpRec* prec,
+                                   const int32_t* pn, const uint32_t* done, uint32_t seq, void* stream) {
+     hipLaunchKernelGGL(xp_step, dim3(1), dim3(128), 0, (hipStream_t)stream, rrec, rn, prec, pn, done, seq);
+     return hipGetLastError() == hipSuccess ? 0 : -1;
+diff --git a/tests/device_test.cpp b/tests/device_test.cpp
+--- a/tests/device_test.cpp
++++ b/tests/device_test.cpp
+@@ -262,12 +262,35 @@
+ TEST(a_prefetch_stream_launch_reads_its_own_arguments_after_the_ring_has_lapped) {
+     if (std::strcmp(rad::device_backend_name(), "aql") != 0) SKIP("the prefetch stream is an AQL stream");
+     RadStream xs = nullptr;
+-    if (rad_xp_stream_create(&xs) != RAD_OK || !xs) SKIP("no prefetch stream on this device");
++    Stream beside;
++    if (rad_xp_stream_create(&xs, beside.s) != RAD_OK || !xs) SKIP("no prefetch stream on this device");
+     check_chain_marks(xs, 3 * 4096 + 517, 1);
+     rad_dev_chain_infer(0);
+     rad_stream_destroy(xs);
+ }
+ 
++/* Two busy queues on one CP pipe delay each other's starts, so the prefetch stream takes the kept
++ * queue of the pipe the compute stream is not on, whichever that is. */
++TEST(a_prefetch_stream_takes_the_pipe_the_compute_stream_is_not_on) {
++    if (std::strcmp(rad::device_backend_name(), "aql") != 0) SKIP("the prefetch stream is an AQL stream");
++    if (!rad_xp_supported(0)) SKIP("no prefetch stream on this device");
++    for (int parity = 0; parity < 2; ++parity) {
++        RadStream compute = nullptr, prefetch = nullptr;
++        {
++            Stream kept[4];     /* two queues of each parity, so neither runs out below */
++            int odd = 0;
++            for (const Stream& k : kept) odd += rad::aql::queue_parity(k.s);
++            REQUIRE_EQ(odd, 2);
++        }
++        REQUIRE_OK(rad_stream_create(&compute, parity));
++        CHECK_EQ(rad::aql::queue_parity(compute), parity);
++        REQUIRE_OK(rad_xp_stream_create(&prefetch, compute));
++        CHECK_EQ(rad::aql::queue_parity(prefetch), 1 - parity);
++        rad_stream_destroy(prefetch);
++        rad_stream_destroy(compute);
++    }
++}
++
+ TEST(a_chained_launch_reads_its_own_arguments_after_the_ring_has_lapped) {
+     if (std::strcmp(rad::device_backend_name(), "aql") != 0) SKIP("launches chain on the AQL backend only");
+     Stream st;
+diff --git a/tests/museglimmer_test.cpp b/tests/museglimmer_test.cpp
+--- a/tests/museglimmer_test.cpp
++++ b/tests/museglimmer_test.cpp
+@@ -3145,4 +3145,42 @@
+     CHECK_EQ(count_issued(issued_ops(bi, *vi[0]), "ar_rmsnorm_post_had_quant_i8g"), 0);
+ }
+ 
++TEST(museglimmer_ct_declares_plain_and_u6_zero_token_embeddings) {
++    {   /* Plain BF16 keeps the original declaration and vocabulary access. */
++        RadBuilder b;
++        b.encs = { { "token_embd.weight", rad_enc_plain(RAD_BF16) } };
++        b.encs_after_map = true;
++        RadBuildCtx ctx = muse_ctx(0, 1);
++        REQUIRE_EQ(museglimmer_ct::declare(&b, muse_meta().meta(), &ctx), RAD_OK);
++        const RecWeight* tok = find_w(b, "token_embd.weight");
++        REQUIRE(tok != nullptr);
++        CHECK_EQ(tok->d.dtype, (uint32_t)RAD_BF16);
++        CHECK_EQ(tok->d.access, RAD_ACCESS_VOCAB);
++        CHECK_EQ(tok->d.shard, RAD_SHARD_ROW);
++    }
++    {   /* The container's U6 codes, U6 zero points, and BF16 scales stay in one view. */
++        RadBuilder b;
++        RadEncoding te = rad_enc_affine(RAD_U6, RAD_BF16, 1, 128);
++        rad_enc_add_plane(&te, "zero", RAD_U6, 1, 128);
++        b.encs = { { "token_embd.weight", te } };
++        b.encs_after_map = true;
++        RadBuildCtx ctx = muse_ctx(1, 2);
++        REQUIRE_EQ(museglimmer_ct::declare(&b, muse_meta().meta(), &ctx), RAD_OK);
++        const RecWeight* tok = find_w(b, "token_embd.weight");
++        REQUIRE(tok != nullptr);
++        CHECK_EQ(tok->d.dtype, (uint32_t)RAD_U6);
++        CHECK_EQ(tok->d.access, RAD_ACCESS_VOCAB);
++        CHECK_EQ(tok->d.shard, RAD_SHARD_ROW);
++        CHECK_EQ(tok->d.shape[0], 256);
++        CHECK_EQ(tok->d.shape[1], 128);
++        const RecOp* embed = find_op(b, "embed_lookup");
++        REQUIRE(embed != nullptr);
++        REQUIRE_EQ(embed->w.size(), (size_t)1);
++        CHECK_EQ(embed->w[0], w_h(b, "token_embd.weight"));
++        const museglimmer_ct::Model& m = museglimmer_ct::g_model[rad_build_slot(&ctx)];
++        CHECK_EQ(m.w_tok, w_h(b, "token_embd.weight"));
++        CHECK_EQ(pint(embed, "vocab_offset"), m.g.vocab_off);
++    }
++}
++
+ RAD_TEST_MAIN()

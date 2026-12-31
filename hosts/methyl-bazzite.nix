@@ -24,6 +24,7 @@ in
           "hm-mitos"
           "hm-pi"
           "hm-pyroclast"
+          "hm-radiance"
           "hm-tmux"
           "hm-yazi"
         ];

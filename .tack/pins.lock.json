@@ -21,7 +21,6 @@
     "pi": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.gz",
     "pyroclast": "github:AlienTekOrigin/Pyroclast?rev=16de69f131511e5d229848cda6def053541f85ae",
     "radiance": "git+https://git.stilldeadco.de/radiance/radiance-ro.git?rev=9de96b5faed138c869a36611e8f269d229454c4c",
-    "radiance-exl3": "github:WombatFromHell/radiance-exl3",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos",
     "tmux": "github:tmux/tmux?rev=f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05",
@@ -202,20 +201,30 @@
     "ref": "HEAD",
     "rev": "9de96b5faed138c869a36611e8f269d229454c4c",
     "narHash": "sha256-nS5mkfxFU8MqHMg+/bP7c2Dx/+j0jb72GxEYTv2nZSI=",
-    "lastModified": 1798489650
-  },
-  "radiance-exl3": {
-    "type": "github",
-    "owner": "WombatFromHell",
-    "repo": "radiance-exl3",
-    "rev": "c88ba2b4601ef93ad6fa30b338af9228bba91c4c",
-    "narHash": "sha256-+5m2Ew/KWbGWOWXlVYASZBZryreFi0PgtNEV6KlUfSs=",
-    "lastModified": 1792266253,
-    "archive": {
-      "hash": "sha256-jTPh2RbtPxRmzR6plUtcXwhWGyLewohxv3BoqZkOjBc=",
-      "outHash": "sha256-JFOR89Wvw7URwvvtbrvwZM3pIxbCD36KbTsTKz2G8RI="
-    },
-    "public": true
+    "lastModified": 1798489650,
+    "patched": {
+      "path": "/nix/store/n56qan0wmf902vkx05rl6iwsnirry92g-source",
+      "narHash": "sha256-0m39rD+Jzc6d06RyD6eWLYJxtyesqsjXYAotXsIveUU=",
+      "lastModified": 1798489650,
+      "patches": [
+        {
+          "source": "patches/radiance/museglimmer-iq3r-token-embedding.patch",
+          "file": "patches/radiance/museglimmer-iq3r-token-embedding.patch",
+          "sha256": "c71fe056b56017012305adb122e580bfd6df194666b5bd816759476b486b9f9a"
+        },
+        {
+          "source": "patches/radiance/radiance-pr1902-xprefetch-own-pipe.patch",
+          "file": "patches/radiance/radiance-pr1902-xprefetch-own-pipe.patch",
+          "sha256": "3a332e606e8ccd488671c83bae5d5ddb2a9ac714a4a821577a31bff1cf4f6274"
+        },
+        {
+          "source": "patches/radiance/radiance-pr1914-xprefetch-landed-copies.patch",
+          "file": "patches/radiance/radiance-pr1914-xprefetch-landed-copies.patch",
+          "sha256": "f9e35f3a5f57b837f0f45dac9b72ab22d544f0eb88089825c8d08a006aa1b47a"
+        }
+      ],
+      "diff": "40347b5f3fe92e4916cdf0a8d37b072934cecea640a955fa09bda3c6ef6aa818"
+    }
   },
   "tack": {
     "type": "github",

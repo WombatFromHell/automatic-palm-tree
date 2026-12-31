@@ -13,15 +13,8 @@
 }: let
   cfg = config.features.radiance;
   inherit (cfg) gpuTargets;
-
   # The engine compiles for the named cards: gpuTargets (./home.nix) is the whole interface.
   engine = pkgs.callPackage ./_package.nix {inherit gpuTargets ccacheLib;};
-
-  # Opt-in exl3 plugins (./_exl3_plugin.nix), against the same pinned tree as the engine. The
-  # callPackage stays lazy behind optionals: the derivation is only forced when enabled.
-  exl3Drv = pkgs.callPackage ./_exl3_plugin.nix {inherit gpuTargets ccacheLib engine;};
-  exl3Plugins = lib.optionals cfg.with-exl3.enable [exl3Drv];
-
   # The unit's settings reach the script through Environment, so nothing is baked into its text.
   radianceServer = pkgs.writeShellApplication {
     name = "radiance-server";
@@ -37,8 +30,7 @@
 in {
   config.home.packages =
     [engine]
-    ++ lib.optionals cfg.router.enable [radianceServer]
-    ++ exl3Plugins;
+    ++ lib.optionals cfg.router.enable [radianceServer];
 
   # memlock defaults true and is left alone: radiance mlocks resident weights, so the unit needs
   # LimitMEMLOCK=infinity (docs/DOCKER.md), which the helper already sets.
@@ -51,11 +43,8 @@ in {
       [
         "RADIANCE_RUN=${engine}/bin/radiance"
         "RADIANCE_FALLBACK_DIR=${fallbackConfigs}"
-      ]
-      # RADIANCE_HOME is the engine's colon-separated plugin-home list; the repo's own serve
-      # scripts pass plugin tree + engine share dir (tools/convert.sh:17), so mirror that.
-      ++ lib.optionals cfg.with-exl3.enable [
-        "RADIANCE_HOME=${exl3Drv}/home:${engine}/share/radiance"
+        "RADIANCE_RUN=${engine}/bin/radiance"
+        "RADIANCE_FALLBACK_DIR=${fallbackConfigs}"
       ];
   });
 }
