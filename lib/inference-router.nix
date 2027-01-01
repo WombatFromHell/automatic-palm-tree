@@ -66,53 +66,23 @@
       name = "${name}-router-config";
       text = ''
         base="''${XDG_CONFIG_HOME:-$HOME/.config}"
-        exec ${python}/bin/python3 - "$base/${fragmentDir}" <<'PY'
-        import importlib.util, json, pathlib, sys
-
-        spec = importlib.util.spec_from_file_location(
-            "inference_router", "${./inference-router.py}")
-        ir = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(ir)
-
-        fragment_dir = pathlib.Path(sys.argv[1])
-        cfg_dir = fragment_dir.parent / "${name}"
-        out = fragment_dir / "${name}.yaml"
-
-        keep = ${builtins.toJSON keepCommand}
-        systemctl = ${builtins.toJSON systemctlCommand}
-        format = ${builtins.toJSON format}
-        extra_docs = json.loads(${builtins.toJSON extraDocsText})
-        ttl = ${toString ttl}
-        default_port = ${toString portDefault}
-        extra_args = ${builtins.toJSON extraArgs}
-        default_max_tokens = ${
+        exec ${python}/bin/python3 ${./inference-router.py} --write-fragment \
+          --config-dir "$base/${name}" \
+          --out-path "$base/${fragmentDir}/${name}.yaml" \
+          --port-default ${toString portDefault} \
+          --keep ${lib.escapeShellArg keepCommand} \
+          --systemctl ${lib.escapeShellArg systemctlCommand} \
+          --unit "${name}-server@" \
+          --ttl ${toString ttl} \
+          --format ${lib.escapeShellArg format} \
+          --extra-docs ${lib.escapeShellArg extraDocsText} \
+          ${
           if maxTokens == null
-          then "None"
-          else toString maxTokens
-        }
-
-        def report(error):
-            print("${name}-router-config: %s" % error, file=sys.stderr)
-
-        try:
-            ir.write_routing_fragment(
-                config_dir=cfg_dir,
-                out_path=out,
-                default_port=default_port,
-                extra_args=extra_args,
-                keep=keep,
-                systemctl=systemctl,
-                unit="${name}-server@",
-                ttl=ttl,
-                report=report,
-                default_max_tokens=default_max_tokens,
-                format=format,
-                extra_docs=extra_docs,
-            )
-        except ir.DocumentError as error:
-            report(error)
-            sys.exit(1)
-        PY
+          then ""
+          else "--default-max-tokens ${toString maxTokens}"
+        } \
+          ${lib.escapeShellArgs (lib.concatMap (arg: ["--extra-arg=${arg}"]) extraArgs)} \
+          --name "${name}-router-config"
       '';
     };
 

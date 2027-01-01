@@ -229,6 +229,15 @@ def _load_radiance_text(text, what, report):
     return document
 
 
+def _routing_entry(name, *, keep, systemctl, unit, ttl, proxy):
+    return {
+        "cmd": f"{keep} {name}",
+        "cmdStop": f"{systemctl} --user stop {unit}{name}.service",
+        "proxy": proxy,
+        "ttl": ttl,
+    }
+
+
 def _write_radiance_fragment(
     *, config_dir, out_path, keep, systemctl, unit, ttl, report, extra_docs
 ):
@@ -245,12 +254,14 @@ def _write_radiance_fragment(
         document = documents.get(name) or _load_radiance_text(nix_docs.get(name, ""), name, report)
         server = document.get("server") or {}
         model = (document.get("models") or {}).get(name) or {}
-        entry = {
-            "cmd": f"{keep} {name}",
-            "cmdStop": f"{systemctl} --user stop {unit}{name}.service",
-            "proxy": f"http://{server.get('host', '127.0.0.1')}:{server.get('port', 8000)}",
-            "ttl": ttl,
-        }
+        entry = _routing_entry(
+            name,
+            keep=keep,
+            systemctl=systemctl,
+            unit=unit,
+            ttl=ttl,
+            proxy=f"http://{server.get('host', '127.0.0.1')}:{server.get('port', 8000)}",
+        )
         context = model.get("max-model-len")
         if isinstance(context, int) and not isinstance(context, bool) and context > 0:
             entry["capabilities"] = {"context": context}
@@ -306,12 +317,14 @@ def write_routing_fragment(
         except DocumentError as error:
             report(error)
             continue
-        entry = {
-            "cmd": f"{keep} {stem}",
-            "cmdStop": f"{systemctl} --user stop {unit}{stem}.service",
-            "proxy": f"http://127.0.0.1:{document['port']}",
-            "ttl": ttl,
-        }
+        entry = _routing_entry(
+            stem,
+            keep=keep,
+            systemctl=systemctl,
+            unit=unit,
+            ttl=ttl,
+            proxy=f"http://127.0.0.1:{document['port']}",
+        )
         for key in ("capabilities", "metadata", "filters"):
             if key in document:
                 entry[key] = document[key]
@@ -432,5 +445,47 @@ def main(argv=None):
     return 0
 
 
+def fragment_main(argv):
+    parser = argparse.ArgumentParser(description="Write a routing fragment.")
+    parser.add_argument("--config-dir", required=True)
+    parser.add_argument("--out-path", required=True)
+    parser.add_argument("--port-default", required=True, type=int)
+    parser.add_argument("--extra-arg", action="append", default=[])
+    parser.add_argument("--keep", required=True)
+    parser.add_argument("--systemctl", required=True)
+    parser.add_argument("--unit", required=True)
+    parser.add_argument("--ttl", required=True, type=int)
+    parser.add_argument("--default-max-tokens", type=int)
+    parser.add_argument("--format", default="repo")
+    parser.add_argument("--extra-docs", default="{}")
+    parser.add_argument("--name", default="inference-router-fragment")
+    args = parser.parse_args(argv)
+
+    def report(error):
+        print(f"{args.name}: {error}", file=sys.stderr)
+
+    try:
+        write_routing_fragment(
+            config_dir=args.config_dir,
+            out_path=args.out_path,
+            default_port=args.port_default,
+            extra_args=args.extra_arg,
+            keep=args.keep,
+            systemctl=args.systemctl,
+            unit=args.unit,
+            ttl=args.ttl,
+            report=report,
+            default_max_tokens=args.default_max_tokens,
+            format=args.format,
+            extra_docs=json.loads(args.extra_docs),
+        )
+    except (DocumentError, OSError, json.JSONDecodeError) as error:
+        report(error)
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--write-fragment":
+        raise SystemExit(fragment_main(sys.argv[2:]))
     raise SystemExit(main())

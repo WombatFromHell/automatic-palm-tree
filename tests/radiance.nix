@@ -130,14 +130,14 @@ in {
   testRadianceRouterFragmentWriter = {
     expr = {
       fragment = lib.hasInfix "radiance.yaml" genText;
-      shared = lib.hasInfix "ir.write_routing_fragment(" genText;
-      format = lib.hasInfix ''format = "radiance"'' genText;
+      shared = lib.hasInfix "inference-router.py --write-fragment" genText;
+      format = lib.hasInfix "--format" genText && lib.hasInfix "radiance" genText;
       absoluteCommands =
-        lib.hasInfix ''keep = "/nix/store/'' genText
-        && lib.hasInfix ''systemctl = "/nix/store/'' genText
-        && ! lib.hasInfix "keep = /nix/store" genText;
-      unit = lib.hasInfix ''unit="radiance-server@"'' genText;
-      extraDocs = lib.hasInfix "extra_docs = json.loads(" genText;
+        lib.hasInfix "--keep" genText
+        && lib.hasInfix "--systemctl" genText
+        && lib.hasInfix "/nix/store/" genText;
+      unit = lib.hasInfix "--unit" genText && lib.hasInfix "radiance-server@" genText;
+      extraDocs = lib.hasInfix "--extra-docs" genText;
       keep =
         lib.hasInfix ''unit="radiance-server@''${inst}.service'' keepText
         && lib.hasInfix "systemd-cat" keepText;

@@ -344,6 +344,44 @@ serveArgs: |
             )
 
 
+    def test_fragment_cli_writes_repo_fragment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "cfg"
+            config_dir.mkdir()
+            (config_dir / "demo.yaml").write_text("model: /m\nmaxTokens: 4096\n")
+            out = root / "frag" / "demo.yaml"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    APP,
+                    "--write-fragment",
+                    "--config-dir", str(config_dir),
+                    "--out-path", str(out),
+                    "--port-default", "9938",
+                    "--keep", "/keep",
+                    "--systemctl", "/systemctl",
+                    "--unit", "demo-server@",
+                    "--ttl", "300",
+                    "--name", "demo-router-config",
+                ],
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(
+                yaml.safe_load(out.read_text())["models"]["demo"],
+                {
+                    "cmd": "/keep demo",
+                    "cmdStop": "/systemctl --user stop demo-server@demo.service",
+                    "proxy": "http://127.0.0.1:9938",
+                    "ttl": 300,
+                    "metadata": {"max_tokens": 4096},
+                    "filters": {"setParams": {"max_tokens": 4096}},
+                },
+            )
+
+
     def test_radiance_fragment_preserves_native_contract(self):
         module = load_app()
         with tempfile.TemporaryDirectory() as directory:
