@@ -39,12 +39,11 @@ in {
     description = "Radiance inference server";
     exe = lib.getExe radianceServer;
     router = config.features.llamaswap;
-    env =
-      [
-        "RADIANCE_RUN=${engine}/bin/radiance"
-        "RADIANCE_FALLBACK_DIR=${fallbackConfigs}"
-        "RADIANCE_RUN=${engine}/bin/radiance"
-        "RADIANCE_FALLBACK_DIR=${fallbackConfigs}"
-      ];
+    env = [
+      "RADIANCE_RUN=${engine}/bin/radiance"
+      "RADIANCE_FALLBACK_DIR=${fallbackConfigs}"
+      "RADIANCE_RUN=${engine}/bin/radiance"
+      "RADIANCE_FALLBACK_DIR=${fallbackConfigs}"
+    ];
   });
 }

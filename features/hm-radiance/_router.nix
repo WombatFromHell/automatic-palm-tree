@@ -42,9 +42,9 @@
   # served-name IDs, stem-based units, JSON output, absolute commands, and capabilities-only
   # rewrite suppression. The engine launcher remains native pass-through.
   fragmentWriter = inferenceRouter.mkFragmentWriter {
-    pkgs = pkgs;
+    inherit pkgs;
+    inherit (router) fragmentDir;
     name = "radiance";
-    fragmentDir = router.fragmentDir;
     portDefault = 8000;
     ttl = cfg.router.ttl;
     format = "radiance";

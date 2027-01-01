@@ -51,7 +51,6 @@
       '';
     };
 
-
     router = {
       enable = lib.mkEnableOption ''
         llama-swap in front of radiance, which loads a model on request and unloads it when idle.

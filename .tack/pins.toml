@@ -182,4 +182,8 @@ tag = "v{version}"
 url = "git+https://git.stilldeadco.de/radiance/radiance-ro.git?rev=9de96b5faed138c869a36611e8f269d229454c4c"
 type = "fetch"
 frozen = "9de96b5faed138c869a36611e8f269d229454c4c"
-patches = ["patches/radiance/museglimmer-iq3r-token-embedding.patch", "patches/radiance/radiance-pr1902-xprefetch-own-pipe.patch", "patches/radiance/radiance-pr1914-xprefetch-landed-copies.patch"]
+patches = [
+  "patches/radiance/museglimmer-iq3r-token-embedding.patch",
+  "patches/radiance/radiance-pr1902-xprefetch-own-pipe.patch",
+  "patches/radiance/radiance-pr1914-xprefetch-landed-copies.patch",
+]

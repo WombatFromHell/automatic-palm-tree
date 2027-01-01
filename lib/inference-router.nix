@@ -49,9 +49,18 @@
     systemctl ? null,
   }: let
     python = pkgs.python3.withPackages (ps: [ps.pyyaml]);
-    extraDocsText = if extraDocs == null then "{}" else builtins.readFile extraDocs;
-    keepCommand = if keep == null then "${name}-router-keep" else keep;
-    systemctlCommand = if systemctl == null then "systemctl" else systemctl;
+    extraDocsText =
+      if extraDocs == null
+      then "{}"
+      else builtins.readFile extraDocs;
+    keepCommand =
+      if keep == null
+      then "${name}-router-keep"
+      else keep;
+    systemctlCommand =
+      if systemctl == null
+      then "systemctl"
+      else systemctl;
   in
     pkgs.writeShellApplication {
       name = "${name}-router-config";
