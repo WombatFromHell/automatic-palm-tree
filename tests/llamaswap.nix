@@ -85,11 +85,17 @@ in {
   testRouterHostShipsTheHandoffTool = {
     expr =
       lib.hasInfix "-server@[^ ]*\\.service" handoffText
-      && lib.hasInfix "systemctl --user stop llama-swap.service" handoffText
+      && lib.hasInfix "stop_unit llama-swap.service" handoffText
       && lib.hasInfix "sleep 5" handoffText
       && lib.hasInfix "systemctl --user unmask \"$unit\"" handoffText
       && lib.hasInfix "systemctl --user restart llama-swap.service" handoffText
       && lib.hasInfix "trap restore EXIT" handoffText
+      # A frozen consumer must not wedge the window: every stop is bounded, a
+      # survivor is SIGKILLed cgroup-wide, and a unit that still will not stop
+      # refuses the command rather than running against held VRAM.
+      && lib.hasInfix "timeout 25 systemctl --user stop" handoffText
+      && lib.hasInfix "--kill-who=all" handoffText
+      && lib.hasInfix "[ \"$stop_failed\" -eq 0 ]" handoffText
       && lib.hasInfix "\"$@\"" handoffText;
     expected = true;
   };
@@ -98,11 +104,13 @@ in {
     expr =
       s.hasPkg cfg.home.packages "llama-swap-unload"
       && lib.hasInfix "-server@[^ ]*\\.service" unloadText
-      && lib.hasInfix "systemctl --user stop llama-swap.service" unloadText
+      && lib.hasInfix "stop_unit llama-swap.service" unloadText
       && lib.hasInfix "sleep 5" unloadText
       && lib.hasInfix "systemctl --user unmask \"$unit\"" unloadText
       && lib.hasInfix "systemctl --user restart llama-swap.service" unloadText
       && lib.hasInfix "trap restore EXIT" unloadText
+      && lib.hasInfix "timeout 25 systemctl --user stop" unloadText
+      && lib.hasInfix "--kill-who=all" unloadText
       && !lib.hasInfix "\"$@\"" unloadText;
     expected = true;
   };

@@ -239,7 +239,7 @@ let
       bindsTo = ["llama-swap.service"];
       memlock = null;
       startTimeout = 0;
-      stopTimeout = 20;
+      stopTimeout = 5;
       killMode = "control-group";
     };
   };

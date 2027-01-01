@@ -121,10 +121,11 @@
         # Type=simple, so systemd times nothing between start and active: a model read that takes
         # minutes is not killed by the 90 s start timeout. Kept explicit rather than inherited.
         TimeoutStartSec = 0;
-        # SIGTERM then SIGKILL, control-group taking the engine's children too, so a hung engine is
-        # recoverable with `systemctl --user restart ${unit}@<model>.service` and llama-swap never
-        # learns about it: the unit keeps serving, or the next request reloads it.
-        TimeoutStopSec = 20;
+        # SIGTERM, then (the host's abort drop-in) SIGABRT, then SIGKILL, control-group taking the
+        # engine's children too -- 5 s per phase, so a hung engine is dead within ~15 s of any
+        # stop and recoverable with `systemctl --user restart ${unit}@<model>.service`, and
+        # llama-swap never learns about it: the unit keeps serving, or the next request reloads it.
+        TimeoutStopSec = 5;
         KillMode = "control-group";
         # Background work yields to the session. MemoryZSwapMax is the one that matters: zswap's
         # pool is bounded, and an arena map of model weights filling it evicts the desktop's own

@@ -54,16 +54,27 @@
 
   # Shared by handoff and unload: stop every active *-server@*.service instance (the backstop for
   # manually-started ones -- mkServerUnit's BindsTo already cascades a router stop to the routed
-  # ones), stop llama-swap, install a restore trap, and sleep 5. The trap is installed only after
-  # the stop succeeds, so a failed stop aborts before the command. Restore unmasks every enumerated
-  # unit before restarting the router; a nonzero command status is preserved, while a restore
-  # failure turns a successful command into a failure.
+  # ones), stop llama-swap, install a restore trap, and sleep 5. A frozen consumer must not wedge
+  # the window: each stop is bounded, a survivor is SIGKILLed cgroup-wide, and a unit that still
+  # will not stop (a process wedged on the GPU driver, say) is left behind with the run marked
+  # failed rather than aborting the flow -- everything else still unloads and the router still
+  # comes back. Restore unmasks every enumerated unit before restarting the router; a nonzero
+  # command status is preserved, while a restore failure turns a successful command into a failure.
   inferenceFlow = ''
+    stop_failed=0
+    stop_unit() {
+      if timeout 25 systemctl --user stop "$1"; then
+        return 0
+      fi
+      systemctl --user kill --signal=SIGKILL --kill-who=all "$1" || true
+      timeout 10 systemctl --user stop "$1" || stop_failed=1
+      return 0
+    }
     units=$(systemctl --user list-units --type=service --no-legend | awk '$1 ~ /-server@[^ ]*\.service$/ && $3 == "active" { print $1 }') || exit 1
     for unit in $units; do
-      systemctl --user stop "$unit" || exit 1
+      stop_unit "$unit"
     done
-    systemctl --user stop llama-swap.service || exit 1
+    stop_unit llama-swap.service
     restore() {
       status=$?
       trap - EXIT
@@ -72,6 +83,9 @@
         systemctl --user unmask "$unit" || restore_failed=1
       done
       systemctl --user restart llama-swap.service || restore_failed=1
+      if [ "$status" -eq 0 ] && [ "$stop_failed" -ne 0 ]; then
+        status=1
+      fi
       if [ "$status" -eq 0 ]; then
         status=$restore_failed
       fi
@@ -83,10 +97,11 @@
 
   handoff = pkgs.writeShellApplication {
     name = "llama-handoff";
-    runtimeInputs = [pkgs.systemd];
+    runtimeInputs = [pkgs.systemd pkgs.coreutils];
     text = ''
       [ "$#" -ge 1 ] || { echo "usage: llama-handoff <cmd> [args...]" >&2; exit 2; }
       ${inferenceFlow}
+      [ "$stop_failed" -eq 0 ] || { echo "llama-handoff: a unit did not stop; not running the command against possibly-held VRAM" >&2; exit 1; }
       "$@"
     '';
   };
@@ -94,7 +109,7 @@
   # Unload has the same aggressive stop/restore window without running a command.
   unload = pkgs.writeShellApplication {
     name = "llama-swap-unload";
-    runtimeInputs = [pkgs.systemd];
+    runtimeInputs = [pkgs.systemd pkgs.coreutils];
     text = ''
       ${inferenceFlow}
     '';

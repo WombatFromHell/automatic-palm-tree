@@ -81,7 +81,7 @@ in {
       bindsTo = ["llama-swap.service"];
       memlock = "infinity";
       startTimeout = 0;
-      stopTimeout = 20;
+      stopTimeout = 5;
       killMode = "control-group";
     };
   };
