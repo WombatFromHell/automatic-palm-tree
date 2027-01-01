@@ -19,5 +19,8 @@
   inferenceRouter,
   ...
 }: {
-  config = inferenceRouter.mkRepoRouter {inherit lib config pkgs inferenceRouter; name = "valinor";};
+  config = inferenceRouter.mkRepoRouter {
+    inherit lib config pkgs inferenceRouter;
+    name = "valinor";
+  };
 }

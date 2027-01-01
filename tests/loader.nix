@@ -188,7 +188,7 @@ in {
   # must call it with pkgs and render it without toString-coercing a function.
   testKernelFeatureAndPkgsFunctionModuleCollide = {
     expr =
-      (s.nixosCfg (kernelHost // { nixosModules = [./fixtures/kernelhost-pkgs/nixos.nix]; })).flakeHost;
+      (s.nixosCfg (kernelHost // {nixosModules = [./fixtures/kernelhost-pkgs/nixos.nix];})).flakeHost;
     expectedError = {
       type = "ThrownError";
       msg = "pins boot.kernelPackages twice";
@@ -198,7 +198,7 @@ in {
   # and the diagnostic render itself (not just the pkgs call) is exercised.
   testKernelFeatureAndInlineFunctionModuleCollide = {
     expr =
-      (s.nixosCfg (kernelHost // { nixosModules = [({ pkgs, ... }: { boot.kernelPackages = pkgs.linux; })]; })).flakeHost;
+      (s.nixosCfg (kernelHost // {nixosModules = [({pkgs, ...}: {boot.kernelPackages = pkgs.linux;})];})).flakeHost;
     expectedError = {
       type = "ThrownError";
       msg = "pins boot.kernelPackages twice";

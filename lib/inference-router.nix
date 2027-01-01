@@ -267,7 +267,13 @@
   # writer, and config tail all derived from the feature name, so the
   # callers differ in one argument. Radiance stays on mkRouterConfig --
   # its format, extraDocs and absolute paths are radiance-only.
-  mkRepoRouter = {lib, config, pkgs, inferenceRouter, name}: let
+  mkRepoRouter = {
+    lib,
+    config,
+    pkgs,
+    inferenceRouter,
+    name,
+  }: let
     cfg = config.features.${name};
     router = config.features.llamaswap;
     routerKeep = inferenceRouter.mkKeeper {

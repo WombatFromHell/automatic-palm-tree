@@ -110,10 +110,12 @@
     # Every specialArg the module system would pass: inputArgs as one spread
     # (future entries arrive automatically), plus lib, pkgs and an empty
     # config, so a function module may destructure any of them.
+    config = {};
+    inherit (host) pkgs;
     v =
       if builtins.isFunction mod
       then
-        mod (inputArgs // { inherit lib; pkgs = host.pkgs; config = {}; })
+        mod (inputArgs // { inherit lib config pkgs; })
       else mod;
     cfg = v.config or v;
   in

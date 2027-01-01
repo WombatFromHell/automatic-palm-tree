@@ -19,5 +19,8 @@
   inferenceRouter,
   ...
 }: {
-  config = inferenceRouter.mkRepoRouter {inherit lib config pkgs inferenceRouter; name = "pyroclast";};
+  config = inferenceRouter.mkRepoRouter {
+    inherit lib config pkgs inferenceRouter;
+    name = "pyroclast";
+  };
 }
