@@ -107,14 +107,13 @@
       if builtins.isPath m
       then import m
       else m;
+    # Every specialArg the module system would pass: inputArgs as one spread
+    # (future entries arrive automatically), plus lib, pkgs and an empty
+    # config, so a function module may destructure any of them.
     v =
       if builtins.isFunction mod
       then
-        mod {
-          inherit lib;
-          pkgs = host.pkgs;
-          inherit (inputArgs) inputs fsLib;
-        }
+        mod (inputArgs // { inherit lib; pkgs = host.pkgs; config = {}; })
       else mod;
     cfg = v.config or v;
   in
