@@ -474,8 +474,111 @@ models:
             self.assertEqual(len(errors), 1)
             self.assertIn("broken.yml", errors[0])
 
+    def test_radiance_fragment_stem_not_a_model_key(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "radiance"
+            config_dir.mkdir()
+            (config_dir / "bundle.yml").write_text("""server:
+  host: 127.0.0.1
+  port: 9935
+models:
+  alpha:
+    max-model-len: 8192
+  beta:
+    max-model-len: 16384
+""")
+            out = root / "fragment" / "radiance.yaml"
+            errors = []
+            kwargs = dict(
+                config_dir=config_dir,
+                out_path=out,
+                default_port=8000,
+                extra_args=[],
+                keep="/keep",
+                systemctl="/systemctl",
+                unit="radiance-server@",
+                ttl=300,
+                report=errors.append,
+                format="radiance",
+                extra_docs={},
+            )
+            self.assertTrue(module.write_routing_fragment(**kwargs))
+            expected = {
+                "models": {
+                    "alpha": {
+                        "cmd": "/keep bundle",
+                        "cmdStop": "/systemctl --user stop radiance-server@bundle.service",
+                        "proxy": "http://127.0.0.1:9935",
+                        "ttl": 300,
+                        "capabilities": {"context": 8192},
+                    },
+                    "beta": {
+                        "cmd": "/keep bundle",
+                        "cmdStop": "/systemctl --user stop radiance-server@bundle.service",
+                        "proxy": "http://127.0.0.1:9935",
+                        "ttl": 300,
+                        "capabilities": {"context": 16384},
+                    },
+                }
+            }
+            self.assertEqual(out.read_text(), json.dumps(expected, sort_keys=True))
+            self.assertEqual(errors, [])
+
+    def test_radiance_fragment_per_served_max_model_len(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "radiance"
+            config_dir.mkdir()
+            (config_dir / "pair.yml").write_text("""server:
+  port: 9936
+models:
+  pair:
+    max-model-len: 4096
+  other:
+    max-model-len: 32768
+""")
+            out = root / "fragment" / "radiance.yaml"
+            errors = []
+            kwargs = dict(
+                config_dir=config_dir,
+                out_path=out,
+                default_port=8000,
+                extra_args=[],
+                keep="/keep",
+                systemctl="/systemctl",
+                unit="radiance-server@",
+                ttl=300,
+                report=errors.append,
+                format="radiance",
+                extra_docs={},
+            )
+            self.assertTrue(module.write_routing_fragment(**kwargs))
+            expected = {
+                "models": {
+                    "other": {
+                        "cmd": "/keep pair",
+                        "cmdStop": "/systemctl --user stop radiance-server@pair.service",
+                        "proxy": "http://127.0.0.1:9936",
+                        "ttl": 300,
+                        "capabilities": {"context": 32768},
+                    },
+                    "pair": {
+                        "cmd": "/keep pair",
+                        "cmdStop": "/systemctl --user stop radiance-server@pair.service",
+                        "proxy": "http://127.0.0.1:9936",
+                        "ttl": 300,
+                        "capabilities": {"context": 4096},
+                    },
+                }
+            }
+            self.assertEqual(out.read_text(), json.dumps(expected, sort_keys=True))
+            self.assertEqual(errors, [])
+
     def test_radiance_fragment_suppresses_capabilities_only_rewrites(self):
-        module = load_app()
+        module = app
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config_dir = root / "radiance"

@@ -58,7 +58,9 @@
   # the window: each stop is bounded, a survivor is SIGKILLed cgroup-wide, and a unit that still
   # will not stop (a process wedged on the GPU driver, say) is left behind with the run marked
   # failed rather than aborting the flow -- everything else still unloads and the router still
-  # comes back. Restore unmasks every enumerated unit before restarting the router; a nonzero
+  # comes back. Restore unmasks every enumerated unit before restarting the router: an external
+  # harness may have masked a server unit to keep llama-swap from reviving it during the
+  # handoff, and a masked unit would not come back on the BindsTo-propagated restart. A nonzero
   # command status is preserved, while a restore failure turns a successful command into a failure.
   inferenceFlow = ''
     stop_failed=0
@@ -97,7 +99,7 @@
 
   handoff = pkgs.writeShellApplication {
     name = "llama-handoff";
-    runtimeInputs = [pkgs.systemd pkgs.coreutils];
+    runtimeInputs = [pkgs.systemd pkgs.coreutils pkgs.gawk];
     text = ''
       [ "$#" -ge 1 ] || { echo "usage: llama-handoff <cmd> [args...]" >&2; exit 2; }
       ${inferenceFlow}
@@ -109,7 +111,7 @@
   # Unload has the same aggressive stop/restore window without running a command.
   unload = pkgs.writeShellApplication {
     name = "llama-swap-unload";
-    runtimeInputs = [pkgs.systemd pkgs.coreutils];
+    runtimeInputs = [pkgs.systemd pkgs.coreutils pkgs.gawk];
     text = ''
       ${inferenceFlow}
     '';

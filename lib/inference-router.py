@@ -253,8 +253,7 @@ def _write_radiance_fragment(
     for name in sorted(set(documents) | set(nix_docs)):
         document = documents.get(name) or _load_radiance_text(nix_docs.get(name, ""), name, report)
         server = document.get("server") or {}
-        model = (document.get("models") or {}).get(name) or {}
-        entry = _routing_entry(
+        base_entry = _routing_entry(
             name,
             keep=keep,
             systemctl=systemctl,
@@ -262,13 +261,17 @@ def _write_radiance_fragment(
             ttl=ttl,
             proxy=f"http://{server.get('host', '127.0.0.1')}:{server.get('port', 8000)}",
         )
-        context = model.get("max-model-len")
-        if isinstance(context, int) and not isinstance(context, bool) and context > 0:
-            entry["capabilities"] = {"context": context}
         for served in list(document.get("models") or {}) or [name]:
             if served in entries:
                 report(f"{served} is claimed by two documents")
                 continue
+            entry = dict(base_entry)
+            served_model = (document.get("models") or {}).get(served) or {}
+            context = None
+            if isinstance(served_model, dict):
+                context = served_model.get("max-model-len")
+            if isinstance(context, int) and not isinstance(context, bool) and context > 0:
+                entry["capabilities"] = {"context": context}
             entries[served] = entry
 
     fragment = json.dumps({"models": entries}, sort_keys=True)
