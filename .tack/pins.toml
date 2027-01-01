@@ -179,11 +179,18 @@ tag = "v{version}"
 # mirror. The url carries the rev and `frozen` names it: a bump is a hand decision, never a
 # `tack update` (the tmux shape).
 [inputs.radiance]
-url = "git+https://git.stilldeadco.de/radiance/radiance-ro.git?rev=9de96b5faed138c869a36611e8f269d229454c4c"
+url = "git+https://git.stilldeadco.de/radiance/radiance-ro.git?rev=fdf733d9307ee462d1ac270973b7b7c18fde8609"
 type = "fetch"
-frozen = "9de96b5faed138c869a36611e8f269d229454c4c"
+frozen = "fdf733d9307ee462d1ac270973b7b7c18fde8609"
 patches = [
+  "patches/radiance/radiance-2.13.0-glimmer-turbo.patch",
+  "patches/radiance/radiance-2.13.0-glimmer-rotkv.patch",
+  "patches/radiance/00a-pr-1561-autochunk-checkpoint-inside.patch",
+  "patches/radiance/00b-pr-1685-dsa-score8-prefill.patch",
+  "patches/radiance/radiance-2.13.0-wave3-full.patch",
+  "patches/radiance/07-pr-1790-pixtral-resize.patch",
+  "patches/radiance/radiance-2.13.0-wave4-delta.patch",
+  "patches/radiance/radiance-2.13.0-wave5-delta.patch",
+  "patches/radiance/radiance-2.13.0-qwen4-gguf-recipe.patch",
   "patches/radiance/museglimmer-iq3r-token-embedding.patch",
-  "patches/radiance/radiance-pr1902-xprefetch-own-pipe.patch",
-  "patches/radiance/radiance-pr1914-xprefetch-landed-copies.patch",
 ]

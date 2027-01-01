@@ -1,0 +1,797 @@
+diff -ruN '--exclude=.git' '--exclude=*.orig' a/arch/museglimmer/museglimmer.cpp b/arch/museglimmer/museglimmer.cpp
+--- a/arch/museglimmer/museglimmer.cpp	2026-12-23 11:17:30.014914683 +0000
++++ b/arch/museglimmer/museglimmer.cpp	2026-12-23 18:34:10.804617771 +0000
+@@ -352,22 +352,30 @@
+     const int64_t kv_dim = g.kv_dim();
+ 
+     /* ---- two KV groups (spec §7.2): the sliding layers' pool recycles blocks below the window,
+-     * the full layers' does not. A group with no bound layers is a declare error. */
+-    const uint32_t kvdt = rad_kv_cache_dtype(ctx, RAD_BF16);
++     * the full layers' does not. A group with no bound layers is a declare error.
++     *
++     * The rotated caches (i4r, i6r) belong to the full-attention group only: the sliding group's
++     * bounded ring keeps int8 (near-lossless, no extra kernel churn), and the rotated rows serve
++     * the long full context. */
++    const uint32_t kvdt_full = rad_kv_cache_dtype_i4r(ctx, RAD_BF16);
++    const bool     rot_kv    = kvdt_full == RAD_I4R || kvdt_full == RAD_I6R;
++    const uint32_t kvdt_win  = rot_kv ? (uint32_t)RAD_I8 : kvdt_full;
++    const char* const full_dt = rad_dtype_name(kvdt_full);
++    const char* const win_dt  = rad_dtype_name(kvdt_win);
+     RadKVGroupDecl sd{};
+     sd.kind      = RAD_KV_WINDOW;
+-    sd.dtype     = kvdt;
++    sd.dtype     = kvdt_win;
+     sd.window    = m.window;
+     sd.n_head_kv = g.n_head_kv;
+     sd.head_dim  = g.head_dim;
+     m.kv_win = rad_decl_kv_group(b, nm.f("kv_sliding"), &sd);
+     RadKVGroupDecl gd{};
+     gd.kind      = RAD_KV_FULL;
+-    gd.dtype     = kvdt;
++    gd.dtype     = kvdt_full;
+     gd.n_head_kv = g.n_head_kv;
+     gd.head_dim  = g.head_dim;
+     m.kv_full = rad_decl_kv_group(b, nm.f("kv_full"), &gd);
+-    g.kv_dtype = rad_dtype_name(kvdt);
++    g.kv_dtype = full_dt;
+     if (m.kv_win == 0 || m.kv_full == 0) {
+         fprintf(stderr, "radiance: museglimmer: a KV group failed to declare\n");
+         return RAD_E_INVAL;
+@@ -444,10 +452,12 @@
+     if (m.tree) {
+         if (!muse_tree_drafter(meta) || !ctx->draft_tree || !rad_ctx_draft_head(ctx) ||
+                 ctx->max_spec != 15 || ctx->draft_coupling || g.max_tok < 16 ||
+-                g.world != 1 || g.max_seqs != 1 || !m.iqr_v4 || g.head_dim != 128 ||
+-                g.gqa() != 16 || kvdt != RAD_I8 || m.window != 2048) {
++                g.world != 1 || g.max_seqs < 1 || !m.iqr_v4 || g.head_dim != 128 ||
++                g.gqa() != 16 ||
++                (kvdt_full != RAD_I8 && kvdt_full != RAD_I4R && kvdt_full != RAD_I6R) ||
++                m.window != 2048) {
+             fprintf(stderr, "Glimmer DFlash2 tree requires a 16-row DFlash2 block, depth 15, no coupling, "
+-                            "TP1, one sequence and IQR-V4 with h128/gqa16, i8 KV and window 2048\n");
++                            "TP1 and IQR-V4 with h128/gqa16, i8/i4r/i6r KV and window 2048\n");
+             return RAD_E_UNSUPPORTED;
+         }
+         if (!rad_op_declared(b, "attn_paged_tree") || !rad_op_declared(b, "dflash_tree")) {
+@@ -634,6 +644,7 @@
+             for (int i = 0; i < 7; ++i) n_plain += !(lay.rot & (1u << i));
+         const bool   glob = lay.full;
+         rad_kvgroup  kg   = glob ? m.kv_full : m.kv_win;
++        const char* const kv_dt = glob ? full_dt : win_dt;
+         const Geom&  gr   = lay.rope ? m.g_rope : m.g;
+ 
+         /* -- weights. Shapes are [out, in]; gemm_nt reads B transposed. The linears are declared
+@@ -733,7 +744,8 @@
+          * the separate ops. The attention op below asks for RAD_KV_BLOCK; the group's block size
+          * can only be read back once that op has resolved, which is after this point. */
+         if ((g.head_dim == 128 || g.head_dim == 256 || g.head_dim == 512) &&
+-            !std::strcmp(g.dtype, "bf16") && rad_op_declared(b, "qkv_norm_rope_kv_store")) {
++            !std::strcmp(g.dtype, "bf16") && rad_op_declared(b, "qkv_norm_rope_kv_store") &&
++            !(glob && rot_kv)) {
+             const RadParam qp[] = {
+                 RAD_RANGE("M", 1, g.max_tok), RAD_INT("head_dim", g.head_dim),
+                 RAD_INT("n_head", g.n_head), RAD_INT("n_head_kv", g.n_head_kv),
+@@ -742,7 +754,7 @@
+                 RAD_INT("rotary_dim", lay.rope ? n_rot : 0),
+                 RAD_F64("q_mult", (double)m.qk_mult), RAD_INT("v_norm", 0),
+                 RAD_STR("dtype", g.dtype), RAD_INT("block_size", RAD_KV_BLOCK),
+-                RAD_STR("kv_dtype", g.kv_dtype),
++                RAD_STR("kv_dtype", kv_dt),
+             };
+             const Geom& qg = lay.rope ? gr : g;
+             lay.op_qkv_store = decl_rotary(b, qg, "qkv_norm_rope_kv_store", qp,
+@@ -784,7 +796,7 @@
+                                         RAD_INT("block_size", RAD_KV_BLOCK),
+                                         RAD_INT("max_seqs", g.max_seqs),
+                                         RAD_INT("max_ctx", g.max_ctx),
+-                                        RAD_STR("q_dtype", g.dtype), RAD_STR("kv_dtype", g.kv_dtype)),
++                                        RAD_STR("q_dtype", g.dtype), RAD_STR("kv_dtype", kv_dt)),
+                              RAD_NOWEIGHTS),
+                          {m.b_q}, {m.b_attn});
+         };
+@@ -805,7 +817,7 @@
+                                RAD_PARAMS(RAD_RANGE("M", 1, g.max_tok), RAD_INT("head_dim", g.head_dim),
+                                           RAD_INT("n_head_kv", g.n_head_kv),
+                                           RAD_INT("block_size", rad_kv_block_size(b, kg)),
+-                                          RAD_STR("kv_dtype", g.kv_dtype)),
++                                          RAD_STR("kv_dtype", kv_dt)),
+                                RAD_NOWEIGHTS),
+                            {m.b_k, m.b_v}, {});
+ 
+@@ -1168,12 +1180,13 @@
+         return;
+     }
+ 
+-    const bool tree_decode = m.tree && batch->n_seq_decode > 0;
+-    if (m.tree && (batch->n_seq != 1 || batch->n_seq_decode < 0 ||
+-            batch->n_tok_decode != (tree_decode ? batch->n_tok : 0) ||
+-            (tree_decode && (!batch->spec_parent || batch->n_seq_decode != 1 ||
+-             batch->max_q_len_decode != batch->n_tok || batch->n_tok < 1 || batch->n_tok > 16)))) {
+-        rad_step_fail(c, "Glimmer DFlash2 tree requires one sequence and 1..16 decode rows with parents");
++    const int64_t D  = batch->n_seq_decode;
++    const int64_t DT = batch->n_tok_decode;
++    const bool tree_step = m.tree && batch->spec_parent && D > 0;
++    const int32_t qd = (batch->phase == RAD_PHASE_MIXED && batch->max_q_len_decode > 0)
++                           ? batch->max_q_len_decode : batch->max_q_len;
++    if (tree_step && (DT < 1 || qd < 1 || qd > 16 || DT > D * 16)) {
++        rad_step_fail(c, "Glimmer DFlash2 tree requires 1..16 decode rows per sequence with parents");
+         return;
+     }
+ 
+@@ -1233,24 +1246,29 @@
+                       brows(m.b_k, T), brows(m.b_v, T), praw(slot, RAD_I32, T),
+                       kv_cache(kg, (int)li));
+         }
+-        if (tree_decode) {
+-            RAD_ISSUE_N(c, l.op_attn_tree, batch->max_q_len_decode,
+-                        brows(m.b_q, T), kv_cache(kg, (int)li),
+-                        praw2(table, RAD_I32, batch->n_seq, kvb ? kvb->block_table_pitch : 0),
+-                        praw(used, RAD_I32, batch->n_seq),
++        const int64_t pitch = kvb ? kvb->block_table_pitch : 0;
++        auto tree_rows = [&]() {
++            RAD_ISSUE_N(c, l.op_attn_tree, qd,
++                        brows(m.b_q, DT), kv_cache(kg, (int)li),
++                        praw2(table, RAD_I32, D, pitch),
++                        praw(used, RAD_I32, D),
+                         RAD_NONE, RAD_NONE,
+-                        praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1),
+-                        brows(m.b_attn, T),
+-                        praw(batch->spec_parent, RAD_I32, T));
++                        praw(batch->cu_seqlens, RAD_I32, D + 1),
++                        brows(m.b_attn, DT),
++                        praw(batch->spec_parent, RAD_I32, DT));
++        };
++        if (tree_step && D == batch->n_seq) {
++            tree_rows();
+         } else {
+             /* The longest query length, not the token count, selects the attention band. */
+             RAD_ISSUE_N(c, l.op_attn, batch->max_q_len,
+                         brows(m.b_q, T), kv_cache(kg, (int)li),
+-                        praw2(table, RAD_I32, batch->n_seq, kvb ? kvb->block_table_pitch : 0),
++                        praw2(table, RAD_I32, batch->n_seq, pitch),
+                         praw(used, RAD_I32, batch->n_seq),
+                         RAD_NONE, RAD_NONE,
+                         praw(batch->cu_seqlens, RAD_I32, batch->n_seq + 1),
+                         brows(m.b_attn, T));
++            if (tree_step) tree_rows();
+         }
+         if (l.op_gate_mul) {
+             RAD_ISSUE(c, l.op_gate_mul, brows(m.b_gate, T), brows(m.b_attn, T), brows(m.b_attn, T));
+diff -ruN '--exclude=.git' '--exclude=*.orig' a/libr4d/r4d_attn_decode_h256_gqa6.hip b/libr4d/r4d_attn_decode_h256_gqa6.hip
+--- a/libr4d/r4d_attn_decode_h256_gqa6.hip	2026-12-23 10:54:07.465531875 +0000
++++ b/libr4d/r4d_attn_decode_h256_gqa6.hip	2026-12-23 16:17:39.512356670 +0000
+@@ -66,7 +66,7 @@
+ // (kv-cache-dtype i4r, abi/rad_kv_i4r.h), a token's row head_dim + 4 bytes: K's nibbles, V's, K's
+ // f16 scale, V's. K and V are stored rotated (y = H D x / 16), so the kernel rotates its query once
+ // at load (q . k = Rq . Rk) and leaves its partials in the rotated basis; the merge un-rotates each
+-// row once (r4d_attn_splitkv_combine*, ROT). A code c widens to (c + 0.5) * scale. Head_dim 256.
++// row once (r4d_attn_splitkv_combine*, ROT). A code c widens to (c + 0.5) * scale. Head_dim 128 or 256.
+ #define O_I4R   128
+ // O_R6 (with O_I4R): the rotated int6 cache (kv-cache-dtype i6r), the same with 6-bit codes: a
+ // token's row 1.5 head_dim + 4 bytes, the low nibbles where i4r's codes are, then K's and V's high
+@@ -136,7 +136,8 @@
+     constexpr int K6    = ((OPT & O_K6) && V4) ? 1 : 0;
+     constexpr int I8    = ((OPT & O_I8) && K6) ? 1 : 0;
+     constexpr int I4R   = ((OPT & O_I4R) && K6 && !I8) ? 1 : 0;
+-    static_assert(!I4R || HEAD_DIM == 256, "the rotated int4 cache's transforms are 256 wide");
++    static_assert(!I4R || HEAD_DIM == 128 || HEAD_DIM == 256,
++                  "the rotated cache's transforms are 128 or 256 wide");
+     constexpr int R6    = (I4R && (OPT & O_R6)) ? 1 : 0;   // i6r: the high-pair planes
+     // A token's row in a page, and where in it V's codes, V's scales and K's scales start (and,
+     // i6r, K's and V's high-pair planes).
+@@ -255,12 +256,12 @@
+                                    + ((size_t)(qoff + qrow) * a.q_heads + qhead) * HEAD_DIM;
+         if (I4R && (a.i4r_rot & 1)) {
+             // The query rotated as the cache's keys are (r4d_kv_i4r.h), in f32, then folded and
+-            // narrowed as below. Lane (c, h) holds dims 16 t + 8 h + e, the map rot256_frag takes.
++            // narrowed as below. Lane (c, h) holds dims 16 t + 8 h + e, the map rot_frag_pk takes.
+             // Keys stored unrotated (the ablation switch) take the plain load below.
+             static_assert(!I4R || CTG, "the query's rotation reads the contiguous map");
+             static_assert(!I4R || F16, "the rotated query is packed f16");
+-            uint32_t qw[16][4];
+-            r4d_i4r::rot256_frag_pk(qp, lane, FOLDQ ? mul : 1.0f, qw);
++            uint32_t qw[NKS][4];
++            r4d_i4r::rot_frag_pk<HEAD_DIM>(qp, lane, FOLDQ ? mul : 1.0f, qw);
+             #pragma unroll
+             for (int t = 0; t < NKS; ++t)
+                 qf[t] = D::mk(make_uint2(qw[t][0], qw[t][1]), make_uint2(qw[t][2], qw[t][3]));
+diff -ruN '--exclude=.git' '--exclude=*.orig' a/libr4d/r4d_attn_paged_gqa8.hip b/libr4d/r4d_attn_paged_gqa8.hip
+--- a/libr4d/r4d_attn_paged_gqa8.hip	2026-12-23 10:54:07.465531875 +0000
++++ b/libr4d/r4d_attn_paged_gqa8.hip	2026-12-23 16:17:39.981353383 +0000
+@@ -489,8 +489,20 @@
+ #undef G8_H128_HOOK
+ #undef G8_H128_HOOK_
+ 
+-static int64_t g8_prefill_h128_scratch(const RadArgs* a, long long row) {
+-    return r4d_prefill_scratch(a, 128, row, G8_P_BQ, G8_P_TILE);
++static int64_t g8_prefill_h128_scratch(const RadArgs* a, long long row, bool one = false) {
++    int64_t need = r4d_prefill_scratch(a, 128, row, G8_P_BQ, G8_P_TILE);
++    if (one) {
++        const long long n_head = r4d_geti_or(a, "n_head", 0);
++        const long long band   = std::max(1LL, r4d_geti_or(a, "q_len", 1));
++        if (n_head > 0) {
++            need = std::max<int64_t>(need, (int64_t)band * n_head * (128 + 2) * 4);
++        } else {
++            R4DArgs r;
++            if (fill_paged_row(a, &r, 128, row) == RAD_OK)
++                need = std::max<int64_t>(need, (int64_t)r4d_decode_scratch(&r, 1, 0));
++        }
++    }
++    return need;
+ }
+ extern "C" int64_t GQ_SYM(r4d_rad_attn_prefill_h128_gqa, _scratch)(const RadArgs* a) {
+     return g8_prefill_h128_scratch(a, 256);
+@@ -722,6 +734,58 @@
+     return g8_decode_launch<128, 0, O_KVI8>(&r, stream);
+ }
+ #if R4D_ATTN_GQA == 16
++/* The rotated int4 and int6 caches at head_dim 128, gqa 16, page 16: a token's row is 132 and 196
++ * bytes. Prefill and decode; the tree verify's rows live in the h128/gqa16 unit's tree launcher. */
++extern "C" int64_t GQ_SYM(r4d_rad_attn_prefill_h128_gqa, _i4r_scratch)(const RadArgs* a) {
++    return g8_prefill_h128_scratch(a, 132, true);
++}
++extern "C" int GQ_SYM(r4d_rad_attn_prefill_h128_gqa, _i4r)(const RadArgs* a, RadStream s) {
++    R4DArgs r;
++    const int rc = fill_paged_row(a, &r, 128, 132);
++    if (rc != RAD_OK) return rc;
++    r.i4r_rot = rad_kv_i4r_rot_mask();
++    r.splits = r4d_prefill_splits(a, &r, G8_P_BQ, G8_P_TILE);
++    if (r.splits == 1 &&
++        !(a->scratch && a->scratch_bytes >= (int64_t)r4d_decode_scratch(&r, 1, 0)))
++        r.splits = 0;   /* no room for the one-segment split form: the plain form */
++    return g8_prefill_launch<128, G8_P_OPT_128 | O_KVI4R, 0>(&r, (hipStream_t)s);
++}
++extern "C" int64_t GQ_SYM(r4d_rad_attn_decode_h128_gqa, _i4r_scratch)(const RadArgs* a) {
++    return g8_decode_scratch(a, 128, 132);
++}
++extern "C" int GQ_SYM(r4d_rad_attn_decode_h128_gqa, _i4r)(const RadArgs* a, RadStream stream) {
++    R4DArgs r;
++    const int rc = g8_decode_common(a, &r, 128, 132);
++    if (rc != RAD_OK) return rc;
++    r.i4r_rot = rad_kv_i4r_rot_mask();
++    return g8_decode_launch<128, 0, O_KVI4R>(&r, stream);
++}
++extern "C" int64_t GQ_SYM(r4d_rad_attn_prefill_h128_gqa, _i6r_scratch)(const RadArgs* a) {
++    return g8_prefill_h128_scratch(a, 196, true);
++}
++extern "C" int GQ_SYM(r4d_rad_attn_prefill_h128_gqa, _i6r)(const RadArgs* a, RadStream s) {
++    R4DArgs r;
++    const int rc = fill_paged_row(a, &r, 128, 196);
++    if (rc != RAD_OK) return rc;
++    r.i4r_rot = rad_kv_i4r_rot_mask();
++    r.splits = r4d_prefill_splits(a, &r, G8_P_BQ, G8_P_TILE);
++    if (r.splits == 1 &&
++        !(a->scratch && a->scratch_bytes >= (int64_t)r4d_decode_scratch(&r, 1, 0)))
++        r.splits = 0;   /* no room for the one-segment split form: the plain form */
++    return g8_prefill_launch<128, G8_P_OPT_128 | O_KVI6R, 0>(&r, (hipStream_t)s);
++}
++extern "C" int64_t GQ_SYM(r4d_rad_attn_decode_h128_gqa, _i6r_scratch)(const RadArgs* a) {
++    return g8_decode_scratch(a, 128, 196);
++}
++extern "C" int GQ_SYM(r4d_rad_attn_decode_h128_gqa, _i6r)(const RadArgs* a, RadStream stream) {
++    R4DArgs r;
++    const int rc = g8_decode_common(a, &r, 128, 196);
++    if (rc != RAD_OK) return rc;
++    r.i4r_rot = rad_kv_i4r_rot_mask();
++    return g8_decode_launch<128, 0, O_KVI6R>(&r, stream);
++}
++#endif
++#if R4D_ATTN_GQA == 16
+ extern "C" int GQ_SYM(r4d_rad_attn_decode_ghq_h128_gqa, _bf16)(const RadArgs* a, RadStream stream) {
+     R4DArgs r;
+     const int rc = g8_decode_common(a, &r, 128);
+diff -ruN '--exclude=.git' '--exclude=*.orig' a/libr4d/r4d_attn_paged_h128_gqa16.hip b/libr4d/r4d_attn_paged_h128_gqa16.hip
+--- a/libr4d/r4d_attn_paged_h128_gqa16.hip	2026-12-23 11:14:51.256923012 +0000
++++ b/libr4d/r4d_attn_paged_h128_gqa16.hip	2026-12-23 16:17:40.211351771 +0000
+@@ -25,47 +25,47 @@
+ // so the LDS parent table and every qrow stay sequence-relative. A spare wave
+ // still stages V and participates in the barriers, but never emits a partial.
+ namespace {
+-constexpr int kTreeH128Opt = G8_D_OPT | O_KVI8 | O_TREE;
+-static_assert(G8_D_TILE == 16 && G8_BLOCK_SIZE == 16 && G8_GQA == 16 &&
+-              (kTreeH128Opt & O_PF16), "tree decode and merge must agree on their layout");
+-
+-template<int NW>
++template<int OPT, int NW>
+ static int tree_h128_partial(const R4DArgs& r, RadStream s, int splits) {
+     const dim3 grid(splits, r.kv_heads, r.num_seqs);
+     // WIN=1 also covers window=0. All key loads, the split bounds and the
+     // merge use the same page floor, including when a ragged slot is shorter.
+     if (r.chain)
+-        return R4D_EMIT(s, (r4dchain_attn_decode<NW, 16, 128, 16, 16, 0, kTreeH128Opt, 1>),
++        return R4D_EMIT(s, (r4dchain_attn_decode<NW, 16, 128, 16, 16, 0, OPT, 1>),
+                         grid, dim3(NW * 32), 0, r, splits);
+-    return R4D_EMIT(s, (r4d_attn_decode_kernel<NW, 16, 128, 16, 16, 0, kTreeH128Opt, 1>),
++    return R4D_EMIT(s, (r4d_attn_decode_kernel<NW, 16, 128, 16, 16, 0, OPT, 1>),
+                     grid, dim3(NW * 32), 0, r, splits);
+ }
+ 
++template<int OPT>
+ static int tree_h128_launch(const R4DArgs& r, RadStream s) {
++    static_assert(G8_D_TILE == 16 && G8_BLOCK_SIZE == 16 && G8_GQA == 16 &&
++                  (OPT & O_PF16), "tree decode and merge must agree on their layout");
++    constexpr int ROT = (OPT & O_I4R) ? 1 : 0;
+     // The GQA16 scratch declaration bounds the full-context split law. Only
+     // reduce that count for a sliding layer. A pinned split overrides both.
+     int splits = r4d_decode_splits(&r, G8_D_TILE);
+     if (r.window > 0) splits = std::min(splits, r4d_decode_splits_win(&r, G8_D_TILE));
+-    const int rc = r.q_len == 1 ? tree_h128_partial<1>(r, s, splits)
+-                 : r.q_len == 2 ? tree_h128_partial<2>(r, s, splits)
+-                 : r.q_len <= 4 ? tree_h128_partial<4>(r, s, splits)
+-                 : r.q_len <= 8 ? tree_h128_partial<8>(r, s, splits)
+-                 : r.q_len <= 12 ? tree_h128_partial<12>(r, s, splits)
+-                                 : tree_h128_partial<16>(r, s, splits);
++    const int rc = r.q_len == 1 ? tree_h128_partial<OPT, 1>(r, s, splits)
++                 : r.q_len == 2 ? tree_h128_partial<OPT, 2>(r, s, splits)
++                 : r.q_len <= 4 ? tree_h128_partial<OPT, 4>(r, s, splits)
++                 : r.q_len <= 8 ? tree_h128_partial<OPT, 8>(r, s, splits)
++                 : r.q_len <= 12 ? tree_h128_partial<OPT, 12>(r, s, splits)
++                                 : tree_h128_partial<OPT, 16>(r, s, splits);
+     if (rc != RAD_OK) return rc;
+     const int jobs = r4d_q_total(r) * r.q_heads;
+     if (splits <= 64 && jobs >= G8_D_VECMIN) {
+         const dim3 grid((jobs + G8_D_JPB - 1) / G8_D_JPB);
+         if (r.chain)
+-            return R4D_EMIT(s, (r4dchain_attn_splitkv_combine_vec<128, 4, 1, G8_D_JPB, 1>),
++            return R4D_EMIT(s, (r4dchain_attn_splitkv_combine_vec<128, 4, 1, G8_D_JPB, 1, ROT>),
+                             grid, dim3(32 * G8_D_JPB), 0, r, splits, G8_D_TILE);
+-        return R4D_EMIT(s, (r4d_attn_splitkv_combine_vec_kernel<128, 4, 1, G8_D_JPB, 1>),
++        return R4D_EMIT(s, (r4d_attn_splitkv_combine_vec_kernel<128, 4, 1, G8_D_JPB, 1, 0, ROT>),
+                         grid, dim3(32 * G8_D_JPB), 0, r, splits, G8_D_TILE);
+     }
+     if (r.chain)
+-        return R4D_EMIT(s, (r4dchain_attn_splitkv_combine<128, 4, 1, 1>),
++        return R4D_EMIT(s, (r4dchain_attn_splitkv_combine<128, 4, 1, 1, ROT>),
+                         dim3(jobs), dim3(128), splits * sizeof(float), r, splits, G8_D_TILE);
+-    return R4D_EMIT(s, (r4d_attn_splitkv_combine_kernel<128, 4, 1, 1>),
++    return R4D_EMIT(s, (r4d_attn_splitkv_combine_kernel<128, 4, 1, 1, 0, ROT>),
+                     dim3(jobs), dim3(128), splits * sizeof(float), r, splits, G8_D_TILE);
+ }
+ 
+@@ -85,7 +85,8 @@
+ }
+ }  // namespace
+ 
+-extern "C" int64_t r4d_rad_attn_tree_decode_h128_gqa16_i8_scratch(const RadArgs* a) {
++template<int OPT, int ROWB>
++static int64_t tree_h128_scratch_t(const RadArgs* a) {
+     const int rc = tree_h128_geometry(a);
+     if (rc != RAD_OK) return rc;
+     const auto heads = r4d_geti_or(a, "n_head", 0), slots = r4d_geti_or(a, "max_seqs", 0);
+@@ -97,17 +98,18 @@
+             heads / 16 > 65535 || slots > 65535 || band * heads * slots >= (1ll << 31))
+             return R4D_NO(RAD_E_SHAPE);
+     }
+-    return g8_decode_scratch(a, 128, 260);
++    return g8_decode_scratch(a, 128, ROWB);
+ }
+ 
+-extern "C" int r4d_rad_attn_tree_decode_h128_gqa16_i8(const RadArgs* a, RadStream s) {
++template<int OPT, int ROWB>
++static int tree_h128_entry(const RadArgs* a, RadStream s, uint32_t dtype) {
+     int rc = tree_h128_geometry(a);
+     if (rc != RAD_OK) return rc;
+     const RadTensor *q = r4d_opt(a, AP_Q), *kv = r4d_opt(a, AP_KV), *bt = r4d_opt(a, AP_BT);
+     const RadTensor *su = r4d_opt(a, AP_SEQ), *cu = r4d_opt(a, AP_CU), *out = r4d_opt(a, AP_OUT);
+     const RadTensor* tp = r4d_opt(a, 8);
+     if (!q || !kv || !bt || !su || !out || !tp) return R4D_NO(RAD_E_INVAL);
+-    if (q->dtype != RAD_BF16 || out->dtype != RAD_BF16 || kv->dtype != RAD_I8 ||
++    if (q->dtype != RAD_BF16 || out->dtype != RAD_BF16 || kv->dtype != dtype ||
+         bt->dtype != RAD_I32 || su->dtype != RAD_I32 || tp->dtype != RAD_I32 ||
+         (cu && cu->dtype != RAD_I32)) return R4D_NO(RAD_E_DTYPE);
+     if (kv->rank != 4 || kv->shape[0] < 1 || kv->shape[2] != 16 ||
+@@ -122,21 +124,45 @@
+     };
+     if (!dense(q) || !dense(out) || q->shape[0] < 1 || q->shape[0] > 16 * bt->shape[0] ||
+         q->shape[0] * heads >= (1ll << 31)) return R4D_NO(RAD_E_SHAPE);
+-    if (!r4d_contig(tp) || (kv->shape[0] > 1 && kv->stride[0] < 16 * 260) ||
+-        (kv->shape[1] > 1 && kv->stride[1] < 16 * 260)) return R4D_NO(RAD_E_STRIDE);
++    if (!r4d_contig(tp) || (kv->shape[0] > 1 && kv->stride[0] < 16 * ROWB) ||
++        (kv->shape[1] > 1 && kv->stride[1] < 16 * ROWB)) return R4D_NO(RAD_E_STRIDE);
+     if (!r4d_aligned(tp->data, 4) || !r4d_aligned(bt->data, 4) || !r4d_aligned(su->data, 4) ||
+         (cu && !r4d_aligned(cu->data, 4)) || !r4d_aligned(a->scratch, 16) ||
+         ((kv->stride[0] | kv->stride[1]) & 3)) return R4D_NO(RAD_E_ALIGN);
+ 
+     R4DArgs r;
+-    rc = g8_decode_common(a, &r, 128, 260);
++    rc = g8_decode_common(a, &r, 128, ROWB);
+     if (rc != RAD_OK) return rc;
+     const int band = (int)r4d_geti_or(a, "q_len", 16);
+     if (r.q_len < 1 || r.q_len > band || r.total_q > r.num_seqs * r.q_len)
+         return R4D_NO(RAD_E_SHAPE);
+-    // RAD_I8 carries both scales in each key. Ignore optional tensor descales
++    // Each cache carries both scales in each key. Ignore optional tensor descales
+     // just as libref does. The parents follow dense query order even with cu.
+     r.k_descale = r.v_descale = nullptr;
+     r.spec_parent = (const int*)tp->data;
+-    return tree_h128_launch(r, s);
++    if constexpr ((OPT & O_I4R) != 0) r.i4r_rot = rad_kv_i4r_rot_mask();
++    return tree_h128_launch<OPT>(r, s);
++}
++
++constexpr int kTreeH128I8  = G8_D_OPT | O_KVI8  | O_TREE;
++constexpr int kTreeH128I4r = G8_D_OPT | O_KVI4R | O_TREE;
++constexpr int kTreeH128I6r = G8_D_OPT | O_KVI6R | O_TREE;
++
++extern "C" int64_t r4d_rad_attn_tree_decode_h128_gqa16_i8_scratch(const RadArgs* a) {
++    return tree_h128_scratch_t<kTreeH128I8, 260>(a);
++}
++extern "C" int r4d_rad_attn_tree_decode_h128_gqa16_i8(const RadArgs* a, RadStream s) {
++    return tree_h128_entry<kTreeH128I8, 260>(a, s, RAD_I8);
++}
++extern "C" int64_t r4d_rad_attn_tree_decode_h128_gqa16_i4r_scratch(const RadArgs* a) {
++    return tree_h128_scratch_t<kTreeH128I4r, 132>(a);
++}
++extern "C" int r4d_rad_attn_tree_decode_h128_gqa16_i4r(const RadArgs* a, RadStream s) {
++    return tree_h128_entry<kTreeH128I4r, 132>(a, s, RAD_I4R);
++}
++extern "C" int64_t r4d_rad_attn_tree_decode_h128_gqa16_i6r_scratch(const RadArgs* a) {
++    return tree_h128_scratch_t<kTreeH128I6r, 196>(a);
++}
++extern "C" int r4d_rad_attn_tree_decode_h128_gqa16_i6r(const RadArgs* a, RadStream s) {
++    return tree_h128_entry<kTreeH128I6r, 196>(a, s, RAD_I6R);
+ }
+diff -ruN '--exclude=.git' '--exclude=*.orig' a/libr4d/r4d_attn_prefill_h256_gqa6.hip b/libr4d/r4d_attn_prefill_h256_gqa6.hip
+--- a/libr4d/r4d_attn_prefill_h256_gqa6.hip	2026-12-23 10:54:07.466531869 +0000
++++ b/libr4d/r4d_attn_prefill_h256_gqa6.hip	2026-12-23 16:17:39.749355008 +0000
+@@ -83,7 +83,8 @@
+ #define O_I8    1073741824
+ // The int8 cache's bits together, for a launcher's option set.
+ #define O_KVI8  (O_V4 | O_K6 | O_I8)
+-// O_I4R (with O_V4 | O_K6): the rotated int4 cache (see r4d_attn_decode_h256_gqa6.hip). K staged
++// O_I4R (with O_V4 | O_K6): the rotated int4 cache (see r4d_attn_decode_h256_gqa6.hip), at
++// head_dim 128 or 256. K staged
+ // widened to its levels, V as fp8_v4's nibbles with one scale a key; the query rotated at load and
+ // the output un-rotated at the store (the split form's merge un-rotates instead).
+ #define O_I4R   128
+@@ -166,7 +167,8 @@
+     static_assert(!I8 || !(OPT & (O_QK8 | O_PV8)), "the i8 cache has no e4m3 legs");
+     constexpr int I4R   = ((OPT & O_I4R) && K6 && !I8) ? 1 : 0;
+     static_assert(!I4R || !(OPT & (O_QK8 | O_PV8)), "the i4r cache has no e4m3 legs");
+-    static_assert(!I4R || HEAD_DIM == 256, "the rotated int4 cache's transforms are 256 wide");
++    static_assert(!I4R || HEAD_DIM == 128 || HEAD_DIM == 256,
++                  "the rotated cache's transforms are 128 or 256 wide");
+     constexpr int R6    = (I4R && (OPT & O_R6)) ? 1 : 0;   // i6r: the high-pair planes
+     // A token's row in a page, and where in it V's codes, V's scales and K's scales start (and,
+     // i6r, K's and V's high-pair planes).
+@@ -211,7 +213,7 @@
+     constexpr float PSHIFT = D::SHIFT;
+     constexpr float PGROW  = PV8 ? 8.0f : D::GROW;   // e4m3 max is 448 = 2^8.8
+     static_assert(!KWIDE || KPASS == 1, "the wide K fetch is one straight-line pass");
+-    static_assert(!K6 || I8 || KWIDE, "k6_v4 K is staged sixteen dims a thread");
++    static_assert(!K6 || I8 || I4R || KWIDE, "k6_v4 K is staged sixteen dims a thread");
+     static_assert((!QK8 && !PV8) || CTG, "the 8-bit fragment maps are written for CONTIG");
+ 
+     constexpr int KSTR8 = HEAD_DIM + 8, VSTR8 = TILE + 8;
+@@ -274,11 +276,11 @@
+                            + ((size_t)(qoff + qrow) * a.q_heads + qhead) * HEAD_DIM;
+         if (I4R && (a.i4r_rot & 1)) {
+             // The query rotated as the cache's keys are (r4d_kv_i4r.h): lane (c, h) holds dims
+-            // 16 t + 8 h + e, rot256_frag's map; then folded and narrowed as below.
++            // 16 t + 8 h + e, rot_frag_pk's map; then folded and narrowed as below.
+             static_assert(!I4R || CTG, "the query's rotation reads the contiguous map");
+             static_assert(!I4R || F16, "the rotated query is packed f16");
+-            uint32_t qw[16][4];
+-            r4d_i4r::rot256_frag_pk(qp, lane, FOLDQ ? mul : 1.0f, qw);
++            uint32_t qw[NKS][4];
++            r4d_i4r::rot_frag_pk<HEAD_DIM>(qp, lane, FOLDQ ? mul : 1.0f, qw);
+             #pragma unroll
+             for (int t = 0; t < NKS; ++t)
+                 qf[t] = D::mk(make_uint2(qw[t][0], qw[t][1]), make_uint2(qw[t][2], qw[t][3]));
+@@ -521,15 +523,16 @@
+                     }
+                 } else if (I4R) {
+                     // i4r: the chunk's nibbles (sixteen dims in 8 bytes, or eight in 4) and the
+-                    // key's scale; i6r: and the chunk's high-pair word (the wide fetch only).
+-                    static_assert(!R6 || KWIDE, "i6r K is staged sixteen dims a thread");
++                    // key's scale; i6r: and the chunk's high-pair word.
+                     const uint8_t* rp = (const uint8_t*)a.kv + o;
+                     if constexpr (KWIDE) {
+                         const uint2 r = *(const uint2*)(rp + ch * 8);
+                         kreg[p] = (r4d_u32x4){r.x, r.y, R6 ? *(const uint32_t*)(rp + KHOFF + ch * 4) : 0u,
+                                               0u};
+                     } else {
+-                        kreg[p] = (r4d_u32x4){*(const uint32_t*)(rp + ch * 4), 0u, 0u, 0u};
++                        kreg[p] = (r4d_u32x4){*(const uint32_t*)(rp + ch * 4), 0u,
++                                              R6 ? *(const uint32_t*)(rp + KHOFF + (ch >> 1) * 4) : 0u,
++                                              0u};
+                     }
+                     ksc8[p] = *(const uint16_t*)(rp + KSOFF);
+                 } else if (I8) {
+@@ -648,7 +651,7 @@
+                     uint32_t w4[4];
+                     const r4d_u32x4 r = kreg[p];
+                     if constexpr (I4R)
+-                        rq_x8_to_f16x4w_mr<R6 ? 6 : 4>(q ? r.y : r.x, r.z, q,
++                        rq_x8_to_f16x4w_mr<R6 ? 6 : 4>(q ? r.y : r.x, r.z, KWIDE ? q : (ch & 1),
+                                                        ksc8[p] | (ksc8[p] << 16), w4);
+                     else if constexpr (I8)
+                         i8x8_to_f16x4w(q ? make_uint2(r.z, r.w) : make_uint2(r.x, r.y),
+@@ -914,14 +917,14 @@
+     if (I4R && (a.i4r_rot & 2)) {
+         // The rotated int4 cache: the row normalised, un-rotated once (r4d_kv_i4r.h, the query's
+         // map), then rounded. The partner lane (h ^ 1) holds the same row, so it is live too.
+-        // In place over the accumulator (NKS = 16 fragments of eight f32, lane-contiguous): a
+-        // second 128-float array beside it spilled the epilogue.
++        // In place over the accumulator (NKS fragments of eight f32, lane-contiguous): a
++        // second HD/2-float array beside it spilled the epilogue.
+         #pragma unroll
+         for (int dt = 0; dt < NKS; ++dt)
+             #pragma unroll
+             for (int e = 0; e < 8; ++e) acc[dt][e] = acc[dt][e] * inv;
+-        float (&ov)[128] = *reinterpret_cast<float (*)[128]>(&acc[0]);
+-        r4d_i4r::unrot256_frag(ov, lane);
++        float (&ov)[NKS * 8] = *reinterpret_cast<float (*)[NKS * 8]>(&acc[0]);
++        r4d_i4r::unrot_frag<HEAD_DIM>(ov, lane);
+         #pragma unroll
+         for (int dt = 0; dt < NKS; ++dt) {
+             uint32_t tw[4];
+diff -ruN '--exclude=.git' '--exclude=*.orig' a/libr4d/r4d_kv_i4r.h b/libr4d/r4d_kv_i4r.h
+--- a/libr4d/r4d_kv_i4r.h	2026-12-23 10:54:07.474531819 +0000
++++ b/libr4d/r4d_kv_i4r.h	2026-12-23 16:20:14.197272527 +0000
+@@ -179,17 +179,21 @@
+ 
+ // ---- the attention side --------------------------------------------------------------------
+ //
+-// A query row's or an output row's 256 values in the attention kernels' fragment map: lane (c, h)
+-// (h = lane >> 4) holds dims 16 t + 8 h + e of its row for t = 0..15, e = 0..7, as v[8 t + e]. The
+-// index's bits 0-2 are e, bit 3 is h (the lane sixteen away), bits 4-7 are t, so the transform is
+-// in-lane butterflies over e and t and one exchange with lane ^ 16. Stages by ascending stride.
+-// Unnormalised; the caller folds 1 / 16.
+-__device__ __forceinline__ void wht256_frag(float (&v)[128], int lane) {
++// A query row's or an output row's HD values in the attention kernels' fragment map: lane (c, h)
++// (h = lane >> 4) holds dims 16 t + 8 h + e of its row for t = 0..HD/16-1, e = 0..7, as
++// v[8 t + e]. The index's bits 0-2 are e, bit 3 is h (the lane sixteen away), the rest are t, so
++// the transform is in-lane butterflies over e and t and one exchange with lane ^ 16. Stages by
++// ascending stride. Unnormalised; the caller folds 1 / sqrt(HD).
++template <int HD>
++__device__ __forceinline__ void wht_frag(float (&v)[HD / 2], int lane) {
++    static_assert(HD == 64 || HD == 128 || HD == 256,
++                  "the rotated cache's transforms are 64, 128 or 256 wide");
++    constexpr int NT = HD / 16;
+     // strides 1, 2, 4: over e
+ #pragma unroll
+     for (int st = 1; st < 8; st <<= 1)
+ #pragma unroll
+-        for (int t = 0; t < 16; ++t)
++        for (int t = 0; t < NT; ++t)
+ #pragma unroll
+             for (int e = 0; e < 8; ++e)
+                 if ((e & st) == 0) {
+@@ -201,16 +205,16 @@
+     {
+         const uint32_t sm = (lane & 16) ? 0x80000000u : 0u;
+ #pragma unroll
+-        for (int i = 0; i < 128; ++i) {
++        for (int i = 0; i < HD / 2; ++i) {
+             const float o = r4d_xor_lane<16>(v[i]);
+             v[i] = __uint_as_float(__float_as_uint(v[i]) ^ sm) + o;
+         }
+     }
+-    // strides 16 .. 128: over t
++    // strides 16 .. HD/2: over t
+ #pragma unroll
+-    for (int st = 1; st < 16; st <<= 1)
++    for (int st = 1; st < NT; st <<= 1)
+ #pragma unroll
+-        for (int t = 0; t < 16; ++t)
++        for (int t = 0; t < NT; ++t)
+             if ((t & st) == 0)
+ #pragma unroll
+                 for (int e = 0; e < 8; ++e) {
+@@ -219,38 +223,44 @@
+                     v[8 * (t + st) + e] = a - b;
+                 }
+ }
+-// The sign bits of the lane's 128 dims in that map: bit 8 t + e is dim 16 t + 8 h + e.
++// The sign bits of the lane's HD dims in that map: bit 8 t + e is dim 16 t + 8 h + e.
+ __device__ __forceinline__ bool frag_flip(int t, int e, int h) {
+     const int d = 16 * t + 8 * h + e;
+     return (kSigns[d >> 5] >> (d & 31)) & 1u;
+ }
+-// y = R x for a 256-wide row in the fragment map (the query's rotation).
+-__device__ __forceinline__ void rot256_frag(float (&v)[128], int lane) {
++// y = R x for an HD-wide row in the fragment map (the query's rotation).
++template <int HD>
++__device__ __forceinline__ void rot_frag(float (&v)[HD / 2], int lane) {
++    constexpr int NT = HD / 16;
+     const int h = (lane >> 4) & 1;
++    const float nrm = HD == 256 ? 0.0625f : 1.0f / sqrtf((float)HD);
+ #pragma unroll
+-    for (int t = 0; t < 16; ++t)
++    for (int t = 0; t < NT; ++t)
+ #pragma unroll
+         for (int e = 0; e < 8; ++e)
+             if (frag_flip(t, e, h)) v[8 * t + e] = -v[8 * t + e];
+-    wht256_frag(v, lane);
++    wht_frag<HD>(v, lane);
+ #pragma unroll
+-    for (int i = 0; i < 128; ++i) v[i] = v[i] * 0.0625f;
++    for (int i = 0; i < HD / 2; ++i) v[i] = v[i] * nrm;
+ }
+ // The query's rotation straight into f16 fragments, for the attention kernels' query load: the row
+-// at `qp` (bf16, 256 dims), lane (c, h) taking dims 16 t + 8 h + e. Stages 1-8 (over e and the lane
+-// pair) run in f32 a fragment at a time, then the row is scaled by `mul` / 16 and packed to f16,
+-// and stages 16-128 (over t) run on the packed pairs: 64 VGPRs live instead of 128, which kept the
+-// prefill kernel from spilling. The f16 sums add four roundings of 2^-11 relative to the f16 query
+-// the kernel used anyway, far below the 4-bit key's error. w[t] holds fragment t's dims (2k, 2k+1)
+-// in dword k, D::mk's order.
+-__device__ __forceinline__ void rot256_frag_pk(const uint16_t* qp, int lane, float mul,
+-                                               uint32_t (&w)[16][4]) {
++// at `qp` (bf16, HD dims), lane (c, h) taking dims 16 t + 8 h + e. Stages 1-8 (over e and the lane
++// pair) run in f32 a fragment at a time, then the row is scaled by `mul` / sqrt(HD) and packed to
++// f16, and stages 16 .. HD/2 (over t) run on the packed pairs: 64 VGPRs live instead of 128, which
++// kept the prefill kernel from spilling. The f16 sums add four roundings of 2^-11 relative to the
++// f16 query the kernel used anyway, far below the 4-bit key's error. w[t] holds fragment t's dims
++// (2k, 2k+1) in dword k, D::mk's order.
++template <int HD>
++__device__ __forceinline__ void rot_frag_pk(const uint16_t* qp, int lane, float mul,
++                                            uint32_t (&w)[HD / 16][4]) {
++    constexpr int NT = HD / 16;
+     typedef _Float16 h2 __attribute__((ext_vector_type(2)));
+     const int h = (lane >> 4) & 1;
+     const uint32_t sm = h ? 0x80000000u : 0u;
+-    const float s = mul * 0.0625f;
++    const float nrm = HD == 256 ? 0.0625f : 1.0f / sqrtf((float)HD);
++    const float s = mul * nrm;
+ #pragma unroll
+-    for (int t = 0; t < 16; ++t) {
++    for (int t = 0; t < NT; ++t) {
+         const uint2 l0 = *(const uint2*)(qp + 16 * t + 8 * h);
+         const uint2 h0 = *(const uint2*)(qp + 16 * t + 8 * h + 4);
+         const uint32_t ww[4] = { l0.x, l0.y, h0.x, h0.y };
+@@ -284,9 +294,9 @@
+         }
+     }
+ #pragma unroll
+-    for (int st = 1; st < 16; st <<= 1)
++    for (int st = 1; st < NT; st <<= 1)
+ #pragma unroll
+-        for (int t = 0; t < 16; ++t)
++        for (int t = 0; t < NT; ++t)
+             if ((t & st) == 0)
+ #pragma unroll
+                 for (int k = 0; k < 4; ++k) {
+@@ -295,15 +305,18 @@
+                     w[t + st][k] = __builtin_bit_cast(uint32_t, a - b);
+                 }
+ }
+-// x = R^T y for a 256-wide row in the fragment map (the output's un-rotation).
+-__device__ __forceinline__ void unrot256_frag(float (&v)[128], int lane) {
++// x = R^T y for an HD-wide row in the fragment map (the output's un-rotation).
++template <int HD>
++__device__ __forceinline__ void unrot_frag(float (&v)[HD / 2], int lane) {
++    constexpr int NT = HD / 16;
+     const int h = (lane >> 4) & 1;
+-    wht256_frag(v, lane);
++    const float nrm = HD == 256 ? 0.0625f : 1.0f / sqrtf((float)HD);
++    wht_frag<HD>(v, lane);
+ #pragma unroll
+-    for (int t = 0; t < 16; ++t)
++    for (int t = 0; t < NT; ++t)
+ #pragma unroll
+         for (int e = 0; e < 8; ++e) {
+-            v[8 * t + e] = v[8 * t + e] * 0.0625f;
++            v[8 * t + e] = v[8 * t + e] * nrm;
+             if (frag_flip(t, e, h)) v[8 * t + e] = -v[8 * t + e];
+         }
+ }
+diff -ruN '--exclude=.git' '--exclude=*.orig' a/libr4d/r4d_plugin.h b/libr4d/r4d_plugin.h
+--- a/libr4d/r4d_plugin.h	2026-12-23 11:14:51.257035121 +0000
++++ b/libr4d/r4d_plugin.h	2026-12-23 16:17:40.691348406 +0000
+@@ -393,9 +393,23 @@
+ int     r4d_rad_attn_decode_h128_gqa16_bf16 (const RadArgs*, RadStream);
+ int     r4d_rad_attn_decode_ghq_h128_gqa16_bf16(const RadArgs*, RadStream);
+ int64_t r4d_rad_attn_decode_h128_gqa16_scratch(const RadArgs*);
++/* Rotated int4 / int6 caches at the same geometry (kv-cache-dtype i4r / i6r): the full
++ * attention layers of Muse Glimmer 1.5. */
++int     r4d_rad_attn_prefill_h128_gqa16_i4r (const RadArgs*, RadStream);
++int64_t r4d_rad_attn_prefill_h128_gqa16_i4r_scratch(const RadArgs*);
++int     r4d_rad_attn_prefill_h128_gqa16_i6r (const RadArgs*, RadStream);
++int64_t r4d_rad_attn_prefill_h128_gqa16_i6r_scratch(const RadArgs*);
++int     r4d_rad_attn_decode_h128_gqa16_i4r (const RadArgs*, RadStream);
++int64_t r4d_rad_attn_decode_h128_gqa16_i4r_scratch(const RadArgs*);
++int     r4d_rad_attn_decode_h128_gqa16_i6r (const RadArgs*, RadStream);
++int64_t r4d_rad_attn_decode_h128_gqa16_i6r_scratch(const RadArgs*);
+ /* Dense attn_paged_tree, causal with optional sliding window, 1..16 rows a sequence. */
+ int     r4d_rad_attn_tree_decode_h128_gqa16_i8(const RadArgs*, RadStream);
+ int64_t r4d_rad_attn_tree_decode_h128_gqa16_i8_scratch(const RadArgs*);
++int     r4d_rad_attn_tree_decode_h128_gqa16_i4r(const RadArgs*, RadStream);
++int64_t r4d_rad_attn_tree_decode_h128_gqa16_i4r_scratch(const RadArgs*);
++int     r4d_rad_attn_tree_decode_h128_gqa16_i6r(const RadArgs*, RadStream);
++int64_t r4d_rad_attn_tree_decode_h128_gqa16_i6r_scratch(const RadArgs*);
+ /* Twelve queries per KV head, head_dim 256 only: Qwen3.8-Flash-Next's QSA layers. Same body,
+  * another instantiation (r4d_attn_paged_h256_gqa12.hip). */
+ int     r4d_rad_attn_prefill_h256_gqa12_bf16(const RadArgs*, RadStream);
+diff -ruN '--exclude=.git' '--exclude=*.orig' a/libr4d/r4d_rows.cpp b/libr4d/r4d_rows.cpp
+--- a/libr4d/r4d_rows.cpp	2026-12-23 11:14:51.257495529 +0000
++++ b/libr4d/r4d_rows.cpp	2026-12-23 16:17:40.465349991 +0000
+@@ -1237,6 +1237,25 @@
+     C_EQ("block_size", 16), C_EQ("causal", 1), C_GE("q_len", 1), C_LE("q_len", 16),
+     C_IN("q_dtype", "bf16"), C_IN("kv_dtype", "i8"),
+ };
++/* The rotated int4 and int6 caches at Muse Glimmer's geometry (head_dim 128, gqa 16, page 16).
++ * Full attention only: the sliding-window layers keep the int8 ring. */
++#define R4D_ROT_H128G16_CONSTRAINTS(Tag, DT)                                                       \
++static const RadConstraint cAttnPrefillH128G16##Tag[] = {                                          \
++    C_EQ("window", 0), C_EQ("head_dim", 128), C_EQ("gqa", 16), C_EQ("block_size", 16),            \
++    C_EQ("causal", 1), C_IN("q_dtype", "bf16"), C_IN("kv_dtype", DT),                             \
++};                                                                                                \
++static const RadConstraint cAttnDecodeH128G16##Tag[] = {                                           \
++    C_EQ("window", 0), C_EQ("head_dim", 128), C_EQ("gqa", 16), C_EQ("block_size", 16),            \
++    C_GE("causal", 0), C_LE("q_len", 16), C_IN("q_dtype", "bf16"), C_IN("kv_dtype", DT),          \
++};                                                                                                \
++static const RadConstraint cAttnTreeDecodeH128G16##Tag[] = {                                       \
++    C_GE("window", 0), C_LE("window", 1073741824), C_EQ("head_dim", 128), C_EQ("gqa", 16),        \
++    C_EQ("block_size", 16), C_EQ("causal", 1), C_GE("q_len", 1), C_LE("q_len", 16),               \
++    C_IN("q_dtype", "bf16"), C_IN("kv_dtype", DT),                                                \
++};
++R4D_ROT_H128G16_CONSTRAINTS(I4r, "i4r")
++R4D_ROT_H128G16_CONSTRAINTS(I6r, "i6r")
++#undef R4D_ROT_H128G16_CONSTRAINTS
+ static const RadConstraint cAttnDecodeH128G16Bf16[] = {
+     C_EQ("window", 0), C_EQ("head_dim", 128), C_EQ("gqa", 16), C_EQ("block_size", 16),
+     C_GE("causal", 0), C_LE("q_len", 16), C_IN("q_dtype", "bf16"), C_IN("kv_dtype", "bf16"),
+@@ -4705,6 +4724,46 @@
+     r4d_rad_attn_tree_decode_h128_gqa16_i8, r4d_rad_attn_tree_decode_h128_gqa16_i8_scratch,
+     nullptr, nullptr, nullptr),
+ 
++ROW_DEV("attn_tree_decode_h128_gqa16_i4r", "attn_paged_tree", "attn",
++    "paged causal attention over a tree verify, split-KV with optional sliding window",
++    "head_dim 128, 16 queries per kv head, paged block 16, q_len 1..16 per sequence",
++    "dense bf16 query (rotated at load), i4r kv cache (4-bit K and V rotated, one f16 scale each per token and head), i32 parents, bf16 out (the merge un-rotates), f16 partials",
++    R4D_PRIO_ATTN_DECODE, cAttnTreeDecodeH128G16I4r, ROW(tAttnSplit), nullptr, nullptr, nullptr,
++    r4d_rad_attn_tree_decode_h128_gqa16_i4r, r4d_rad_attn_tree_decode_h128_gqa16_i4r_scratch,
++    nullptr, nullptr, nullptr),
++
++ROW_DEV("attn_tree_decode_h128_gqa16_i6r", "attn_paged_tree", "attn",
++    "paged causal attention over a tree verify, split-KV with optional sliding window",
++    "head_dim 128, 16 queries per kv head, paged block 16, q_len 1..16 per sequence",
++    "dense bf16 query (rotated at load), i6r kv cache (6-bit K and V rotated, one f16 scale each per token and head), i32 parents, bf16 out (the merge un-rotates), f16 partials",
++    R4D_PRIO_ATTN_DECODE, cAttnTreeDecodeH128G16I6r, ROW(tAttnSplit), nullptr, nullptr, nullptr,
++    r4d_rad_attn_tree_decode_h128_gqa16_i6r, r4d_rad_attn_tree_decode_h128_gqa16_i6r_scratch,
++    nullptr, nullptr, nullptr),
++
++ROW_DEV_NOTUNE("attn_prefill_h128_gqa16_i4r", "attn_paged", "attn",
++    D_0,
++    "head_dim 128, 16 queries per kv head, paged block 16, varlen",
++    "bf16 query (rotated at load), i4r kv cache (4-bit K and V rotated, one f16 scale each per token and head), bf16 out (un-rotated at the store or in the merge)",
++    R4D_PRIO_ATTN_PREFILL, cAttnPrefillH128G16I4r, r4d_rad_attn_prefill_h128_gqa16_i4r, r4d_rad_attn_prefill_h128_gqa16_i4r_scratch, nullptr, nullptr, nullptr, nullptr, nullptr, RAD_KERNEL_CAP_DYNAMIC_PREFILL_SPLIT),
++
++ROW_DEV_NOTUNE("attn_prefill_h128_gqa16_i6r", "attn_paged", "attn",
++    D_0,
++    "head_dim 128, 16 queries per kv head, paged block 16, varlen",
++    "bf16 query (rotated at load), i6r kv cache (6-bit K and V rotated, one f16 scale each per token and head), bf16 out (un-rotated at the store or in the merge)",
++    R4D_PRIO_ATTN_PREFILL, cAttnPrefillH128G16I6r, r4d_rad_attn_prefill_h128_gqa16_i6r, r4d_rad_attn_prefill_h128_gqa16_i6r_scratch, nullptr, nullptr, nullptr, nullptr, nullptr, RAD_KERNEL_CAP_DYNAMIC_PREFILL_SPLIT),
++
++ROW_DEV("attn_decode_h128_gqa16_i4r", "attn_paged", "attn",
++    D_16,
++    "head_dim 128, 16 queries per kv head, paged block 16, q_len*gqa <= 256, no window",
++    "bf16 query (rotated at load), i4r kv cache (4-bit K and V rotated, one f16 scale each per token and head), bf16 out (the merge un-rotates), f16 partials",
++    R4D_PRIO_ATTN_DECODE, cAttnDecodeH128G16I4r, ROW(tAttnSplit), nullptr, nullptr, nullptr, r4d_rad_attn_decode_h128_gqa16_i4r, r4d_rad_attn_decode_h128_gqa16_i4r_scratch, nullptr, nullptr, nullptr),
++
++ROW_DEV("attn_decode_h128_gqa16_i6r", "attn_paged", "attn",
++    D_16,
++    "head_dim 128, 16 queries per kv head, paged block 16, q_len*gqa <= 256, no window",
++    "bf16 query (rotated at load), i6r kv cache (6-bit K and V rotated, one f16 scale each per token and head), bf16 out (the merge un-rotates), f16 partials",
++    R4D_PRIO_ATTN_DECODE, cAttnDecodeH128G16I6r, ROW(tAttnSplit), nullptr, nullptr, nullptr, r4d_rad_attn_decode_h128_gqa16_i6r, r4d_rad_attn_decode_h128_gqa16_i6r_scratch, nullptr, nullptr, nullptr),
++
+ ROW_DEV("attn_decode_h128_gqa16_bf16kv", "attn_paged", "attn",
+     D_16,
+     "head_dim 128, 16 queries per kv head, paged block 16, q_len*gqa <= 256, no window",
+@@ -6932,6 +6991,7 @@
+         "attn_tree_decode_h256_gqa6_i8", "attn_tree_decode_h256_gqa6_bf16kv",
+         /* Glimmer, full and sliding groups, up to sixteen waves. */
+         "attn_tree_decode_h128_gqa16_i8",
++        "attn_tree_decode_h128_gqa16_i4r", "attn_tree_decode_h128_gqa16_i6r",
+         /* a layer's plain experts beside a quantised table: their bf16 routed GEMM with its run
+          * map and the gated product between the pair, up to a decode step's routed slots */
+         "moe_gemm_bf16", "silu_mul_bf16",
+@@ -6969,6 +7029,7 @@
+         "attn_window_h128_gqa1_bf16kv", "attn_window_h128_gqa1_i8kv",
+         "attn_window_h128_gqa16_bf16kv", "attn_window_h128_gqa16_i8kv",
+         "attn_decode_h128_gqa16_bf16kv", "attn_decode_h128_gqa16_i8",
++        "attn_decode_h128_gqa16_i4r", "attn_decode_h128_gqa16_i6r",
+         "attn_qrow_h128_gqa1_bf16kv", "attn_qrow_h128_gqa1_i8kv",
+         /* the routed experts' rows summed back to token order, where that is one launch. The gated
+          * delta net's convolution and recurrent update as two ops (the plain-bf16 plugins) have

@@ -1,0 +1,422 @@
+diff --git a/core/config.cpp b/core/config.cpp
+index 52d967c..95db290 100644
+--- a/core/config.cpp
++++ b/core/config.cpp
+@@ -1627,8 +1627,8 @@ const std::vector<ConfigOpt>& config_opts() {
+                 &Config::video_max_frame_tokens, 0, INT32_MAX, "the container's"),
+         opt_opt_i("--image-tokens", "N",
+                 "a token-budget processor's image budget (Gemma 4: 70, 140, 280, 560, 1120,\n"
+-                "                                    which a request's `image_tokens` overrides; GLM-5.3: the most tokens an\n"
+-                "                                    image becomes, at most --mm-max-patches / 4; default the container's)",
++                "                                    which a request's `image_tokens` overrides; GLM-5.3 and Muse Glimmer: the\n"
++                "                                    most tokens an image becomes, at most --mm-max-patches / 4; default the container's)",
+                 &Config::image_tokens, 1, INT32_MAX, "the container's"),
+         opt_opt_i("--max-source-pixels", "N",
+                 "the largest image or video frame the decoder accepts, before any resize\n"
+diff --git a/core/engine_server.cpp b/core/engine_server.cpp
+index 2059d33..f50905a 100644
+--- a/core/engine_server.cpp
++++ b/core/engine_server.cpp
+@@ -804,7 +804,7 @@ int Engine::run_server() {
+          * 4's) sizes by soft tokens (--image-tokens, --video-max-frame-tokens), not pixel
+          * bands. */
+         if ((vc.family == mm::Family::Lfm2 || vc.family == mm::Family::Glm5Next ||
+-             vc.family == mm::Family::Inkling2) &&
++             vc.family == mm::Family::Inkling2 || vc.family == mm::Family::Pixtral) &&
+             (cfg_.video_min_pixels || cfg_.video_max_pixels || cfg_.video_min_frames ||
+              cfg_.video_max_frames || cfg_.video_fps || cfg_.video_max_frame_tokens)) {
+             RAD_ERR("media: this model's processor takes pictures, not video, so the --video-* "
+@@ -879,18 +879,9 @@ int Engine::run_server() {
+                 return RAD_E_INVAL;
+             }
+             if (cfg_.video_min_frames) vc.min_frames = *cfg_.video_min_frames;
+-        } else {
+-            if (cfg_.image_tokens) {
+-                RAD_ERR("media: --image-tokens is a token budget, and this model's processor "
+-                        "sizes images by pixels (--image-min-pixels, --image-max-pixels)");
+-                return RAD_E_INVAL;
+-            }
+-            if (cfg_.image_min_pixels)       vc.image_min_pixels  = *cfg_.image_min_pixels;
+-            if (cfg_.image_max_pixels)       vc.image_max_pixels  = *cfg_.image_max_pixels;
+-            if (cfg_.video_min_pixels)       vc.video_min_pixels  = *cfg_.video_min_pixels;
+-            if (cfg_.video_max_pixels)       vc.video_max_pixels  = *cfg_.video_max_pixels;
+-            if (cfg_.video_min_frames)       vc.min_frames        = *cfg_.video_min_frames;
+-            if (cfg_.video_max_frame_tokens) vc.max_frame_rows    = *cfg_.video_max_frame_tokens;
++        } else if (vc.apply_size_flags(cfg_, &why) < 0) {
++            RAD_ERR("media: %s", why.c_str());
++            return RAD_E_INVAL;
+         }
+         if (cfg_.video_fps)              vc.fps               = *cfg_.video_fps;
+         if (cfg_.video_max_frames)       vc.max_frames        = *cfg_.video_max_frames;
+@@ -916,7 +907,8 @@ int Engine::run_server() {
+         }
+         /* An explicit budget past one pass is refused; the container's is lowered to fit
+          * (Processor::init), as a pixel band is. */
+-        if (vc.family == mm::Family::Glm5Next && cfg_.image_tokens &&
++        if ((vc.family == mm::Family::Glm5Next || vc.family == mm::Family::MuseGlimmer) &&
++            cfg_.image_tokens &&
+             (int64_t)*cfg_.image_tokens * vc.merge * vc.merge > encd.max_patches) {
+             RAD_ERR("media: --image-tokens %d is more patches than one encoder pass holds "
+                     "(--mm-max-patches %lld, %lld tokens)", *cfg_.image_tokens,
+diff --git a/core/mm/processor.cpp b/core/mm/processor.cpp
+index ceb420c..0388860 100644
+--- a/core/mm/processor.cpp
++++ b/core/mm/processor.cpp
+@@ -4,6 +4,7 @@
+ #include "util/simd.h"
+ #include "mm/imaging.h"
+ 
++#include "rad_core.h"
+ #include "rad_internal.h"
+ #include "rad_plugin.h"
+ 
+@@ -652,6 +653,44 @@ int VisionConfig::check(std::string* why) const {
+     return RAD_OK;
+ }
+ 
++int VisionConfig::apply_size_flags(const Config& flags, std::string* why) {
++    auto no = [why](const std::string& w) {
++        if (why) *why = w;
++        return RAD_E_INVAL;
++    };
++    const bool image_band = flags.image_min_pixels || flags.image_max_pixels;
++    if (family == Family::MuseGlimmer) {
++        if (image_band || flags.video_min_pixels || flags.video_max_pixels || flags.video_min_frames)
++            return no("this model's processor sizes images and video frames by a token cap, so "
++                      "--image-min/max-pixels, --video-min/max-pixels and --video-min-frames do "
++                      "nothing; use --image-tokens and --video-max-frame-tokens");
++        if (flags.image_tokens) {
++            max_image_tokens = *flags.image_tokens;
++            image_max_pixels = (int64_t)max_image_tokens * factor() * factor();
++        }
++        if (flags.video_max_frame_tokens) max_frame_rows = *flags.video_max_frame_tokens;
++        return RAD_OK;
++    }
++    if (family == Family::Pixtral) {
++        if (image_band || flags.image_tokens)
++            return no("this model's processor fits a picture's longer side to " +
++                      std::to_string(pixtral_longest_edge) + " pixels, so --image-min/max-pixels "
++                      "and --image-tokens do nothing; --mm-max-patches bounds the patches a "
++                      "picture becomes");
++        return RAD_OK;
++    }
++    if (flags.image_tokens)
++        return no("--image-tokens is a token budget, and this model's processor sizes images by "
++                  "pixels (--image-min-pixels, --image-max-pixels)");
++    if (flags.image_min_pixels)       image_min_pixels = *flags.image_min_pixels;
++    if (flags.image_max_pixels)       image_max_pixels = *flags.image_max_pixels;
++    if (flags.video_min_pixels)       video_min_pixels = *flags.video_min_pixels;
++    if (flags.video_max_pixels)       video_max_pixels = *flags.video_max_pixels;
++    if (flags.video_min_frames)       min_frames       = *flags.video_min_frames;
++    if (flags.video_max_frame_tokens) max_frame_rows   = *flags.video_max_frame_tokens;
++    return RAD_OK;
++}
++
+ /* ================================================================== sizes and sampling */
+ 
+ /* Python's round(): half-to-even on the double, so a size landing on .5 rounds as the Python
+@@ -1813,6 +1852,9 @@ int Processor::init(const VisionConfig& cfg,
+         if (cfg_.tok_image < 0 || cfg_.tok_image != cfg.tok_image || cfg_.tok_break < 0 ||
+             cfg_.tok_end < 0)
+             return RAD_E_NOTFOUND;
++        /* A picture past one pass is resized to fit it (pixtral_grid), so no picture is larger. */
++        cfg_.image_max_pixels = std::min(cfg_.image_max_pixels,
++                                         cfg.max_patches * cfg.patch * cfg.patch);
+         encode_text_ = std::move(encode_text);
+         return cfg_.check(nullptr);
+     }
+@@ -1907,6 +1949,8 @@ int Processor::init(const VisionConfig& cfg,
+             (int64_t)cfg_.max_frame_rows * v_per_row > cfg.max_patches)
+             return RAD_E_INVAL;
+         if (cfg_.max_image_tokens > pass_tok) cfg_.max_image_tokens = (int32_t)pass_tok;
++        cfg_.image_max_pixels = std::min(cfg_.image_max_pixels, (int64_t)cfg_.max_image_tokens *
++                                                                    cfg.factor() * cfg.factor());
+         if (cfg_.max_video_patches <= 0)
+             cfg_.max_video_patches =
+                 (int64_t)((cfg.max_frames + cfg.temporal - 1) / cfg.temporal) *
+@@ -2486,6 +2530,24 @@ int Processor::image_glm5next(const Frame& f, std::shared_ptr<Item>* out, std::s
+     return RAD_OK;
+ }
+ 
++/* A Pixtral picture's sides in pixels: `shrink(edge)` sets *h and *w to the picture under the
++ * reference's rule at that longest edge, and both are then ceiled to patch * merge. The edge is the
++ * reference's own, stepped down only for a picture whose patches would not fit one encoder pass. */
++template <class Shrink>
++static int pixtral_grid(const VisionConfig& c, int64_t* h, int64_t* w, std::string* why,
++                        Shrink shrink) {
++    const int64_t factor = c.factor();
++    for (int64_t edge = c.pixtral_longest_edge; edge >= factor; edge -= factor) {
++        shrink(edge);
++        *h = ((*h + factor - 1) / factor) * factor;
++        *w = ((*w + factor - 1) / factor) * factor;
++        if (*h <= 0 || *w <= 0) break;
++        if ((*h / c.patch) * (*w / c.patch) <= c.max_patches) return RAD_OK;
++    }
++    if (why) *why = "Pixtral image is empty after resize or exceeds one encoder pass";
++    return RAD_E_INVAL;
++}
++
+ /* The official PIL processor: cap the longest edge without enlarging, floor the aspect-ratio
+  * resize, then ceil both sides to patch * merge. Patch rows are raster order, (channel, y, x).
+  * The merger needs that order; merge-block ordering here would silently rotate the wrong grid. */
+@@ -2493,20 +2555,16 @@ int Processor::image_pixtral(const Frame& f, std::shared_ptr<Item>* out, std::st
+     const VisionConfig& c = cfg_;
+     RAD_TRY(check_rgb_frame(c, f, out, "Pixtral", why));
+     if (c.pixtral_mistral_common) return image_pixtral_mistral(f, out, why);
+-    const double ratio =
+-        std::max((double)f.h / c.pixtral_longest_edge, (double)f.w / c.pixtral_longest_edge);
+-    int64_t h = f.h, w = f.w;
+-    if (ratio > 1) {
+-        h = (int64_t)std::floor(h / ratio);
+-        w = (int64_t)std::floor(w / ratio);
+-    }
+-    const int64_t factor = c.factor();
+-    h = ((h + factor - 1) / factor) * factor;
+-    w = ((w + factor - 1) / factor) * factor;
+-    if (h <= 0 || w <= 0 || (h / c.patch) * (w / c.patch) > c.max_patches) {
+-        if (why) *why = "Pixtral image is empty after resize or exceeds one encoder pass";
+-        return RAD_E_INVAL;
+-    }
++    int64_t h = 0, w = 0;
++    RAD_TRY(pixtral_grid(c, &h, &w, why, [&](int64_t edge) {
++        h = f.h;
++        w = f.w;
++        const double ratio = std::max((double)h / edge, (double)w / edge);
++        if (ratio > 1) {
++            h = (int64_t)std::floor(h / ratio);
++            w = (int64_t)std::floor(w / ratio);
++        }
++    }));
+     Frame resized;
+     resize_bicubic(f, (int32_t)w, (int32_t)h, &resized);
+     auto it = make_grid_item(c, Kind::Image, 1, (int32_t)(h / c.patch), (int32_t)(w / c.patch),
+@@ -2648,20 +2706,16 @@ void resize_area_cv(const Frame& src, int32_t dw, int32_t dh, std::vector<float>
+ int Processor::image_pixtral_mistral(const Frame& f, std::shared_ptr<Item>* out,
+                                      std::string* why) const {
+     const VisionConfig& c = cfg_;
+-    int64_t w = f.w, h = f.h;
+-    const double ratio = std::max((double)h / c.pixtral_longest_edge,
+-                                  (double)w / c.pixtral_longest_edge);
+-    if (ratio > 1) {
+-        w = std::max<int64_t>((int64_t)std::nearbyint((double)w / ratio), 1);
+-        h = std::max<int64_t>((int64_t)std::nearbyint((double)h / ratio), 1);
+-    }
+-    const int64_t factor = c.factor();
+-    w = ((w - 1) / factor + 1) * factor;
+-    h = ((h - 1) / factor + 1) * factor;
+-    if (h <= 0 || w <= 0 || (h / c.patch) * (w / c.patch) > c.max_patches) {
+-        if (why) *why = "Pixtral image is empty after resize or exceeds one encoder pass";
+-        return RAD_E_INVAL;
+-    }
++    int64_t h = 0, w = 0;
++    RAD_TRY(pixtral_grid(c, &h, &w, why, [&](int64_t edge) {
++        h = f.h;
++        w = f.w;
++        const double ratio = std::max((double)h / edge, (double)w / edge);
++        if (ratio > 1) {
++            h = std::max<int64_t>((int64_t)std::nearbyint((double)h / ratio), 1);
++            w = std::max<int64_t>((int64_t)std::nearbyint((double)w / ratio), 1);
++        }
++    }));
+     std::vector<float> px;
+     resize_area_cv(f, (int32_t)w, (int32_t)h, &px);
+     auto it = make_grid_item(c, Kind::Image, 1, (int32_t)(h / c.patch), (int32_t)(w / c.patch),
+diff --git a/core/mm/processor.h b/core/mm/processor.h
+index 7249b09..f359f94 100644
+--- a/core/mm/processor.h
++++ b/core/mm/processor.h
+@@ -36,6 +36,7 @@
+ struct RadModelMeta;
+ 
+ namespace rad {
++struct Config;
+ namespace mm {
+ 
+ enum class Kind { Image, Video, Audio };
+@@ -209,6 +210,12 @@ struct VisionConfig {
+      * engine again after command-line overrides. */
+     int check(std::string* why) const;
+ 
++    /* Applies the size flags (--image-min/max-pixels, --image-tokens, --video-min/max-pixels,
++     * --video-min-frames, --video-max-frame-tokens) for MuseGlimmer, Pixtral and the pixel-band
++     * families; the engine handles the rest itself. RAD_E_INVAL names in `why` the flags this
++     * family's processor would not read, and the one that does the job. */
++    int apply_size_flags(const Config& flags, std::string* why);
++
+     int64_t patch_dim() const {
+         /* Radio's row is a tubelet's frames and then the picture's patch (Family::Radio). */
+         if (family == Family::Radio) return 3LL * (1 + radio_tubelet) * patch * patch;
+diff --git a/tests/mistrallarge5_vision_test.cpp b/tests/mistrallarge5_vision_test.cpp
+index 8ddc734..ed897f9 100644
+--- a/tests/mistrallarge5_vision_test.cpp
++++ b/tests/mistrallarge5_vision_test.cpp
+@@ -622,6 +622,33 @@ TEST(mistrallarge5_vision_processor_follows_mistral_common) {
+     }
+ }
+ 
++/* A pass smaller than the longest edge's square (--mm-max-patches below 12100) shrinks the pictures
++ * that would not fit it and leaves the rest at the reference's size. */
++TEST(mistrallarge5_vision_pictures_fit_a_smaller_encoder_pass) {
++    auto kv = chonk(true);
++    const auto grid = [&](int64_t max_patches, int w, int h) {
++        const auto proc = processor(kv.meta(), max_patches);
++        rad::mm::Frame f;
++        f.w = w;
++        f.h = h;
++        f.rgb.assign((size_t)w * h * 3, 128);
++        std::shared_ptr<rad::mm::Item> it;
++        std::string why;
++        const int rc = proc.image_from(f, &it, &why);
++        if (rc != RAD_OK) std::fprintf(stderr, "    %dx%d: %s\n", w, h, why.c_str());
++        return rc == RAD_OK ? std::make_pair(it->grid_w, it->grid_h) : std::make_pair(0, 0);
++    };
++    CHECK(grid(16384, 1024, 1024) == std::make_pair(74, 74));
++    CHECK(grid(4096, 1024, 1024) == std::make_pair(64, 64));
++    CHECK(grid(4096, 3000, 2000) == std::make_pair(78, 52));
++    CHECK(grid(16384, 1540, 400) == std::make_pair(110, 30));
++    CHECK(grid(4096, 1540, 400) == std::make_pair(110, 30));
++    CHECK(grid(4096, 640, 480) == grid(16384, 640, 480));
++    CHECK(grid(4, 1024, 1024) == std::make_pair(2, 2));
++    CHECK_EQ(processor(kv.meta(), 4096).config().image_max_pixels, (int64_t)4096 * 14 * 14);
++    CHECK_EQ(processor(kv.meta(), 16384).config().image_max_pixels, (int64_t)1540 * 1540);
++}
++
+ /* OpenCV INTER_AREA's three paths (whole-number shrink, fractional shrink, the linear emulation
+  * when a side grows) and the unchanged size, against the reference's matrices. */
+ TEST(mistrallarge5_vision_resize_matches_opencv_inter_area) {
+diff --git a/tests/mm_test.cpp b/tests/mm_test.cpp
+index e3d753e..3ee08ff 100644
+--- a/tests/mm_test.cpp
++++ b/tests/mm_test.cpp
+@@ -36,6 +36,7 @@
+ #include "mm/resample.h"
+ #include "mm_golden.h"
+ #include "rad_builder.h"
++#include "rad_core.h"
+ #include "rad_plugin.h"
+ #include "uocr_golden.h"
+ #include "uocr_resample_golden.h"
+@@ -1439,6 +1440,83 @@ TEST(muse_reads_its_processor_from_the_container) {
+              RAD_E_INVAL);
+ }
+ 
++/* Muse Glimmer's processor reads no pixel band, so those flags are refused by name rather than
++ * accepted without effect, and --image-tokens is what bounds a picture. */
++TEST(muse_takes_a_token_cap_and_refuses_the_pixel_flags) {
++    std::string why;
++    for (int k = 0; k < 5; ++k) {
++        Config f;
++        if (k == 0) f.image_min_pixels = 1000;
++        if (k == 1) f.image_max_pixels = 1000000;
++        if (k == 2) f.video_min_pixels = 1000;
++        if (k == 3) f.video_max_pixels = 1000000;
++        if (k == 4) f.video_min_frames = 8;
++        VisionConfig c = muse_cfg();
++        why.clear();
++        CHECK_EQ(c.apply_size_flags(f, &why), RAD_E_INVAL);
++        CHECK(why.find("--image-tokens") != std::string::npos);
++    }
++    const auto rows = [&](const VisionConfig& c, int64_t* max_px) {
++        Processor p;
++        std::shared_ptr<Item> it;
++        if (p.init(c, one_tok) < 0 || p.image_from(frame(0, 2048, 2048), &it, &why) < 0) return -1;
++        *max_px = p.config().image_max_pixels;
++        return (int)it->n_rows();
++    };
++    int64_t max_px = 0;
++    CHECK_EQ(rows(muse_cfg(), &max_px), 4096);
++    Config f;
++    f.image_tokens = 1024;
++    f.video_max_frame_tokens = 64;
++    VisionConfig c = muse_cfg();
++    REQUIRE_EQ(c.apply_size_flags(f, &why), RAD_OK);
++    CHECK_OK(c.check(&why));
++    CHECK_EQ(c.max_frame_rows, 64);
++    CHECK_EQ(rows(c, &max_px), 1024);
++    CHECK_EQ(max_px, (int64_t)1024 * 28 * 28);
++    /* What start-up reports follows a cap one encoder pass lowers. */
++    VisionConfig small = muse_cfg();
++    small.max_patches = 2048;
++    CHECK_EQ(rows(small, &max_px), 22 * 22);     /* the largest square of at most 512 */
++    CHECK_EQ(max_px, (int64_t)512 * 28 * 28);
++}
++
++/* Pixtral sizes a picture by its longest edge; the pixel-band families take the flags as given. */
++TEST(the_size_flags_are_refused_or_applied_by_family) {
++    std::string why;
++    for (int k = 0; k < 3; ++k) {
++        Config f;
++        if (k == 0) f.image_min_pixels = 1000;
++        if (k == 1) f.image_max_pixels = 1000000;
++        if (k == 2) f.image_tokens = 256;
++        VisionConfig c;
++        c.family = Family::Pixtral;
++        c.pixtral_longest_edge = 1540;
++        why.clear();
++        CHECK_EQ(c.apply_size_flags(f, &why), RAD_E_INVAL);
++        CHECK(why.find("1540") != std::string::npos);
++        CHECK(why.find("--mm-max-patches") != std::string::npos);
++    }
++    Config f;
++    f.image_min_pixels = 1000;
++    f.image_max_pixels = 1000000;
++    f.video_min_pixels = 2000;
++    f.video_max_pixels = 2000000;
++    f.video_min_frames = 8;
++    f.video_max_frame_tokens = 64;
++    VisionConfig c;
++    REQUIRE_EQ(c.apply_size_flags(f, &why), RAD_OK);
++    CHECK_EQ(c.image_min_pixels, (int64_t)1000);
++    CHECK_EQ(c.image_max_pixels, (int64_t)1000000);
++    CHECK_EQ(c.video_min_pixels, (int64_t)2000);
++    CHECK_EQ(c.video_max_pixels, (int64_t)2000000);
++    CHECK_EQ(c.min_frames, 8);
++    CHECK_EQ(c.max_frame_rows, 64);
++    f.image_tokens = 256;
++    CHECK_EQ(c.apply_size_flags(f, &why), RAD_E_INVAL);
++    CHECK(why.find("--image-tokens") != std::string::npos);
++}
++
+ TEST(muse_frames_are_sampled_as_the_reference_does) {
+     for (const GoldMuseSample& g : kGoldMuseSample) {
+         VideoInfo info{};
+diff --git a/tests/nemotron35_test.cpp b/tests/nemotron35_test.cpp
+index 0937dbd..dbeb9fe 100644
+--- a/tests/nemotron35_test.cpp
++++ b/tests/nemotron35_test.cpp
+@@ -283,12 +283,12 @@ rad::mm::Frame image_frame(int f, int h, int w) {
+     return out;
+ }
+ 
+-rad::mm::Processor image_processor() {
++rad::mm::Processor image_processor(int64_t max_patches = 6400) {
+     auto mk = vision_meta();
+     rad::mm::VisionConfig cfg;
+     std::string why;
+     if (cfg.from_meta(*mk.meta(), &why) != RAD_OK) throw std::runtime_error(why);
+-    cfg.max_patches = 6400;
++    cfg.max_patches = max_patches;
+     rad::mm::Processor p;
+     if (p.init(cfg, {}, [](const std::string& s) {
+             return s == "[IMG]" ? 10 : s == "[IMG_BREAK]" ? 12 : s == "[IMG_END]" ? 13 : -1;
+@@ -996,6 +996,20 @@ TEST(nemotron35_pixtral_merger_preserves_channel_order_and_rejects_bad_grids_wit
+         }
+ }
+ 
++/* A picture the reference's longest edge leaves larger than one encoder pass is shrunk to fit it. */
++TEST(nemotron35_pixtral_pictures_fit_a_smaller_encoder_pass) {
++    rad::mm::Frame f;
++    f.w = f.h = 1120;
++    f.rgb.assign((size_t)f.w * f.h * 3, 128);
++    std::shared_ptr<rad::mm::Item> it;
++    std::string why;
++    REQUIRE_EQ(image_processor().image_from(f, &it, &why), RAD_OK);
++    CHECK_EQ(it->grid_h, 80);
++    REQUIRE_EQ(image_processor(1024).image_from(f, &it, &why), RAD_OK);
++    CHECK_EQ(it->grid_h, 32);
++    CHECK_EQ(it->grid_w, 32);
++}
++
+ TEST(nemotron35_pixtral_rejects_incomplete_encoder_passes_and_unsupported_processor_options) {
+     auto mk = vision_meta();
+     auto ctx = build_ctx();

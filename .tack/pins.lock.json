@@ -19,8 +19,8 @@
     "nixpkgs": "https://flakehub.com/f/DeterminateSystems/nixpkgs-26.05-chilled/0.1.tar.gz",
     "nixpkgs-unstable": "https://flakehub.com/f/NixOS/nixpkgs/0.1.tar.gz",
     "pi": "https://github.com/opensec-git/Pi-Bolt/releases/download/{tag}/pi-bolt-linux-x64.tar.gz",
-    "radiance": "git+https://git.stilldeadco.de/radiance/radiance-ro.git?rev=9de96b5faed138c869a36611e8f269d229454c4c",
     "pyroclast": "github:AlienTekOrigin/Pyroclast?rev=32cef9d38b3d78e7bbb77783ee196fae00b11704",
+    "radiance": "git+https://git.stilldeadco.de/radiance/radiance-ro.git?rev=fdf733d9307ee462d1ac270973b7b7c18fde8609",
     "tack": "github:manic-systems/tack?ref=v2.0.0",
     "therock-nixos": "github:lithinnon/therock-nixos",
     "tmux": "github:tmux/tmux?rev=f6ebea9400f2e8bfb6471bebfc5f1271b01a7a05",
@@ -199,31 +199,66 @@
     "type": "git",
     "url": "https://git.stilldeadco.de/radiance/radiance-ro.git",
     "ref": "HEAD",
-    "rev": "9de96b5faed138c869a36611e8f269d229454c4c",
-    "narHash": "sha256-nS5mkfxFU8MqHMg+/bP7c2Dx/+j0jb72GxEYTv2nZSI=",
-    "lastModified": 1798489650,
+    "rev": "fdf733d9307ee462d1ac270973b7b7c18fde8609",
+    "narHash": "sha256-+DkdqbSM3W1IE6OpLheOSNMEgH/OHmC/tN8PuxfT7ZQ=",
+    "lastModified": 1798013710,
     "patched": {
-      "path": "/nix/store/n56qan0wmf902vkx05rl6iwsnirry92g-source",
-      "narHash": "sha256-0m39rD+Jzc6d06RyD6eWLYJxtyesqsjXYAotXsIveUU=",
-      "lastModified": 1798489650,
+      "path": "/nix/store/f70b1qkgyv14gmpfbz5yz9kklf0wl4rm-source",
+      "narHash": "sha256-A+BJV2Jt/CiTiOV/GDC9qQGyuiQqTsOM/r3juib+/0A=",
+      "lastModified": 1798013710,
       "patches": [
+        {
+          "source": "patches/radiance/radiance-2.13.0-glimmer-turbo.patch",
+          "file": "patches/radiance/radiance-2.13.0-glimmer-turbo.patch",
+          "sha256": "6150604f3dd7891079809dfb2ba9b69eeb0f6f7529125268b6db155e2717dc0d"
+        },
+        {
+          "source": "patches/radiance/radiance-2.13.0-glimmer-rotkv.patch",
+          "file": "patches/radiance/radiance-2.13.0-glimmer-rotkv.patch",
+          "sha256": "1d5f53e005d5dcc0248e8ba3660b08cac0bfdfd0059e3119ee190ce13651b284"
+        },
+        {
+          "source": "patches/radiance/00a-pr-1561-autochunk-checkpoint-inside.patch",
+          "file": "patches/radiance/00a-pr-1561-autochunk-checkpoint-inside.patch",
+          "sha256": "a37d12610b80d0d85e5cd9937948eeac78ed2ca2b4ec42ac48b78f10b44cf63e"
+        },
+        {
+          "source": "patches/radiance/00b-pr-1685-dsa-score8-prefill.patch",
+          "file": "patches/radiance/00b-pr-1685-dsa-score8-prefill.patch",
+          "sha256": "a106ec1e0c6060b202f80e7c7d6b0d9c4c3ef79fbc0a4190c932e8fcff711b95"
+        },
+        {
+          "source": "patches/radiance/radiance-2.13.0-wave3-full.patch",
+          "file": "patches/radiance/radiance-2.13.0-wave3-full.patch",
+          "sha256": "bbc019508ff2b5df6b40067e96b6fcf20bee7879fb847236fc5522a32d195e67"
+        },
+        {
+          "source": "patches/radiance/07-pr-1790-pixtral-resize.patch",
+          "file": "patches/radiance/07-pr-1790-pixtral-resize.patch",
+          "sha256": "c74ed777abe4b03f53b6a0b52585a67f77a481abed458eca6a13bec99d23200c"
+        },
+        {
+          "source": "patches/radiance/radiance-2.13.0-wave4-delta.patch",
+          "file": "patches/radiance/radiance-2.13.0-wave4-delta.patch",
+          "sha256": "f1382c61646f3b47e5b65584715a1eb15941d80df0b238eb0253dcf7ddccd9c0"
+        },
+        {
+          "source": "patches/radiance/radiance-2.13.0-wave5-delta.patch",
+          "file": "patches/radiance/radiance-2.13.0-wave5-delta.patch",
+          "sha256": "c1efb27c6df25a91d1ed9603c257ae148e25dc1dd971f9b6201f0cc499ccf200"
+        },
+        {
+          "source": "patches/radiance/radiance-2.13.0-qwen4-gguf-recipe.patch",
+          "file": "patches/radiance/radiance-2.13.0-qwen4-gguf-recipe.patch",
+          "sha256": "9ee0a375edba9a9537974cb7e92eaaa43ba2b42190ac125a8e4cb98e612f477e"
+        },
         {
           "source": "patches/radiance/museglimmer-iq3r-token-embedding.patch",
           "file": "patches/radiance/museglimmer-iq3r-token-embedding.patch",
-          "sha256": "c71fe056b56017012305adb122e580bfd6df194666b5bd816759476b486b9f9a"
-        },
-        {
-          "source": "patches/radiance/radiance-pr1902-xprefetch-own-pipe.patch",
-          "file": "patches/radiance/radiance-pr1902-xprefetch-own-pipe.patch",
-          "sha256": "3a332e606e8ccd488671c83bae5d5ddb2a9ac714a4a821577a31bff1cf4f6274"
-        },
-        {
-          "source": "patches/radiance/radiance-pr1914-xprefetch-landed-copies.patch",
-          "file": "patches/radiance/radiance-pr1914-xprefetch-landed-copies.patch",
-          "sha256": "f9e35f3a5f57b837f0f45dac9b72ab22d544f0eb88089825c8d08a006aa1b47a"
+          "sha256": "440ee73ea8eb438427cef50d8d43b389d1337ecc320907db8e8ceeeee7d86622"
         }
       ],
-      "diff": "40347b5f3fe92e4916cdf0a8d37b072934cecea640a955fa09bda3c6ef6aa818"
+      "diff": "6422f5e233c2a7d57c10cf36e7831bb86e7e5db784793074d95170a733abd4be"
     }
   },
   "tack": {

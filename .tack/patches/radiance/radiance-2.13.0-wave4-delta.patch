@@ -1,0 +1,2325 @@
+diff --git a/arch/mistrallarge5/mistrallarge5.cpp b/arch/mistrallarge5/mistrallarge5.cpp
+index b09df19..2118acd 100644
+--- a/arch/mistrallarge5/mistrallarge5.cpp
++++ b/arch/mistrallarge5/mistrallarge5.cpp
+@@ -511,6 +511,19 @@ static bool dflash2_named(const RadModelMeta* meta) {
+     return da && std::strstr(da, "DFlash2");
+ }
+ 
++/* A container may hold both drafters. The `drafter` option picks the one a serve runs: auto and
++ * dflash2 take DFlash2 when the container names it, mtp leaves it unread and runs the release's
++ * head. rad-convert takes no plugin options, so RADIANCE_ML5_BOTH_DRAFTERS=1 in its environment
++ * declares both, which writes both; a serve never declares two. */
++static bool dflash2_wanted(const RadModelMeta* meta) {
++    if (!dflash2_named(meta)) return false;
++    return std::strcmp(rad_param_gets(meta->options, meta->n_options, "drafter", "auto"), "mtp") != 0;
++}
++static bool both_drafters() {
++    const char* e = std::getenv("RADIANCE_ML5_BOTH_DRAFTERS");
++    return e && e[0] == '1' && !e[1];
++}
++
+ static bool dflash2_taps_valid(const RadModelMeta* meta, int64_t n_blocks, int* out, int max_taps,
+                                int* n_out) {
+     const char* ids = rad_meta_gets(meta, "draft.dflash_config.target_layer_ids", nullptr);
+@@ -937,6 +950,7 @@ static int declare_mtp(RadBuilder* b, Model& m, const RadModelMeta* meta, const
+     w.shortcut_moe = m.s.mtp_shortcut_moe;
+     w.calib = m.mtp_calib;
+     w.coupled = !m.mtp_calib && ctx->draft_coupling != 0;
++    w.weights_only = m.want_df;
+     w.route = w.shortcut_moe ? m.route : ActQ{};
+     if (w.coupled && !m.draft_vocab.empty()) {
+         RadEncoding de{};
+@@ -1067,9 +1081,9 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
+                                 s.n_mtp > 0 && s.n_sub >= m.calib_layer_lo &&
+                                 s.n_sub < m.calib_layer_hi;
+     m.mtp_calib = want_mtp_calib;
+-    if (rad_ctx_draft_head(ctx) != 0 && dflash2_named(meta)) {
++    if (rad_ctx_draft_head(ctx) != 0 && dflash2_wanted(meta)) {
+         m.want_df = true;
+-        m.want_mtp = want_mtp_calib;
++        m.want_mtp = want_mtp_calib || (both_drafters() && s.n_mtp > 0);
+     } else {
+         m.want_mtp = rad_ctx_draft_head(ctx) != 0 || want_mtp_calib;
+     }
+@@ -1377,7 +1391,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
+                    { m.logit_input }, { m.logits });
+     if (!m.gather || !m.head_op) return RAD_E_INVAL;
+     if (m.want_df) RAD_ARCH_TRY(declare_dflash2(b, meta, ctx, m));
+-    else if (m.want_mtp) RAD_ARCH_TRY(declare_mtp(b, m, meta, ctx));
++    if (m.want_mtp && (!m.want_df || both_drafters())) RAD_ARCH_TRY(declare_mtp(b, m, meta, ctx));
+     rad_note(b,
+              "NemoChonk-Nano (mistrallarge5): TP%d, %zu blocks over %lld sublayers: %d GDP, %d "
+              "sparse attention, %d dense FFN, %d shortcut MoE (%zu pruned override(s), %zu local "
+@@ -1517,7 +1531,7 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
+     out->shape_probe_ok = 1;
+     out->kv_fp8_ok = 1;
+     out->ar_slots_bounded = 1;
+-    if (dflash2_named(meta)) {
++    if (dflash2_wanted(meta)) {
+         Shape s{};
+         int taps[Model::MAX_TAPS] = {};
+         if (read_shape(meta, s) != RAD_OK ||
+@@ -1556,6 +1570,7 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
+ RAD_ARCH_PROBE(mistrallarge5)
+ static const char* const kMtpDraftHeadQ2[] = { "auto", "on", "off" };
+ static const char* const kExpertSplit[] = { "experts", "width" };
++static const char* const kDrafter[] = { "auto", "dflash2", "mtp" };
+ static const RadOptionSpec kOptions[] = {
+     { "mtp-draft-head-q2", RAD_OPT_ENUM, "on", kMtpDraftHeadQ2, 3,
+       "2-bit MTP draft head: on uses it when present, auto skips it when unreranked "
+@@ -1568,10 +1583,13 @@ static const RadOptionSpec kOptions[] = {
+     { "expert-split", RAD_OPT_ENUM, "experts", kExpertSplit, 2,
+       "TP expert sharding: experts keeps whole experts per rank (default, best prefill), "
+       "width slices every expert across ranks (faster Flash decode)" },
++    { "drafter", RAD_OPT_ENUM, "auto", kDrafter, 3,
++      "which drafter a container holding both runs: auto and dflash2 take DFlash2, mtp the "
++      "release's MTP head" },
+ };
+-extern "C" int rad_plugin_option_count(void) { return 4; }
++extern "C" int rad_plugin_option_count(void) { return 5; }
+ extern "C" const RadOptionSpec* rad_plugin_option_at(int i) {
+-    return i >= 0 && i < 4 ? &kOptions[i] : nullptr;
++    return i >= 0 && i < 5 ? &kOptions[i] : nullptr;
+ }
+ /* Every per-instance state above is indexed by slot (rad_build_slot / rad_slot). */
+ RAD_ARCH_MULTI_INSTANCE()
+diff --git a/arch/mistrallarge5/rad_block_ml5_mtp.h b/arch/mistrallarge5/rad_block_ml5_mtp.h
+index d50e12c..f34ff8c 100644
+--- a/arch/mistrallarge5/rad_block_ml5_mtp.h
++++ b/arch/mistrallarge5/rad_block_ml5_mtp.h
+@@ -60,6 +60,7 @@ struct Ml5Mtp {
+         bool       shortcut_moe = true; /* Nano true; Flash 422B false */
+         bool       calib = false;
+         bool       coupled = false;
++        bool       weights_only = false; /* rad-convert beside another drafter: declare, do not register */
+         /* Selection view of the trunk head and this rank's shortlist ids when coupled with
+          * --draft-vocab (empty = full vocabulary). */
+         const char* head_src = nullptr;
+@@ -368,7 +369,7 @@ struct Ml5Mtp {
+             dd.kind = RAD_DRAFT_HISTORY;
+             dd.depth = 0;
+             dd.mask_token = -1;
+-            return rad_declare_drafter(b, &dd);
++            return w.weights_only ? RAD_OK : rad_declare_drafter(b, &dd);
+         }
+         const int64_t T = g.max_tok;
+         branch2 = moe_branch2;
+@@ -496,7 +497,7 @@ struct Ml5Mtp {
+             dd.proposal = w.didx;
+             dd.proposal_pitch = kDraftTopR;
+         }
+-        return rad_declare_drafter(b, &dd);
++        return w.weights_only ? RAD_OK : rad_declare_drafter(b, &dd);
+     }
+ 
+     /* The rows a pass runs its MoE and head on: the proposal rows of a history pass, every row of
+diff --git a/core/config.cpp b/core/config.cpp
+index 95db290..16aa2f2 100644
+--- a/core/config.cpp
++++ b/core/config.cpp
+@@ -1180,6 +1180,12 @@ const std::vector<ConfigOpt>& config_opts() {
+                 [](const Config& c) {
+                     return std::string(c.checkpoint_inside > 0 ? "on" : c.checkpoint_inside == 0 ? "off" : "auto");
+                 }),
++        opt_bool("--reply-snapshot", "MODE",
++                "off (default) | on -- on a model with sliding-window attention, also\n"
++                "                                    snapshot the window where a reply ends, so a next turn that\n"
++                "                                    carries the reply resumes there instead of computing the\n"
++                "                                    reply again. Needs --prefix-resume nearest; one GPU",
++                &Config::reply_snapshot, "on", "off", "off or on"),
+         opt_str_enum("--checkpoint-policy", "NAME",
+                 "which snapshots a session retains: geometric-backoff (default), tip-only, keep-all",
+                 &Config::checkpoint_policy, { "geometric-backoff", "tip-only", "keep-all" },
+diff --git a/core/device/aql.cpp b/core/device/aql.cpp
+index 4e237d8..6b21a21 100644
+--- a/core/device/aql.cpp
++++ b/core/device/aql.cpp
+@@ -251,6 +251,7 @@ struct Dev {
+     uint32_t    kfd_id = 0;             /* the driver's gpu_id: its sysfs and ioctls name it so */
+     int         process_vram_fd = -1;   /* passive KFD counter, held for the backend's lifetime */
+     uint32_t    n_cu = 0;               /* compute unit count (HSA_AMD_AGENT_INFO_COMPUTE_UNIT_COUNT) */
++    int         cp_queues = 0;          /* hardware compute HQDs (KFD topology `num_cp_queues`) */
+     bool        host_kargs = false;     /* no large BAR: the argument ring lives in host memory */
+     /* The card's host data path flush register (HSA_AMD_AGENT_INFO_HDP_FLUSH), where the host
+      * writes arguments into VRAM; see host_writes_out. */
+@@ -355,6 +356,24 @@ int vram_host_writable(uint32_t gpu_id) {
+     return banks == 0 ? -1 : priv ? 0 : 1;
+ }
+ 
++/* Hardware compute queue slots (HQDs) on card `gpu_id` from KFD topology (`num_cp_queues`), or 0
++ * when unreadable. Opening more compute queues than this forces MES to time-slice them. */
++int topo_cp_queues(uint32_t gpu_id) {
++    const int n = gpu_id ? topo_node(gpu_id) : -1;
++    if (n < 0) return 0;
++    char path[96];
++    std::snprintf(path, sizeof path, "/sys/class/kfd/kfd/topology/nodes/%d/properties", n);
++    FILE* f = std::fopen(path, "r");
++    if (!f) return 0;
++    char key[128];
++    unsigned long long v = 0;
++    int queues = 0;
++    while (std::fscanf(f, "%127s %llu", key, &v) == 2)
++        if (!std::strcmp(key, "num_cp_queues")) { queues = (int)v; break; }
++    std::fclose(f);
++    return queues > 0 ? queues : 0;
++}
++
+ hsa_status_t collect_gpu(hsa_agent_t a, void* data) {
+     hsa_device_type_t t;
+     if (hsa_agent_get_info(a, HSA_AGENT_INFO_DEVICE, &t) != HSA_STATUS_SUCCESS) return HSA_STATUS_SUCCESS;
+@@ -466,6 +485,7 @@ bool init_devices() {
+             return false;
+         }
+         Dev& dev = g.dev[(size_t)i];
++        dev.cp_queues = dev.kfd_id ? topo_cp_queues(dev.kfd_id) : 0;
+         if (host_pid && dev.kfd_id) {
+             char path[128];
+             std::snprintf(path, sizeof path, "/sys/class/kfd/kfd/proc/%ld/vram_%u",
+@@ -717,6 +737,11 @@ struct Stream {
+     uint64_t        epoch = 0;                /* host epoch at the last system acquire */
+     hsa_signal_t    ride{};                   /* rad_ride: the next dispatch's completion signal */
+     uint8_t         link_hold = 0;            /* rad_link_hold: 0=none, 1=owns card gate, 2=shared/secondary */
++    /* Creation parity on the card (0 or 1): MES assigns consecutive compute queues across CP pipes
++     * in order, and hsa_amd_queue_set_priority does not migrate an existing queue between pipes.
++     * Matching high_priority != 0 (lane 1) to parity 1 and normal streams (lane 0) to parity 0
++     * keeps dual-lane queues on separate CP pipes instead of colliding on one pipe. */
++    uint8_t         pipe_hint = 0;
+     bool            agent_only = false;       /* rad_xp_stream_create: never a system-scope acquire */
+     bool            high = false;             /* created or last reused at high priority */
+     bool            profiler = false;         /* HSA CP profiling enabled on `q` */
+@@ -798,6 +823,7 @@ uint32_t                  g_queue_gen[kMaxQueues];
+  * the second lane being nearly idle in decode there. */
+ std::mutex                g_spare_mu;
+ std::vector<Stream*>      g_spare[kMaxDevices];
++std::atomic<uint32_t>     g_queue_seq[kMaxDevices];
+ 
+ /* The queue an id names, or null once it is destroyed. The slot's id is stored before its queue
+  * (release), so a queue read here that belongs to a later generation is seen with that
+@@ -2216,9 +2242,17 @@ int a_stream_create(RadStream* out, int high_priority) {
+     if (ord < kMaxDevices) {
+         Stream* r = nullptr;
+         {
++            const uint8_t want_pipe = high_priority ? 1u : 0u;
+             std::lock_guard<std::mutex> lk(g_spare_mu);
+             auto& v = g_spare[ord];
+-            if (!v.empty()) { r = v.front(); v.erase(v.begin()); }
++            if (!v.empty()) {
++                size_t pick = 0;
++                for (size_t i = 0; i < v.size(); ++i) {
++                    if (v[i]->pipe_hint == want_pipe) { pick = i; break; }
++                }
++                r = v[pick];
++                v.erase(v.begin() + (long)pick);
++            }
+         }
+         if (r) {
+             while (r->drain_refs.load(std::memory_order_acquire) > 0)
+@@ -2317,6 +2351,8 @@ int a_stream_create(RadStream* out, int high_priority) {
+         device_set_error("rad_stream_create: hsa_queue_create failed on device %d", ord);
+         return RAD_E_DEVICE;
+     }
++    if (ord < kMaxDevices)
++        s->pipe_hint = (uint8_t)(g_queue_seq[ord].fetch_add(1, std::memory_order_relaxed) & 1u);
+     s->mask = s->q->size - 1;
+     /* The queue may arrive with packets in it: a tool that intercepts queue creation can submit
+      * its own first (rocprofv3 counter collection and thread trace put a PM4 packet at index 0).
+@@ -2437,6 +2473,11 @@ void a_stream_counts(int ord, int* open, int* idle) {
+     if (idle) *idle = k;
+ }
+ 
++int a_cp_queues(int ord) {
++    if (ord < 0 || ord >= (int)G().dev.size()) return 0;
++    return G().dev[(size_t)ord].cp_queues;
++}
++
+ /* Card `ord`'s kept queues destroyed until `keep` are left, the number destroyed. A queue takes
+  * about 41 MiB of the card (its context save area, mostly), and the kept ones are what a model
+  * that needs nearly all of a card is short of.
+@@ -2467,11 +2508,17 @@ int a_stream_trim(int ord, int keep) {
+         }
+         left = g_spare[ord].size();
+         auto& v = g_spare[ord];
++        size_t parity_cnt[2] = { 0, 0 };
++        for (const Stream* s : v) ++parity_cnt[s->pipe_hint & 1u];
++        const bool keep_both_pipes = keep >= 2 && parity_cnt[0] > 0 && parity_cnt[1] > 0;
+         for (size_t i = v.size(); i > 0 && left > (size_t)std::max(keep, 0); --i) {
+             Stream* cand = v[i - 1];
+             if (cand->drain_refs.load(std::memory_order_acquire) > 0) continue;
++            const uint8_t p = cand->pipe_hint & 1u;
++            if (keep_both_pipes && parity_cnt[p] <= 1) continue;
+             go.push_back(cand);
+             v.erase(v.begin() + (long)(i - 1));
++            --parity_cnt[p];
+             --left;
+         }
+     }
+@@ -6196,6 +6243,7 @@ const DeviceBackend* aql_backend_if_present(void) {
+         g_aql.props = a_props;
+         g_aql.vmem_trim = a_vmem_trim;
+         g_aql.stream_counts = a_stream_counts;
++        g_aql.cp_queues = a_cp_queues;
+         g_aql.stream_trim = a_stream_trim;
+         g_aql.trim_idle = a_trim_idle;
+         g_aql.process_vram = a_process_vram;
+diff --git a/core/device/device.h b/core/device/device.h
+index 39c7358..90e5d4b 100644
+--- a/core/device/device.h
++++ b/core/device/device.h
+@@ -479,6 +479,8 @@ struct DeviceBackend {
+     bool    (*trim_idle)(int device);
+     /* Like vram_used, but only this process's allocations. Null without a process counter. */
+     int     (*process_vram)(int device, int64_t* out);
++    /* Hardware compute queue slots (HQDs) on card `device` (`num_cp_queues`), or 0 when unknown. */
++    int     (*cp_queues)(int device);
+ };
+ 
+ 
+@@ -832,6 +834,8 @@ int64_t dev_vmem_trim(int device);
+ /* The hardware queues card `device` has open, and how many of them are kept for its next streams
+  * (0 and 0 on a backend that keeps none). */
+ void    dev_stream_counts(int device, int* open, int* idle);
++/* Hardware compute queue slots (HQDs) on card `device`, or 0 when the backend does not report it. */
++int     dev_cp_queues(int device);
+ /* Card `device`'s kept queues destroyed until `keep` are left: the number destroyed, about 41 MiB
+  * of the card each. Nothing is destroyed while any queue of the card holds a packet, and the
+  * caller sees to it that nothing is launched on the card during the call: destroying a queue
+diff --git a/core/device/dispatch.cpp b/core/device/dispatch.cpp
+index 30cdf2c..fd49e5b 100644
+--- a/core/device/dispatch.cpp
++++ b/core/device/dispatch.cpp
+@@ -613,6 +613,10 @@ void dev_stream_counts(int device, int* open, int* idle) {
+     if (dev()->stream_counts) dev()->stream_counts(device, open, idle);
+ }
+ 
++int dev_cp_queues(int device) {
++    return dev()->cp_queues ? dev()->cp_queues(device) : 0;
++}
++
+ int dev_stream_trim(int device, int keep) {
+     return dev()->stream_trim ? dev()->stream_trim(device, keep) : 0;
+ }
+diff --git a/core/engine.cpp b/core/engine.cpp
+index 6c4b5dc..6d54257 100644
+--- a/core/engine.cpp
++++ b/core/engine.cpp
+@@ -1893,6 +1893,9 @@ int Engine::step_loop() {
+         /* Read before the step looks for work, so a request added after it found none still wakes
+          * the idle wait below. */
+         const uint64_t woke = issued ? 0 : sched_.wake_seq();
++        /* The replies that ended in the last step or were cancelled since, before a new step or an
++         * admission wants their pages. */
++        if (const int rs = save_replies(&gpu_work_pending); rs < 0) return fail_loop(rs);
+         int step_st = RAD_OK;
+         if (issued) sched_.promote_next();
+         else        b = sched_.step(&step_st);
+@@ -2677,6 +2680,7 @@ int Engine::collect_pooled(const RadBatch* b, StepOut& so) {
+ /* After the KV carve, the snapshot store and Scheduler::init. Every rank carved a stage or none
+  * did (KVManager::plan_groups decides on the same config and plans). */
+ int Engine::ckpt_stage_open() {
++    if (cfg_.reply_snapshot && !ranks_.empty()) reply_snapshot_open();
+     bool staged = !ranks_.empty() && ck_store_.enabled();
+     int64_t slots = INT64_MAX;
+     for (auto& rk : ranks_) {
+@@ -2752,6 +2756,71 @@ int Engine::ckpt_stage_arm(const RadBatch* b) {
+     return RAD_OK;
+ }
+ 
++/* --reply-snapshot, or why it does nothing here. */
++void Engine::reply_snapshot_open() {
++    const KVManager& kv = ranks_[0]->kv;
++    const RadDrafterDecl& d = ranks_[0]->program.drafter;
++    bool linear = false;
++    for (const KVGroupPlan& p : kv.plans()) linear = linear || p.stateful();
++    const char* why = nullptr;
++    if (!cfg_.prefix_cache)
++        why = "the prefix cache is off";
++    else if (cfg_.prefix_exact)
++        why = "it needs --prefix-resume nearest (exact resumes only on the prompt's grid)";
++    else if (linear)
++        why = "the model keeps recurrent or convolution state, which has moved past the reply's last "
++              "block boundary when the reply ends";
++    else if (!kv.has_window_snapshot())
++        why = "the model has no sliding window: the prefix cache already resumes inside a reply";
++    else if (!ck_store_.enabled())
++        why = "there are no snapshot slots (--checkpoint-slots, --checkpoint-interval)";
++    else if (cfg_.n_spec > 0 && d.kind != RAD_DRAFT_NONE && d.depth > 0 && !drafter_snap_)
++        why = "the drafter's own cache is not in the snapshot (a block drafter's window is)";
++    else if (ranks_.size() > 1)
++        why = "it runs on one GPU";
++    if (why) {
++        RAD_WARN("--reply-snapshot on does nothing here: %s", why);
++        return;
++    }
++    sched_.set_reply_snapshot(true);
++    RAD_INFO("reply snapshot: on -- the sliding window is also kept where a reply ends, at its last "
++             "%lld-token boundary, one %s copy a reply", (long long)geo_.quantum,
++             humanb(kv.checkpoint_bytes()).c_str());
++}
++
++/* The window behind the end of each reply that is due one (Scheduler::close_request keeps its pages
++ * until the copy is issued). Everything that wrote those pages is ahead of the copy on the rank's
++ * stream -- the steps, and the drafter's context pass of the last one -- and whatever takes the
++ * pages next comes behind it on the same stream, so nothing waits here. A step issued ahead for a
++ * finished request writes past the reply's end only. */
++int Engine::save_replies(bool* issued) {
++    if (!sched_.replies_due()) return RAD_OK;
++    return sched_.locked([&]() -> int {
++        KVManager& kv = ranks_[0]->kv;
++        for (const Scheduler::ReplyDue& d : sched_.take_replies_locked()) {
++            int32_t slot = -1;
++            if (!state_slots_of(d.id, &ckpt_slots_) || !kv.window_rows(d.id, d.pos, &ckpt_win_)) {
++                RAD_WARN("reply snapshot: sequence %llu's at %lld is skipped, the window behind it "
++                         "is not held", (unsigned long long)d.id, (long long)d.pos);
++            } else if ((slot = sched_.reserve_reply_locked(d)) >= 0) {
++                int rc = fence_p2p_snap_locked(slot);
++                if (rc >= 0)
++                    rc = kv.checkpoint_save(ckpt_slots_.data(), (int)ckpt_slots_.size(), slot,
++                                            ranks_[0]->ctx.stream(), &ckpt_win_);
++                if (rc < 0) {
++                    RAD_ERR("could not snapshot sequence %llu at the end of its reply (%lld) into "
++                            "checkpoint slot %d: %s", (unsigned long long)d.id, (long long)d.pos,
++                            (int)slot, rad_strerror(rc));
++                    return rc;
++                }
++                *issued = true;
++            }
++            sched_.finish_reply_locked(d, slot);
++        }
++        return RAD_OK;
++    });
++}
++
+ /* Snapshot after the step that produced the state. Linear state is what the chunk's last token
+  * leaves, so the chunker ended the chunk at the checkpoint and copy 0 holds exactly that state; a
+  * window snapshot is the window's rows behind the checkpoint, which may lie inside the chunk
+diff --git a/core/engine.h b/core/engine.h
+index 9520672..9aeb2d8 100644
+--- a/core/engine.h
++++ b/core/engine.h
+@@ -1294,6 +1294,9 @@ private:
+      * (rad_arch_ckpt_cuts) and --prefix-resume, before auto_chunk (which then keeps the
+      * interval). Logs one line either way, once at load. */
+     void resolve_ckpt_inside();
++    /* --reply-snapshot: switch it on where it can work, and issue the copies that are due. */
++    void reply_snapshot_open();
++    int  save_replies(bool* issued);
+     /* Before a step: a step with a checkpoint inside it arms every rank's Ctx
+      * (Ctx::set_ckpt_snap); every other step disarms them. */
+     int  ckpt_stage_arm(const RadBatch* b);
+diff --git a/core/engine_diagnose.cpp b/core/engine_diagnose.cpp
+index a556ef3..974a22c 100644
+--- a/core/engine_diagnose.cpp
++++ b/core/engine_diagnose.cpp
+@@ -168,6 +168,8 @@ int Engine::run_diagnose() {
+      * prompt chat traffic gets. */
+     const std::vector<std::string> off_efforts =
+         use_chat ? server::probe_off_efforts(chat) : std::vector<std::string>();
++    const server::OffSwitch off_switch =
++        use_chat ? server::probe_off_switch(chat) : server::OffSwitch();
+     auto render = [&](const json& messages, std::vector<int32_t>* out) -> int {
+         char tag[64];
+         std::snprintf(tag, sizeof tag, "diagnose request %llu", (unsigned long long)++salt_n);
+@@ -176,7 +178,7 @@ int Engine::run_diagnose() {
+             server::ChatRenderOptions o;
+             const std::string& def = cfg_.reasoning_effort;
+             if (server::is_off_effort(def))
+-                server::apply_off_effort(off_efforts, def, /*replace=*/false, &o);
++                server::apply_off_effort(off_efforts, off_switch, def, /*replace=*/false, &o);
+             else if (!def.empty()) o.template_kwargs.emplace("reasoning_effort", json(def).dump());
+             server::ChatRender r;
+             std::string why;
+diff --git a/core/engine_server.cpp b/core/engine_server.cpp
+index f50905a..d642195 100644
+--- a/core/engine_server.cpp
++++ b/core/engine_server.cpp
+@@ -1551,7 +1551,7 @@ int Engine::run_server() {
+             std::string list;
+             for (const std::string& e : efforts) list += (list.empty() ? "" : ", ") + e;
+             RAD_INFO("chat: the template takes reasoning_effort %s; %s%s%s", list.c_str(),
+-                     server::off_efforts_note(srv.template_off_efforts()).c_str(),
++                     server::off_efforts_note(srv.template_off_efforts(), srv.off_switch()).c_str(),
+                      mapped.empty() ? "" : "; mapped: ", mapped.c_str());
+             /* What a request naming no effort gets, which a client cannot see: a template may
+              * render a level into a system prompt (Qwen3.8's renders xhigh). */
+@@ -1561,10 +1561,11 @@ int Engine::run_server() {
+                          "template's own default (--reasoning-effort sets another)", dflt.c_str());
+         } else {
+             /* A template that takes any word publishes no set, but an operator still needs to
+-             * know when "none" is a level and not the thinking switch. */
+-            if (!srv.template_off_efforts().empty())
++             * know when "none" is a level and not the thinking switch, or changes nothing. */
++            if (!srv.template_off_efforts().empty() || !srv.off_switch().read)
+                 RAD_INFO("chat: the template takes any reasoning_effort; %s",
+-                         server::off_efforts_note(srv.template_off_efforts()).c_str());
++                         server::off_efforts_note(srv.template_off_efforts(),
++                                                  srv.off_switch()).c_str());
+             if (!mapped.empty()) RAD_INFO("chat: reasoning_effort mapped: %s", mapped.c_str());
+         }
+         if (const std::string why = srv.check_reasoning_effort_map(); !why.empty()) {
+diff --git a/core/fleet/config.cpp b/core/fleet/config.cpp
+index cdc643d..487c381 100644
+--- a/core/fleet/config.cpp
++++ b/core/fleet/config.cpp
+@@ -1363,9 +1363,10 @@ void print_reference(FILE* to) {
+         "                                       free while models swap can leave the host unable to\n"
+         "                                       respond\n"
+         "  queue-reserve: N                     hardware queues reserved on each selected card at\n"
+-        "                                       load time, 1 to 24 (8). Each costs about 41 MiB of the\n"
+-        "                                       card; lower it to give a model claiming a whole card\n"
+-        "                                       the room, and do not lower it on a fleet that parks\n"
++        "                                       load time, 1 to 24 (auto: up to 8, capped to each\n"
++        "                                       card's usable compute HQDs). Each costs about 41 MiB\n"
++        "                                       of the card; lower it to give a model claiming a whole\n"
++        "                                       card the room, and do not exceed the card's HQDs\n"
+         "  disk-tier: DIR                       the prefix-cache disk tier and park files\n"
+         "  pinned-numa-node: N                  prefer this NUMA node for pinned host memory\n"
+         "                                       (default: the node nearest each card)\n"
+diff --git a/core/fleet/fleet.cpp b/core/fleet/fleet.cpp
+index eab946b..1baa699 100644
+--- a/core/fleet/fleet.cpp
++++ b/core/fleet/fleet.cpp
+@@ -291,6 +291,31 @@ constexpr int     kMaxQueuesAhead = 24;
+ constexpr int     kKeepQueues     = 4;
+ static_assert(kMaxQueuesAhead == 24, "config.cpp bounds memory.queue-reserve at 24, this ceiling");
+ 
++/* Usable compute queues on a card reporting `hqds` hardware compute queue slots (`num_cp_queues`),
++ * leaving one slot for ROCr's own internal compute queue so MES never oversubscribes and time-slices
++ * active dual-lane streams (observed on 4-HQD gfx1201: 9 queues on 4 HQDs added +25 us/kernel and
++ * +130 us per dual-lane overlap). 0 when the backend does not report HQDs. */
++int usable_cp_queues(int hqds) { return hqds > 0 ? std::max(1, hqds - 1) : 0; }
++
++struct CardQueueLimits {
++    int reserve = kReserveQueues;
++    int cap     = kMaxQueuesAhead;
++    int keep    = kKeepQueues;
++};
++
++CardQueueLimits card_queue_limits(int hqds, int64_t explicit_reserve) {
++    CardQueueLimits lim;
++    if (explicit_reserve > 0) {
++        lim.reserve = (int)std::min<int64_t>(explicit_reserve, kMaxQueuesAhead);
++        lim.cap     = kMaxQueuesAhead;
++    } else if (const int usable = usable_cp_queues(hqds); usable > 0) {
++        lim.reserve = std::min(kReserveQueues, usable);
++        lim.cap     = std::min(kMaxQueuesAhead, usable);
++    }
++    lim.keep = std::min(kKeepQueues, lim.reserve);
++    return lim;
++}
++
+ /* `more` queues opened on card `c` beside the `idle` it keeps; how many were. A stream takes a
+  * kept queue before it opens one, so the kept ones are held while the new ones are opened. */
+ int open_queues(int c, int more, int idle) {
+@@ -650,8 +675,12 @@ private:
+     static bool op_may_place(int op);
+     int    close_idle_queues(const Model& m, const std::map<int, int64_t>& need);
+     void   reopen_queues(const std::vector<int>& cards);
+-    /* A model that leaves cards quiet closes their kept queues back to `keep`; the number closed. */
++    /* A model that leaves cards quiet closes their kept queues back to `keep` (< 0: each card's
++     * HQD-aware keep count); the number closed. */
+     int    trim_quiet_queues(Model& m, const std::vector<int>& cards, int keep, const char* why);
++    CardQueueLimits queue_limits(int card) const {
++        return card_queue_limits(dev_cp_queues(card), fc_.queue_reserve);
++    }
+ 
+     void   fail(Model& m, const std::string& why, const char* code);
+     bool   choose_cards(Model& m, const Config& cfg, std::vector<int>* out, std::string* why);
+@@ -1344,7 +1373,8 @@ void Fleet::reopen_queues(const std::vector<int>& cards) {
+     for (int c : cards) {
+         int open = 0, idle = 0;
+         dev_stream_counts(c, &open, &idle);
+-        int more = std::min(queue_reserve_ - idle, kMaxQueuesAhead - open);
++        const CardQueueLimits lim = queue_limits(c);
++        int more = std::min(lim.reserve - idle, lim.cap - open);
+         more = (int)std::min<int64_t>(more, room_on(c) / kQueueBytes);
+         if (more <= 0) continue;
+         const int n = open_queues(c, more, idle);
+@@ -1390,7 +1420,7 @@ bool Fleet::reclaim_card(int c, const Model* departing) {
+     case CardUse::InFlight: return false;
+     case CardUse::Resident: return true;
+     case CardUse::Parked:
+-        (void)dev_stream_trim(c, queue_keep_);
++        (void)dev_stream_trim(c, queue_limits(c).keep);
+         return true;
+     case CardUse::Empty: return dev_trim_idle(c);
+     }
+@@ -1427,7 +1457,7 @@ int Fleet::close_idle_queues(const Model& m, const std::map<int, int64_t>& need)
+     std::vector<int> closed;
+     for (auto& [c, bytes] : need) {
+         if (room_on(c) >= bytes || !card_quiet(c, &m)) continue;
+-        int k = dev_stream_trim(c, queue_keep_);
++        int k = dev_stream_trim(c, queue_limits(c).keep);
+         if (room_on(c) < bytes && card_empty(c, &m))
+             k += dev_stream_trim(c, 0);
+         if (k > 0) {
+@@ -1447,12 +1477,15 @@ int Fleet::close_idle_queues(const Model& m, const std::map<int, int64_t>& need)
+ int Fleet::trim_quiet_queues(Model& m, const std::vector<int>& cards, int keep, const char* why) {
+     std::lock_guard<std::recursive_mutex> room(room_mu_);
+     int n = 0;
++    int kept_max = 0;
+     std::vector<int> closed;
+     for (int c : cards)
+         if (card_quiet(c, &m)) {
+-            const int k = dev_stream_trim(c, keep);
++            const int target = keep < 0 ? queue_limits(c).keep : keep;
++            const int k = dev_stream_trim(c, target);
+             if (k > 0) {
+                 n += k;
++                kept_max = std::max(kept_max, target);
+                 closed.push_back(c);
+             }
+         }
+@@ -1460,7 +1493,7 @@ int Fleet::trim_quiet_queues(Model& m, const std::vector<int>& cards, int keep,
+         RAD_INFO("model %s: %s, %d kept queue(s) closed on card(s) %s (%s of the cards left free, "
+                  "%d kept for the next streams)",
+                  m.entry.name.c_str(), why, n, cards_str(closed).c_str(),
+-                 humanb((int64_t)n * kQueueBytes).c_str(), keep);
++                 humanb((int64_t)n * kQueueBytes).c_str(), kept_max);
+     return n;
+ }
+ 
+@@ -1956,7 +1989,7 @@ int Fleet::park(Model& m, const std::map<int, int64_t>& want, const std::string&
+     /* Its queues go with it: a parked model holds none, and the card is empty of work, which is
+      * the one moment a queue may be destroyed without risk. Four are left for its restore's own
+      * streams (two a rank, a third where it runs a second lane). */
+-    (void)trim_quiet_queues(m, m.cards, queue_keep_, "parked");
++    (void)trim_quiet_queues(m, m.cards, -1, "parked");
+     if (got.host > 0) start_spill(m);
+     return short_of ? 0 : 1;
+ }
+@@ -5000,10 +5033,28 @@ int Fleet::run() {
+         preload.empty() ? "each loads when a request first names it"
+                         : (std::to_string(preload.size()) + " load now, the rest on demand");
+     if (fc_.models.size() >= 2) {
++        int show_reserve = queue_reserve_;
++        const auto& report_cards = default_cards();
++        if (fc_.queue_reserve == 0 && !report_cards.empty()) {
++            int eff = 0;
++            for (int c : report_cards) eff = std::max(eff, queue_limits(c).reserve);
++            if (eff > 0) show_reserve = eff;
++        }
+         RAD_INFO("fleet: %zu model(s) on card(s) %s; queue-reserve up to %d hardware queue(s) "
+                  "(%s) per selected card at load time; %s",
+-                 fc_.models.size(), cards_str(cards_).c_str(), queue_reserve_,
+-                 humanb((int64_t)queue_reserve_ * kQueueBytes).c_str(), load_mode.c_str());
++                 fc_.models.size(), cards_str(cards_).c_str(), show_reserve,
++                 humanb((int64_t)show_reserve * kQueueBytes).c_str(), load_mode.c_str());
++        if (fc_.queue_reserve > 0) {
++            for (int c : cards_) {
++                const int hqds = dev_cp_queues(c);
++                const int usable = usable_cp_queues(hqds);
++                if (usable > 0 && queue_reserve_ > usable)
++                    RAD_WARN("fleet: card %d has %d hardware compute queue slot(s) (%d usable "
++                             "beside the runtime's own); memory.queue-reserve %d oversubscribes "
++                             "them and can force MES time-slicing",
++                             c, hqds, usable, queue_reserve_);
++            }
++        }
+     } else {
+         RAD_INFO("fleet: %zu model(s) on card(s) %s; %s",
+                  fc_.models.size(), cards_str(cards_).c_str(), load_mode.c_str());
+diff --git a/core/mem/prefix.cpp b/core/mem/prefix.cpp
+index 09f481b..f6b9c6c 100644
+--- a/core/mem/prefix.cpp
++++ b/core/mem/prefix.cpp
+@@ -1678,6 +1678,30 @@ int PrefixCache::reserve_checkpoint(uint64_t session, int64_t pos, const BlockHa
+     return RAD_OK;
+ }
+ 
++int PrefixCache::reserve_reply_checkpoint(uint64_t session, int64_t pos, const BlockHash& prefix,
++                                          int32_t* slot_out) {
++    /* The deepest snapshot below the reply's is the prompt's own. It counts as resumed from: ahead
++     * of the reservation, which may evict the least recently used one, and again behind it, so that
++     * retention, which now places its ladder from the reply's, keeps it until a newer tip. */
++    auto use_own = [&] {
++        const auto it = ck_by_session_.find(session);
++        if (it == ck_by_session_.end()) return;
++        Ckpt* own = nullptr;
++        for (const BlockHash& h : it->second) {
++            const auto e = ck_by_prefix_.find(h);
++            if (e == ck_by_prefix_.end() || e->second.pos >= pos) continue;
++            if (!own || e->second.pos > own->pos) own = &e->second;
++        }
++        if (!own) return;
++        own->used = own->resumed = ++clock_;
++        own->used_ns = rad_mono_ns();
++    };
++    use_own();
++    const int rc = reserve_checkpoint(session, pos, prefix, slot_out);
++    if (rc >= 0) use_own();
++    return rc;
++}
++
+ void PrefixCache::commit_checkpoint(const BlockHash& prefix) {
+     /* The save has landed: the slot is a snapshot like any other from here. */
+     reserved_.erase(std::remove(reserved_.begin(), reserved_.end(), prefix), reserved_.end());
+diff --git a/core/mem/prefix.h b/core/mem/prefix.h
+index 466f24a..09465a2 100644
+--- a/core/mem/prefix.h
++++ b/core/mem/prefix.h
+@@ -585,6 +585,10 @@ public:
+      * below its tip). RAD_E_FULL when nothing can be given up. */
+     int  reserve_checkpoint(uint64_t session, int64_t pos, const BlockHash& prefix,
+                             int32_t* slot_out);
++    /* The same for the end of the session's reply (--reply-snapshot), without costing the prompt
++     * its own snapshot, which a retry or a client that rewrites the reply resumes from. */
++    int  reserve_reply_checkpoint(uint64_t session, int64_t pos, const BlockHash& prefix,
++                                  int32_t* slot_out);
+     /* The state for `prefix` is now in its slot; lookup() offers it only after this (Ckpt::valid). */
+     void commit_checkpoint(const BlockHash& prefix);
+     /* Retire an uncommitted reservation whose step save was skipped (request cancelled, missing
+diff --git a/core/rad_core.h b/core/rad_core.h
+index 93d078e..5bc79c9 100644
+--- a/core/rad_core.h
++++ b/core/rad_core.h
+@@ -1383,6 +1383,11 @@ struct Config {
+      *   at its last quantum boundary. Up to a chunk less is re-prefilled a turn, and a hit can
+      *   differ from a cold run in the last bits (a near-tie in greedy text). */
+     bool    prefix_exact = true;
++    /* --reply-snapshot: also snapshot the sliding window where a reply ends (Scheduler::
++     * close_request), so that a next turn that carries the reply resumes there rather than at the
++     * end of the prompt before it. Needs --prefix-resume nearest and a model whose slots hold a
++     * window and no linear state (Engine::reply_snapshot_open). */
++    bool    reply_snapshot = false;
+     /* --checkpoint-draft-window: a block drafter's window KV group (a windowed DFlash/DSpark block,
+      * such as Inkling 2's DFlash2) also rides in the checkpoint slots of a model WITH
+      * linear state, so a prefix hit restores it instead of capping the hit for draft refill. Costs one
+diff --git a/core/sched/mem_iface.h b/core/sched/mem_iface.h
+index 26ef362..966f920 100644
+--- a/core/sched/mem_iface.h
++++ b/core/sched/mem_iface.h
+@@ -330,6 +330,11 @@ struct IPrefixCache {
+      * about 9 GiB), so RAD_E_FULL is ordinary: no checkpoint is written at that boundary and a
+      * later hit replays from the previous one. */
+     virtual int reserve_checkpoint(const Request& r, int64_t pos, int32_t* slot_out) = 0;
++    /* One taken at the end of the request's reply (--reply-snapshot): it must not cost the prompt
++     * its own snapshot. */
++    virtual int reserve_reply_checkpoint(const Request& r, int64_t pos, int32_t* slot_out) {
++        return reserve_checkpoint(r, pos, slot_out);
++    }
+ 
+     /* The reserved state is now in its slot. Reservation happens at planning, before the step
+      * computes the state, so lookup does not offer the slot until this is called. */
+@@ -775,6 +780,9 @@ struct PCBinding final : IPrefixCache {
+          * share a snapshot; whole blocks only, since a partial block's key would change. */
+         return m->reserve_checkpoint(r.id, pos, prefix_hash(r, pos), slot_out);
+     }
++    int reserve_reply_checkpoint(const Request& r, int64_t pos, int32_t* slot_out) override {
++        return m->reserve_reply_checkpoint(r.id, pos, prefix_hash(r, pos), slot_out);
++    }
+ 
+     void commit_checkpoint(const Request& r, int64_t pos) override {
+         m->commit_checkpoint(prefix_hash(r, pos));
+diff --git a/core/sched/scheduler.cpp b/core/sched/scheduler.cpp
+index 0cb680b..21ce930 100644
+--- a/core/sched/scheduler.cpp
++++ b/core/sched/scheduler.cpp
+@@ -800,6 +800,7 @@ int Scheduler::add_locked(std::unique_ptr<Request> r) {
+     s.entry_next = -1;
+     s.pending_free = false;
+     s.reap_pending = false;
++    s.reply_copy = false;
+     s.ckpt_src = -1;
+     s.hit_attn = 0;
+     s.hit_owed = false;
+@@ -1136,7 +1137,15 @@ void Scheduler::close_request(SchedReq& s, ReqState st, const char* reason, bool
+      * owned. insert() takes its own KV references, so the blocks survive the free below. Cancelled
+      * and failed requests are published too; their prompts were computed, and a client that hangs
+      * up mid-answer is likely to ask for that prefix again. */
+-    if (publish) (void)publish_prefix(s);
++    const bool published = publish && publish_prefix(s);
++    if (published && (st == ReqState::Finished || st == ReqState::Cancelled)) {
++        if (const int64_t pos = reply_end(s); pos > 0) {
++            replies_.push_back({ s.req->id, pos });
++            reply_due_.store(true, std::memory_order_release);
++            s.reply_copy = true;
++            defer_free = true;
++        }
++    }
+ 
+     if (cfg_.prefix_cache && pc_) pc_->release(*s.req);
+     /* The control-vector slot may be written again once no request can reach a step: this one is
+@@ -1230,6 +1239,55 @@ void Scheduler::close_request(SchedReq& s, ReqState st, const char* reason, bool
+     completed_.push_back(s.req->id);
+ }
+ 
++/* --reply-snapshot: where a closing request's window can be snapshotted, 0 for nowhere. A window is
++ * recycled only below what the last step's first row reads, and a step begins at or before the end
++ * it commits, so the window behind the last quantum boundary is whole when a reply ends; nothing has
++ * to be copied while it is decoded. A drafter's window is whole too (its context pass ran behind the
++ * same steps) unless --draft-max-lanes skipped passes inside it. */
++int64_t Scheduler::reply_end(const SchedReq& s) const {
++    const Request& r = *s.req;
++    /* Decoding, and not prefilling its own reply again behind a preemption. */
++    if (!reply_snap_ || r.output.empty() || r.n_computed + 1 < s.seq_len()) return 0;
++    const int64_t pos = r.n_computed / geo_.quantum * geo_.quantum;
++    if (pos <= (int64_t)r.prompt.size() ||
++        pos < std::min<int64_t>(geo_.checkpoint_interval, kWindowSnapshotMin))
++        return 0;
++    if (block_skip_) return 0;
++    if (const int64_t lo = draft_floor(s, r.n_computed); lo > 0) {
++        const int64_t w = std::max<int64_t>(block_win_, draft_local_window_);
++        if (w <= 0 || pos - w + 1 < lo) return 0;
++    }
++    return pos;
++}
++
++std::vector<Scheduler::ReplyDue> Scheduler::take_replies_locked() {
++    reply_due_.store(false, std::memory_order_release);
++    return std::exchange(replies_, {});
++}
++
++int32_t Scheduler::reserve_reply_locked(const ReplyDue& d) {
++    const auto it = by_id_.find(d.id);
++    int32_t cs = -1;
++    if (it == by_id_.end() ||
++        pc_->reserve_reply_checkpoint(*reqs_[(size_t)it->second]->req, d.pos, &cs) < 0)
++        return -1;
++    ++m_.checkpoints_written;
++    return cs;
++}
++
++void Scheduler::finish_reply_locked(const ReplyDue& d, int32_t slot) {
++    const auto it = by_id_.find(d.id);
++    if (it == by_id_.end()) return;
++    SchedReq& s = *reqs_[(size_t)it->second];
++    if (slot >= 0) {
++        pc_->commit_checkpoint(*s.req, d.pos);
++        RAD_DEBUG("request %llu: a snapshot at %lld, where its reply ends (prompt %zu)",
++                  (unsigned long long)d.id, (long long)d.pos, s.req->prompt.size());
++    }
++    s.reply_copy = false;
++    sweep_deferred();
++}
++
+ /* Reserve a checkpoint slot for the state at `pos`, written after the entry's row `tok`. A
+  * refusal leaves the entry without one. */
+ int32_t Scheduler::reserve_ckpt_slot(const Request& r, int64_t pos) {
+@@ -1595,7 +1653,9 @@ void Scheduler::shutdown(const char* reason, int status) {
+     /* Nothing will commit again, so no entry of the last step still owns its slot. */
+     step_open_ = false;
+     next_open_ = false;
+-    for (auto& up : reqs_) if (up) { up->entry = -1; up->entry_next = -1; up->export_copy = false; up->export_snap_copy = false; }
++    for (auto& up : reqs_) if (up) { up->entry = -1; up->entry_next = -1; up->export_copy = false; up->export_snap_copy = false; up->reply_copy = false; }
++    replies_.clear();
++    reply_due_.store(false, std::memory_order_release);
+     block_.clear();
+     serial_.clear();
+     for (auto& ip : enc_want_)
+@@ -4603,6 +4663,8 @@ int Scheduler::commit(StepResult& res) {
+                 const int32_t d = path ? path[j] - 1 : j;
+                 emit(d >= 0 && d < e.n_spec ? s.draft[d] : s.draft[j], j);
+             }
++            /* An end token past the budget never reached the client: that reply was cut. */
++            if (room <= 0) eos = false;
+             if (res.token) emit(res.token[i], a);
+             /* When max_tokens / ctx_limit_ truncates a speculative verify step (a > room), clamp
+              * n_computed to the actually stored tokens so close_request()->publish_prefix() does
+@@ -4761,6 +4823,9 @@ int Scheduler::commit(StepResult& res) {
+                     }
+                 }
+             }
++        } else if (eos) {
++            /* Before the limits: a reply whose end token is the last one they allow is complete. */
++            close_request(s, ReqState::Finished, "stop", carried);
+         } else if (r.max_tokens > 0 && (int64_t)r.output.size() >= r.max_tokens) {
+             r.output.resize((size_t)r.max_tokens);
+             close_request(s, ReqState::Finished, "length", carried);
+@@ -4768,8 +4833,6 @@ int Scheduler::commit(StepResult& res) {
+             /* The context is full: the same finish as max_tokens, since the generation ran out
+              * of room. */
+             close_request(s, ReqState::Finished, "length", carried);
+-        } else if (eos) {
+-            close_request(s, ReqState::Finished, "stop", carried);
+         }
+         /* -v: a request ended with a step issued ahead behind it, which ends_every_request did not
+          * predict. */
+diff --git a/core/sched/scheduler.h b/core/sched/scheduler.h
+index b455340..5f6f724 100644
+--- a/core/sched/scheduler.h
++++ b/core/sched/scheduler.h
+@@ -195,7 +195,9 @@ struct SchedReq {
+     bool     exporting = false;
+     bool     export_copy = false;
+     bool     export_snap_copy = false; /* final GPU snapshot copy queued in tier_tick() */
+-    bool     export_busy() const { return export_copy || export_snap_copy; }
++    /* The window behind the end of this reply is still to be copied (Scheduler::ReplyDue). */
++    bool     reply_copy = false;
++    bool     export_busy() const { return export_copy || export_snap_copy || reply_copy; }
+     uint32_t export_gen = 0;
+     uint32_t export_copy_gen = 0;      /* generation that owns export_copy */
+     uint32_t export_snap_gen = 0;      /* generation that owns export_snap_copy */
+@@ -726,6 +728,16 @@ public:
+         builder_.set_ckpt_cut(ckpt_inside_ || inside_cuts_ > 0);
+     }
+     int64_t inside_cuts() const { return inside_cuts_; }
++    /* --reply-snapshot. Set once by the engine after init. A request that finishes or is cancelled
++     * past its prompt is then due a window snapshot at `pos`, the last quantum boundary it computed,
++     * and holds its blocks until finish_reply_locked. The engine takes what is due before a step;
++     * the three _locked calls run in one locked(). */
++    struct ReplyDue { uint64_t id = 0; int64_t pos = 0; };
++    void    set_reply_snapshot(bool on) { reply_snap_ = on; }
++    bool    replies_due() const { return reply_due_.load(std::memory_order_acquire); }
++    std::vector<ReplyDue> take_replies_locked();
++    int32_t reserve_reply_locked(const ReplyDue& d);   /* the slot to copy into, -1 for none */
++    void    finish_reply_locked(const ReplyDue& d, int32_t slot);
+     void    set_cvec_cast(CvecCastState* st) { builder_.set_cvec_cast(st); }
+     /* Whether the step just planned leaves a prompt with at least the stager's smallest pass still
+      * to prefill, so the next step most likely carries a chunk the stager arms for. */
+@@ -991,6 +1003,11 @@ private:
+     std::atomic<int> n_export_due_{0};
+     /* Ends that wait (the copy is done, the blocks were taken, the request closed). */
+     void export_end(SchedReq& s);
++    /* --reply-snapshot */
++    bool reply_snap_ = false;
++    std::vector<ReplyDue> replies_;
++    std::atomic<bool> reply_due_{false};
++    int64_t reply_end(const SchedReq& s) const;
+     /* Recently closed requests kept briefly so periodic observers (History::track_requests,
+      * sampled at 1 Hz) read each finished request's exact final token counts and decode speed
+      * instead of its last live snapshot (issue #793). */
+diff --git a/core/server/admin.cpp b/core/server/admin.cpp
+index 5bb3ce7..54ea2fc 100644
+--- a/core/server/admin.cpp
++++ b/core/server/admin.cpp
+@@ -528,8 +528,9 @@ json Server::capabilities() const {
+         caps["upscale_clip_size_multiple"] = info.latent_scale;
+     }
+     /* The efforts a chat request may send, probed from the template at startup; null when it
+-     * takes any word. "none" and "minimal" are always served: as enable_thinking = false, or as
+-     * the template's own levels where it has them (OaiLimits::template_off_efforts). */
++     * takes any word. "none" and "minimal" are always served: as enable_thinking = false, as the
++     * template's own levels where it has them (OaiLimits::template_off_efforts), or as its lowest
++     * where it cannot turn thinking off (OaiLimits::off_switch). */
+     if (lim_.reasoning_efforts.empty()) {
+         caps["reasoning_efforts"] = nullptr;
+     } else {
+diff --git a/core/server/oai.cpp b/core/server/oai.cpp
+index b7b8c0e..6664c1a 100644
+--- a/core/server/oai.cpp
++++ b/core/server/oai.cpp
+@@ -1070,7 +1070,8 @@ static int parse_sampling(const json& b, const OaiLimits& lim, OaiRequest* r, Ap
+  *
+  * "Off" is enable_thinking = false for a template that reads it. One that does not, and has the
+  * two words on its own effort ladder, gets the word as its `reasoning_effort` instead
+- * (probe_off_efforts, apply_off_effort).
++ * (probe_off_efforts, apply_off_effort). One that has neither gets its lowest level, in every
++ * spelling of "off" (probe_off_switch): it cannot stop thinking, and its default may be the most.
+  *
+  * The kwarg alone is not enough: the vendored llama.cpp chat layer copies chat_template_kwargs
+  * into the template context and then overwrites `enable_thinking` with its own boolean field
+@@ -1133,48 +1134,80 @@ void map_reasoning_effort(const OaiLimits& lim, ChatRenderOptions* opt) {
+         /* By value: the entry is erased or rewritten under it. */
+         const std::string word = m->second;
+         opt->template_kwargs.erase(it);
+-        apply_off_effort(lim.template_off_efforts, word, /*replace=*/true, opt);
++        apply_off_effort(lim.template_off_efforts, lim.off_switch, word, /*replace=*/true, opt);
+     } else {
+         it->second = json(m->second).dump();
+     }
+ }
+ 
++/* One startup probe: a one-message chat, with the switch and an effort word or none. */
++static bool probe_render(const IChatTemplate& chat, bool think, const char* effort,
++                         ChatRender* out) {
++    ChatRenderOptions opt;
++    opt.quiet = true;
++    opt.enable_thinking = think;
++    if (effort) opt.template_kwargs["reasoning_effort"] = json(effort).dump();
++    std::string why;
++    return chat.apply(json::array({ json{ { "role", "user" }, { "content", "Hello" } } }),
++                      json::array(), opt, out, &why) >= 0;
++}
++
++/* The prompt, and the reasoning block the reply is read with: the chat layer may act on the
++ * switch there for a template whose text never names it, and that template reads it too. */
++static bool same_render(const ChatRender& a, const ChatRender& b) {
++    return a.prompt == b.prompt && a.think_starts_open == b.think_starts_open &&
++           a.think_open == b.think_open && a.think_close == b.think_close;
++}
++
+ std::vector<std::string> probe_off_efforts(const IChatTemplate& chat) {
+-    const json messages = json::array({ json{ { "role", "user" }, { "content", "Hello" } } });
+-    auto render = [&](bool think, const char* effort, ChatRender* out) {
+-        ChatRenderOptions opt;
+-        opt.quiet = true;
+-        opt.enable_thinking = think;
+-        if (effort) opt.template_kwargs["reasoning_effort"] = json(effort).dump();
+-        std::string why;
+-        return chat.apply(messages, json::array(), opt, out, &why) >= 0;
+-    };
+-    /* The prompt, and the reasoning block the reply is read with: the chat layer may act on the
+-     * switch there for a template whose text never names it, and that template reads it too. */
+-    auto same = [](const ChatRender& a, const ChatRender& b) {
+-        return a.prompt == b.prompt && a.think_starts_open == b.think_starts_open &&
+-               a.think_open == b.think_open && a.think_close == b.think_close;
+-    };
+     ChatRender plain, off;
+-    if (!render(true, nullptr, &plain) || !render(false, nullptr, &off) || !same(plain, off))
++    if (!probe_render(chat, true, nullptr, &plain) || !probe_render(chat, false, nullptr, &off) ||
++        !same_render(plain, off))
+         return {};
+     std::vector<std::string> out;
+     for (const char* w : { "none", "minimal" }) {
+         ChatRender r;
+         /* A word that renders as no word does is not shown to mean anything to the template. */
+-        if (render(true, w, &r) && r.prompt != plain.prompt) out.push_back(w);
++        if (probe_render(chat, true, w, &r) && r.prompt != plain.prompt) out.push_back(w);
+     }
+     return out;
+ }
+ 
+-void apply_off_effort(const std::vector<std::string>& template_off, const std::string& word,
+-                      bool replace, ChatRenderOptions* opt) {
++OffSwitch probe_off_switch(const IChatTemplate& chat) {
++    OffSwitch sw;
++    ChatRender plain, off, r;
++    if (!probe_render(chat, true, nullptr, &plain) || !probe_render(chat, false, nullptr, &off))
++        return sw;
++    sw.read = !same_render(plain, off);
++    if (probe_render(chat, true, "radiance-probe-not-a-level", &r)) return sw;
++    /* Lowest first. A switch that renders as "none" or "minimal" does what it says. A default that
++     * is none of these words may be an "off" under another name, which no level may replace. */
++    std::string lowest;
++    bool default_known = false;
++    for (const char* w : { "none", "minimal", "low", "medium", "high", "xhigh", "max" }) {
++        if (!probe_render(chat, true, w, &r)) continue;
++        if (sw.read && !is_off_effort(w) && r.prompt == off.prompt) {
++            sw.level = w;
++            return sw;
++        }
++        if (lowest.empty()) lowest = w;
++        default_known |= r.prompt == plain.prompt;
++    }
++    if (!sw.read && default_known) sw.level = lowest;
++    return sw;
++}
++
++void apply_off_effort(const std::vector<std::string>& template_off, const OffSwitch& sw,
++                      const std::string& word, bool replace, ChatRenderOptions* opt) {
+     /* "off" is a client alias of "none", so it follows "none" on templates whose own ladder names
+      * "none" rather than reading enable_thinking. */
+-    const std::string eff = word == "off" ? std::string("none") : word;
++    std::string eff = word == "off" ? std::string("none") : word;
+     if (std::find(template_off.begin(), template_off.end(), eff) == template_off.end()) {
+-        opt->enable_thinking = false;
+-        return;
++        if (sw.read || sw.level.empty()) {
++            opt->enable_thinking = false;
++            return;
++        }
++        eff = sw.level;
+     }
+     /* enable_thinking is left alone: the template does not read it, and a level such as
+      * "minimal" may still reason, which the reply parser must go on expecting. */
+@@ -1182,20 +1215,37 @@ void apply_off_effort(const std::vector<std::string>& template_off, const std::s
+     else opt->template_kwargs.emplace("reasoning_effort", json(eff).dump());
+ }
+ 
+-std::string off_efforts_note(const std::vector<std::string>& template_off) {
++std::string off_efforts_note(const std::vector<std::string>& template_off, const OffSwitch& sw) {
+     auto has = [&](const char* w) {
+         return std::find(template_off.begin(), template_off.end(), w) != template_off.end();
+     };
+     const bool none = has("none"), minimal = has("minimal");
+     if (none && minimal) return "'none' and 'minimal' are passed to it as levels of its own";
+-    if (!none && !minimal) return "'none' and 'minimal' turn thinking off";
+-    /* One word on the template's ladder and one not: the other can only set enable_thinking,
+-     * which this template was probed not to read. Say so instead of promising it turns thinking
+-     * off. */
++    if (!none && !minimal) {
++        if (sw.read)
++            return sw.level.empty()
++                       ? "'none' and 'minimal' turn thinking off"
++                       : "'none' and 'minimal' do not turn thinking off: this template renders "
++                         "enable_thinking false as '" + sw.level + "'";
++        if (sw.level.empty())
++            return "'none' and 'minimal' change nothing: this template does not read "
++                   "enable_thinking";
++        /* The level a silent request gets too, or it would be in `template_off`. */
++        if (is_off_effort(sw.level))
++            return "'none' and 'minimal' are sent as '" + sw.level + "', its default";
++        return "'none' and 'minimal' do not turn thinking off: this template does not read "
++               "enable_thinking, so they are sent as '" + sw.level + "', the lowest of these";
++    }
++    /* One word on the template's ladder and one not: the other goes as the lowest level, or can
++     * only set enable_thinking, which this template was probed not to read. Say so instead of
++     * promising it turns thinking off. */
+     const char* in = none ? "none" : "minimal";
+     const char* outw = none ? "minimal" : "none";
+     return std::string("'") + in + "' is passed to it as a level of its own; '" + outw +
+-           "' sets enable_thinking false, which this template does not read";
++           (sw.level.empty()
++                ? "' sets enable_thinking false, which this template does not read"
++                : "' is sent as '" + sw.level +
++                      "', since this template does not read enable_thinking");
+ }
+ 
+ ApiError template_refusal(const ChatRenderOptions& opt, const OaiLimits& lim, int rs,
+@@ -1219,7 +1269,7 @@ ApiError template_refusal(const ChatRenderOptions& opt, const OaiLimits& lim, in
+             ApiError e = err_bad("reasoning_effort",
+                                  "'" + v.get<std::string>() + "' is not a level this model's chat "
+                                  "template takes. It takes " + list + "; " +
+-                                 off_efforts_note(lim.template_off_efforts));
++                                 off_efforts_note(lim.template_off_efforts, lim.off_switch));
+             e.code = "unsupported_value";
+             e.supported = { "none", "minimal" };
+             e.supported.insert(e.supported.end(), set.begin(), set.end());
+@@ -1331,11 +1381,11 @@ static int parse_thinking(const json& b, const OaiLimits& lim, ChatRenderOptions
+      * raises on anything else.
+      *
+      * The server owns one mapping: "none" and "minimal" mean enable_thinking = false, except on
+-     * a template probed to take the word as a level of its own and to ignore enable_thinking
+-     * (OaiLimits::template_off_efforts), which gets the word. Every other word is passed as
+-     * template context; a template that refuses it says so through ChatPrompt::error
+-     * (core/text/chat.h). An explicit chat_template_kwargs entry wins, since emplace does not
+-     * overwrite. */
++     * a template probed to ignore enable_thinking, which gets the word where it is a level of its
++     * own (OaiLimits::template_off_efforts) and its lowest level where it is not
++     * (OaiLimits::off_switch). Every other word is passed as template context; a template that
++     * refuses it says so through ChatPrompt::error (core/text/chat.h). An explicit
++     * chat_template_kwargs entry wins, since emplace does not overwrite. */
+     std::string effort;
+     if (!opt_str(b, "reasoning_effort", &effort, err)) return RAD_E_INVAL;
+     if (effort.empty()) effort = grouped_effort;
+@@ -1343,6 +1393,12 @@ static int parse_thinking(const json& b, const OaiLimits& lim, ChatRenderOptions
+     if (auto m = lim.reasoning_effort_map.find(effort);
+         !effort.empty() && m != lim.reasoning_effort_map.end())
+         effort = m->second;
++    /* enable_thinking = false with no effort beside it, on a template that does not read it: the
++     * same as "none". Before the deployment's default, which the switch overrules wherever it is
++     * read. */
++    if (!opt->enable_thinking && !says.effort && !lim.off_switch.read &&
++        !lim.off_switch.level.empty())
++        apply_off_effort(lim.template_off_efforts, lim.off_switch, "none", /*replace=*/true, opt);
+     /* The deployment's default, where the request is silent. "none" and "minimal" act as an
+      * enable_thinking default, dropped by any word about thinking; a level is an effort default,
+      * dropped by an effort. The two words keep that rule on a template that takes them as
+@@ -1355,7 +1411,8 @@ static int parse_thinking(const json& b, const OaiLimits& lim, ChatRenderOptions
+     }
+     if (!effort.empty()) {
+         if (is_off_effort(effort))
+-            apply_off_effort(lim.template_off_efforts, effort, /*replace=*/false, opt);
++            apply_off_effort(lim.template_off_efforts, lim.off_switch, effort, /*replace=*/false,
++                             opt);
+         else opt->template_kwargs.emplace("reasoning_effort", json(effort).dump());
+     }
+     effective_effort->clear();
+diff --git a/core/server/oai.h b/core/server/oai.h
+index ab529cb..12416bc 100644
+--- a/core/server/oai.h
++++ b/core/server/oai.h
+@@ -199,6 +199,19 @@ struct OaiRequest {
+  * it is admitted. Clef's own limit is the same number (RAD_CLEF_MAX_QUESTIONS). */
+ constexpr size_t kMaxDecisionQuestions = 64;
+ 
++/* What a chat template does with enable_thinking = false, found by rendering it at startup
++ * (probe_off_switch). The default is a template that turns thinking off. */
++struct OffSwitch {
++    /* False when the switch changes nothing: the template does not read it. */
++    bool        read = true;
++    /* Read: the effort level the switch renders as, "" when it is not one of the levels
++     * (NemoChonk's template writes its "low"). Not read: the lowest level the template takes,
++     * which a request to turn thinking off is sent as (Muse Glimmer's "low"; left alone it would
++     * get the template's default, "xhigh"). "" when the template takes any word, so that no level
++     * can be told from a word it ignores, or when its default is a word not known here. */
++    std::string level;
++};
++
+ /* What the server needs to know about itself to validate a request. */
+ struct OaiLimits {
+     std::string model_id = "radiance";
+@@ -246,6 +259,10 @@ struct OaiLimits {
+      * reads enable_thinking, which renders as it always has. */
+     std::vector<std::string> template_off_efforts;
+ 
++    /* What the template makes of enable_thinking = false, where a word not listed above goes
++     * (probe_off_switch). */
++    OffSwitch   off_switch;
++
+     /* --reasoning-effort-map: a request's effort word replaced by the deployment's before the
+      * template sees it, e.g. OpenAI's "high" to a template's "xhigh". */
+     std::map<std::string, std::string> reasoning_effort_map;
+@@ -301,10 +318,9 @@ RequestThinking request_thinking(const json& b);
+ void apply_template_defaults(const json& b, const OaiLimits& lim, ChatRenderOptions* opt);
+ 
+ /* --reasoning-effort-map, applied to the effort chat_template_kwargs put in `opt`: a mapped word
+- * replaces it, and one mapped to "none" or "minimal" turns thinking off instead, unless the
+- * template takes that word itself (OaiLimits::template_off_efforts). The chat endpoint maps the
+- * top-level `reasoning_effort` itself; this handles the kwargs spelling for it and for
+- * /tokenize. */
++ * replaces it, and one mapped to "none" or "minimal" is applied as that word (apply_off_effort).
++ * The chat endpoint maps the top-level `reasoning_effort` itself; this handles the kwargs spelling
++ * for it and for /tokenize. */
+ void map_reasoning_effort(const OaiLimits& lim, ChatRenderOptions* opt);
+ 
+ /* Which of "none" and "minimal" this template wants as `reasoning_effort` rather than as
+@@ -316,6 +332,10 @@ void map_reasoning_effort(const OaiLimits& lim, ChatRenderOptions* opt);
+  * answers. */
+ std::vector<std::string> probe_off_efforts(const IChatTemplate& chat);
+ 
++/* What enable_thinking = false does on this template (OffSwitch), by the same one-message renders.
++ * The levels are looked for only on a template that refuses a word it does not know. */
++OffSwitch probe_off_switch(const IChatTemplate& chat);
++
+ /* True for the effort words that mean "no thinking": "none", "minimal", and the client alias
+  * "off" (sent by llama.cpp and OpenAI-compatible harnesses as an alias of "none"). */
+ inline bool is_off_effort(const std::string& word) {
+@@ -323,15 +343,17 @@ inline bool is_off_effort(const std::string& word) {
+ }
+ 
+ /* An off word ("none", "minimal", or "off") onto a render: the template's own level when it takes
+- * the word ("off" follows "none"), enable_thinking = false otherwise. A `reasoning_effort` already
+- * in the kwargs is kept unless `replace`. Shared with `radiance diagnose`, which renders the
+- * deployment's default without a server. */
+-void apply_off_effort(const std::vector<std::string>& template_off, const std::string& word,
+-                      bool replace, ChatRenderOptions* opt);
++ * the word ("off" follows "none"), its lowest level when it does not read enable_thinking and has
++ * levels, enable_thinking = false otherwise. A `reasoning_effort` already in the kwargs is kept
++ * unless `replace`. Shared with `radiance diagnose`, which renders the deployment's default
++ * without a server. */
++void apply_off_effort(const std::vector<std::string>& template_off, const OffSwitch& sw,
++                      const std::string& word, bool replace, ChatRenderOptions* opt);
+ 
+ /* What "none" and "minimal" do on this deployment, as a clause for the startup log and for the
+- * 400 that lists the levels: they turn thinking off, or are the template's own levels. */
+-std::string off_efforts_note(const std::vector<std::string>& template_off);
++ * 400 that lists the levels: they turn thinking off, are the template's own levels, or get
++ * another level because the template cannot turn thinking off. */
++std::string off_efforts_note(const std::vector<std::string>& template_off, const OffSwitch& sw);
+ 
+ /* The 400 for a template that refused a render. An effort outside OaiLimits::reasoning_efforts is
+  * reported against `reasoning_effort` with the set in `supported`, as OpenAI reports an
+diff --git a/core/server/server.cpp b/core/server/server.cpp
+index a748818..a435c62 100644
+--- a/core/server/server.cpp
++++ b/core/server/server.cpp
+@@ -355,11 +355,13 @@ void Server::check_template_defaults(std::string* kwargs_why, std::string* effor
+ std::vector<std::string> Server::probe_reasoning_efforts() {
+     lim_.reasoning_efforts.clear();
+     lim_.template_off_efforts.clear();
++    lim_.off_switch = OffSwitch();
+     if (!deps_.chat) return {};
+     /* Before the levels, and whatever they turn out to be: a template that takes any word can
+      * still be one that reads "none" as a level and never reads enable_thinking. The renders
+      * below send neither word, so they do not depend on this. */
+     lim_.template_off_efforts = probe_off_efforts(*deps_.chat);
++    lim_.off_switch = probe_off_switch(*deps_.chat);
+     OaiLimits l = lim_;
+     l.default_template_kwargs.clear();
+     l.default_reasoning_effort.clear();
+diff --git a/core/server/server.h b/core/server/server.h
+index d9e8db1..69b7b48 100644
+--- a/core/server/server.h
++++ b/core/server/server.h
+@@ -375,6 +375,8 @@ public:
+     const std::vector<std::string>& template_off_efforts() const {
+         return lim_.template_off_efforts;
+     }
++    /* And what enable_thinking = false does on it (OaiLimits::off_switch). */
++    const OffSwitch& off_switch() const { return lim_.off_switch; }
+     /* Renders each --reasoning-effort-map target as a request's effort. Empty when the template
+      * takes all of them; otherwise the first refusal, naming the target. */
+     std::string check_reasoning_effort_map() const;
+diff --git a/core/text/chat.cpp b/core/text/chat.cpp
+index aa9bd43..b188e27 100644
+--- a/core/text/chat.cpp
++++ b/core/text/chat.cpp
+@@ -39,16 +39,18 @@ static std::string template_words(const char* what) {
+ }
+ 
+ /* Give each tool result the name of the call it answers, where the client sent only the call's
+- * id. A result is left alone when no earlier call has its id, or when calls that share the id
+- * (some clients count from zero every turn) name different tools: which one a template takes
+- * then is the template's business. */
++ * id. A result is left alone when no earlier call has its id, when more than one call has it (some
++ * clients count from zero every turn), or when its call is not on an assistant's message. What a
++ * template prints then is its own business: Muse Glimmer's takes the last such call's name,
++ * Inkling's joins the names of them all. */
+ static void name_tool_results(std::vector<common_chat_msg>* msgs) {
+-    std::unordered_map<std::string, const std::string*> name_of;   /* null: calls disagree */
++    std::unordered_map<std::string, const std::string*> name_of;   /* null: leave it */
+     for (const common_chat_msg& m : *msgs)
+         for (const common_chat_tool_call& tc : m.tool_calls) {
+             if (tc.id.empty()) continue;
+-            const auto [it, fresh] = name_of.emplace(tc.id, &tc.name);
+-            if (!fresh && it->second && *it->second != tc.name) it->second = nullptr;
++            const auto [it, fresh] =
++                name_of.emplace(tc.id, m.role == "assistant" ? &tc.name : nullptr);
++            if (!fresh) it->second = nullptr;
+         }
+     if (name_of.empty()) return;
+     std::unordered_set<std::string> made;
+@@ -196,10 +198,11 @@ int ChatTemplate::load(const std::string& jinja_source, const std::string& bos,
+     }
+     impl_->names_results =
+         impl_->caps.tool_calls && finds_result_names(impl_->tmpls.get(), impl_->src);
+-    RAD_INFO("chat: template loaded (%zu bytes)%s; tools=%d tool_calls=%d system=%d thinking=%d",
++    RAD_INFO("chat: template loaded (%zu bytes)%s; tools=%d tool_calls=%d system=%d thinking=%d "
++             "names_results=%d",
+              src.size(), fallback ? " [ChatML fallback]" : "",
+              (int)impl_->caps.tools, (int)impl_->caps.tool_calls,
+-             (int)impl_->caps.system_role, (int)thinking);
++             (int)impl_->caps.system_role, (int)thinking, (int)impl_->names_results);
+     return RAD_OK;
+ }
+ 
+diff --git a/docs/ARCHITECTURES.md b/docs/ARCHITECTURES.md
+index e27ac78..58a30d4 100644
+--- a/docs/ARCHITECTURES.md
++++ b/docs/ARCHITECTURES.md
+@@ -221,6 +221,8 @@ Measured on 2x R9700 at 210 W, TP2, MTP 2, eight sequences, a short T0.7 probe (
+ 
+ **MTP.** The release's one-layer MTP head (`mtp_linear`, `mtp_norm*`, `mtp_layers.0.*`: an SDSA mixer and a shortcut MoE on one residual stream, sharing the trunk's embedding and head) is a serial drafter, `arch/mistrallarge5/rad_block_ml5_mtp.h`. `rad-convert` declares at `--max-spec 4` by default and so writes it. Speculative decoding is served. Under speculation the core gives a recurrent group two state copies, so `gdp_update` runs in its anchor form (`state_form "anchor"`): column 0 holds the committed state, and each step first replays the previous step's accepted tokens (one record a token: log-decay and the normalised k, v, beta of each Householder step) before its own tokens. The probe states the head's depth (3) when the container carries it, so `num-speculative-tokens: auto` uses it; `spec-ngram` is served too. On 2x R9700 at TP2 (greedy, 256 tokens) the text matched the non-speculative run at every depth from 1 to 5; depth 2 was fastest on prose, lists and JSON and at 4 streams (about 82-110 tok/s single stream, 263 tok/s at 4 streams, against about 62 and 205 without speculation), and depth 3 was 2 % faster on code only. Later positions accept less (often under 0.3 past the third draft), so `num-speculative-tokens: 2` is the better default for mixed traffic. Its draft core and index caches follow the trunk's `kv-cache-dtype` (the checkpoint states `mtp.dsa.fp8_kv_cache: false`; vLLM serves it FP8 anyway). The head's logits match `nemochonk-ref/golden/mtp_ref.py` (cos 0.99997, same greedy drafts over three rounds) given the same trunk hidden; that reference accepts 76 % / 48 % / 29 % of drafts 1-3 on a greedy continuation, about 2.5 tokens a verify step.
+ 
++**Both drafters in one container.** `RADIANCE_ML5_BOTH_DRAFTERS=1 rad-convert ... --draft-model <DFlash2 checkpoint>` writes the MTP head beside a DFlash2 drafter instead of dropping it, about 1.2 GiB more than either alone. A serve runs one of them, chosen by the plugin option `drafter`: `dflash2` (also `auto`), or `mtp`. The other's weights are not loaded.
++
+ **Template.** `deploy/chat-templates/mistrallarge5.jinja` renders prompts that match a restatement of `mistral_common`'s v15 rules (`InstructTokenizerV15` and `InstructRequestNormalizerV15`); `tools/mistrallarge5_chat_check.py` checks the template string for string against that restatement. `mistral_common` itself is not installed or run here.
+ 
+ - `<s>`, then each system message in place as `[SYSTEM_PROMPT]…[/SYSTEM_PROMPT]`.
+diff --git a/docs/GUIDE.md b/docs/GUIDE.md
+index b46c5bf..43921a3 100644
+--- a/docs/GUIDE.md
++++ b/docs/GUIDE.md
+@@ -141,6 +141,7 @@ Run `radiance --help` for the complete schema. Most commonly used keys:
+ | `vision-tower-placement` | `auto` | Set `ram` to keep vision/audio encoders in host RAM and free VRAM for KV (one copy shared across TP ranks), or `disk` to leave them in the container until a picture arrives: each encode then reads them into host memory (about 1 s for 3 GiB on NVMe), holds them for the next turn (`RADIANCE_TOWER_DISK_HOLD_MS`, 30000) and releases them, so they cost no VRAM and no host RAM between pictures |
+ | `num-speculative-tokens` | `auto` | Draft depth (`0` disables drafter; `auto` uses container's drafter) |
+ | `draft-window` | `fixed` | `fixed` (deterministic) or `adaptive` speculative window (nondeterministic even at temperature 0 because verify width varies across steps) |
++| `reply-snapshot` | `off` | On a model with sliding-window attention, also snapshot the window where a reply ends, so the next turn does not compute the reply again. Needs `prefix-resume: nearest` and one GPU |
+ | `checkpoint-draft-window` | `false` | Include a block drafter's sliding-window KV in linear-state checkpoints so prefix hits restore it instead of re-prefilling it |
+ | `draft-coupling` | off / implied | Maximal-coupling verification; `draft-depth: adaptive` and `draft-verify: traversal|block` switch it on automatically |
+ | `draft-verify` | token | `token`, `block`, or `traversal`; `draft-depth: adaptive` defaults to traversal unless token/block is explicit |
+@@ -296,6 +297,8 @@ curl -s localhost:8000/v1/chat/completions -H 'Content-Type: application/json' -
+ }'
+ ```
+ 
++Some models cannot turn thinking off. If the chat template ignores `enable_thinking` and has no level for "off" (Muse Glimmer), every request to turn it off is sent as the template's lowest `reasoning_effort`. The startup log line `chat: the template takes reasoning_effort ...` says what `none` and `minimal` do on the loaded model.
++
+ **Reasoning effort bounds:**
+ ```yaml
+ models:
+diff --git a/libr4d/r4d_attn_paged_gqa8.hip b/libr4d/r4d_attn_paged_gqa8.hip
+index fb10eb3..8b8dbdd 100644
+--- a/libr4d/r4d_attn_paged_gqa8.hip
++++ b/libr4d/r4d_attn_paged_gqa8.hip
+@@ -714,6 +714,9 @@ extern "C" int GQ_SYM(r4d_rad_attn_prefill_h128_gqa, _i4r)(const RadArgs* a, Rad
+     R4DArgs r;
+     const int rc = fill_paged_row(a, &r, 128, 132);
+     if (rc != RAD_OK) return rc;
++#if G8_QUEST
++    r4d_quest::r4d_glimmer_nope_scale(&r);
++#endif
+     r.i4r_rot = rad_kv_i4r_rot_mask();
+     r.splits = r4d_prefill_splits(a, &r, G8_P_BQ, G8_P_TILE);
+     if (r.splits == 1 &&
+@@ -743,6 +746,9 @@ extern "C" int GQ_SYM(r4d_rad_attn_prefill_h128_gqa, _i6r)(const RadArgs* a, Rad
+     R4DArgs r;
+     const int rc = fill_paged_row(a, &r, 128, 196);
+     if (rc != RAD_OK) return rc;
++#if G8_QUEST
++    r4d_quest::r4d_glimmer_nope_scale(&r);
++#endif
+     r.i4r_rot = rad_kv_i4r_rot_mask();
+     r.splits = r4d_prefill_splits(a, &r, G8_P_BQ, G8_P_TILE);
+     if (r.splits == 1 &&
+diff --git a/libr4d/r4d_glimmer_quest.h b/libr4d/r4d_glimmer_quest.h
+index bb55c75..63e1bde 100644
+--- a/libr4d/r4d_glimmer_quest.h
++++ b/libr4d/r4d_glimmer_quest.h
+@@ -574,7 +574,7 @@ std::vector<R4DQuestState*>& quest_states() {
+ static uint64_t g_quest_use = 0;
+ 
+ struct R4DQuestEnv {
+-    int topk, sink, recent, force;
++    int topk, sink, recent, min_ctx, force;
+ };
+ 
+ R4DQuestEnv quest_env() {
+@@ -592,6 +592,8 @@ R4DQuestEnv quest_env() {
+     e.topk   = (int)std::max<long long>(0, std::min<long long>(tk, 1ll << 30));
+     e.sink   = (int)std::max<long long>(0, std::min<long long>(sk, 1ll << 30));
+     e.recent = (int)std::max<long long>(0, std::min<long long>(rc, 1ll << 30));
++    const long long mc = geti("RADIANCE_GLIMMER_QUEST_MIN_CTX", 0);
++    e.min_ctx = (int)std::max<long long>(0, std::min<long long>(mc, 1ll << 30));
+     const char* f = std::getenv("RADIANCE_GLIMMER_QUEST_FORCE");
+     e.force = (f && f[0] == '1' && f[1] == 0) ? 1 : 0;
+     return e;
+@@ -706,8 +708,29 @@ static int quest_emit_score(RadStream stream, const R4DArgs& r, const R4DQuestCf
+ /* Runs the refresh/score/select chain for this launch when Quest applies and fills r->sparse_*.
+  * Returns true when the decode kernel must take the SPARSE=1 path; false leaves r untouched
+  * (exact dense path). */
++static inline void r4d_glimmer_nope_scale(R4DArgs* r) {
++    if (!r || r->window != 0 || r->head_dim != 128 || r->kv_heads < 1 ||
++        r->q_heads != 16 * r->kv_heads) return;
++    const char* ae = std::getenv("RADIANCE_GLIMMER_NOPE_SCALE_ALPHA");
++    if (!ae || !*ae) return;
++    char* end = nullptr;
++    const float alpha = std::strtof(ae, &end);
++    if (!(end && end != ae) || alpha == 0.0f) return;
++    int l0 = 131072;
++    if (const char* le = std::getenv("RADIANCE_GLIMMER_NOPE_SCALE_L0")) {
++        char* lend = nullptr;
++        const long long lv = std::strtoll(le, &lend, 0);
++        if (lend && lend != le && lv >= 1024 && lv <= (1ll << 28)) l0 = (int)lv;
++    }
++    const int depth = r4d_decode_depth(r);
++    if (depth <= l0) return;
++    const float mult = 1.0f + alpha * std::log((float)depth / (float)l0);
++    if (mult > 0.25f && mult < 4.0f) r->scale *= mult;
++}
++
+ static bool r4d_glimmer_quest_prepare(R4DArgs* r, RadStream stream, int bits) {
+     if (!r || (bits != 4 && bits != 6)) return false;
++    r4d_glimmer_nope_scale(r);
+     if (r->head_dim != 128 || r->block_size != 16 || r->kv_heads < 1 ||
+         r->q_heads != 16 * r->kv_heads || r->window != 0 || r->causal == 0 ||
+         r->causal_seq != nullptr || r->q_ld != 0 || r->kv_rep > 1)
+@@ -726,8 +749,9 @@ static bool r4d_glimmer_quest_prepare(R4DArgs* r, RadStream stream, int bits) {
+     const int page_tok = page_tiles * kTile;
+     const R4DQuestEnv ev = quest_env();
+     if (ev.topk <= 0 || ev.topk < page_tok) return false;
++    const long long base_thr = (long long)ev.sink + ev.topk + ev.recent;
+     const int threshold = ev.force ? 0
+-        : (int)std::min<long long>((long long)ev.sink + ev.topk + ev.recent, (1ll << 30));
++        : (int)std::min<long long>(std::max<long long>(base_thr, (long long)ev.min_ctx), (1ll << 30));
+     int ceiling = r4d_decode_depth(r);
+     if (ceiling <= 0) return false;
+     if (!ev.force && ceiling <= threshold) return false;
+diff --git a/tests/chat_test.cpp b/tests/chat_test.cpp
+index e1f931c..ad344f9 100644
+--- a/tests/chat_test.cpp
++++ b/tests/chat_test.cpp
+@@ -839,7 +839,9 @@ TEST(a_ladder_template_is_probed_to_take_none_as_a_level) {
+     /* What the server then sends: the word as the effort, the switch untouched. */
+     auto render = [&](const char* word) {
+         server::ChatRenderOptions opt;
+-        if (word) server::apply_off_effort(off, word, /*replace=*/false, &opt);
++        if (word)
++            server::apply_off_effort(off, server::probe_off_switch(pt), word, /*replace=*/false,
++                                     &opt);
+         CHECK(opt.enable_thinking);
+         server::ChatRender r;
+         std::string why;
+@@ -852,6 +854,44 @@ TEST(a_ladder_template_is_probed_to_take_none_as_a_level) {
+     CHECK(render("minimal").find("Thinking effort level: 0.1") != std::string::npos);
+ }
+ 
++/* The levels of Muse Glimmer's template, as it writes them: no word for "off", and
++ * enable_thinking is not read. RAD_TEST_GLIMMER_JINJA names the checkpoint's own to run instead. */
++static const char* kGlimmerLevelsJinja =
++    "{%- set reasoning_effort = reasoning_effort | default('xhigh', true) -%}"
++    "{%- set levels = {'low': 8, 'medium': 32, 'high': 256, 'xhigh': 512} -%}"
++    "{%- if reasoning_effort not in levels -%}"
++    "{{- raise_exception('Unsupported reasoning_effort: ' ~ reasoning_effort) -}}{%- endif -%}"
++    "{{- '<|start|>system<|message|>Reasoning strength: ' ~ levels[reasoning_effort] ~ '.' -}}"
++    "{%- for m in messages -%}{{- '<|start|>' ~ m.role ~ '<|message|>' ~ m.content -}}{%- endfor -%}"
++    "{%- if add_generation_prompt -%}{{- '<|start|>assistant' -}}{%- endif -%}";
++
++TEST(none_is_the_lowest_level_of_a_template_without_an_off_word) {
++    const char* path = std::getenv("RAD_TEST_GLIMMER_JINJA");
++    const std::string src = path ? read_file(path) : std::string(kGlimmerLevelsJinja);
++    if (src.empty()) {
++        ::radtest::skip("no chat template at %s (named by RAD_TEST_GLIMMER_JINJA)", path);
++        return;
++    }
++    ChatTemplate t;
++    REQUIRE(t.load(src, "", "") >= 0);
++    const ProbedTemplate pt(&t);
++    const std::vector<std::string> off = server::probe_off_efforts(pt);
++    CHECK(off.empty());
++    const server::OffSwitch sw = server::probe_off_switch(pt);
++    CHECK(!sw.read);
++    CHECK_EQ(sw.level, std::string("low"));
++    for (const char* word : { "", "none", "minimal", "off" }) {
++        server::ChatRenderOptions opt;
++        if (*word) server::apply_off_effort(off, sw, word, /*replace=*/false, &opt);
++        server::ChatRender r;
++        std::string why;
++        CHECK_OK(pt.apply(json::array({ { { "role", "user" }, { "content", "Hello" } } }),
++                          json::array(), opt, &r, &why));
++        CHECK(r.prompt.find(*word ? "Reasoning strength: 8." : "Reasoning strength: 512.") !=
++              std::string::npos);
++    }
++}
++
+ TEST(no_shipped_template_takes_none_as_a_level) {
+     for (const char* rel : { "qwen3.8/chat_template.jinja", "qwen3.6/chat_template.jinja",
+                              "glm53/chat_template.jinja", "gemma4/chat_template.jinja",
+@@ -1400,6 +1440,40 @@ TEST(a_tool_name_the_template_must_settle_is_left_to_it) {
+                          "<assistant><call bash><tool mine>out</tool>"));
+ }
+ 
++/* Inkling's template joins the names of every assistant call with the result's id, so a client that
++ * counts from zero every turn gets a name as often as the id was used. Which prompt that makes is
++ * the template's business, for one tool as for two, and for a call on another role's message. */
++TEST(a_call_id_used_twice_is_left_to_the_template) {
++    const std::string joins =
++        "{%- for m in messages -%}"
++        "{%- if m.role == 'tool' -%}"
++        "{%- set ns = namespace(name=m.get('name') or '') -%}"
++        "{%- if not ns.name -%}{%- for p in messages -%}{%- if p.role == 'assistant' -%}"
++        "{%- for tc in p.get('tool_calls') or [] -%}{%- if tc.id == m.get('tool_call_id') -%}"
++        "{%- set ns.name = ns.name ~ tc.function.name -%}{%- endif -%}{%- endfor -%}"
++        "{%- endif -%}{%- endfor -%}{%- endif -%}"
++        "<tool {{ ns.name }}>{{ m.content }}"
++        "{%- else -%}<{{ m.role }}>{{ m.content }}"
++        "{%- for tc in m.get('tool_calls') or [] -%}<call {{ tc.function.name }}>{%- endfor -%}"
++        "{%- endif -%}"
++        "{%- endfor -%}";
++    json msgs = json::array();
++    msgs.push_back({ { "role", "user" }, { "content", "go" } });
++    tool_turn(&msgs, "call_1", "read");
++    CHECK_EQ(rendered(joins, msgs), std::string("<user>go<assistant><call read><tool read>out"));
++    tool_turn(&msgs, "call_0", "bash");
++    tool_turn(&msgs, "call_0", "bash");
++    CHECK_EQ(rendered(joins, msgs),
++             std::string("<user>go<assistant><call read><tool read>out"
++                         "<assistant><call bash><tool bashbash>out"
++                         "<assistant><call bash><tool bashbash>out"));
++    msgs = json::array();
++    msgs.push_back({ { "role", "user" }, { "content", "go" } });
++    tool_turn(&msgs, "call_0", "bash");
++    msgs[1]["role"] = "user";
++    CHECK_EQ(rendered(joins, msgs), std::string("<user>go<user><call bash><tool >out"));
++}
++
+ TEST(a_template_that_prints_a_name_only_when_sent_one_is_given_none) {
+     const std::string tmpl =
+         "{%- for m in messages -%}<{{ m.role }}{% if m.get('name') %} name={{ m['name'] }}{% endif %}"
+diff --git a/tests/config_test.cpp b/tests/config_test.cpp
+index e02c9ef..b149490 100644
+--- a/tests/config_test.cpp
++++ b/tests/config_test.cpp
+@@ -724,7 +724,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
+         { "--checkpoint-slots", { "4" } },
+         { "--checkpoint-policy", { "tip-only" } },
+         { "--checkpoint-dtype", { "bf16" } },
+-        { "--prefix-resume", { "nearest" } },
++        { "--prefix-resume", { "nearest" } }, { "--reply-snapshot", { "on" } },
+         { "--num-speculative-tokens", { "2" } }, { "--spec-ngram", { "4" } },
+         { "--spec-ngram-min", { "1" } }, { "--spec-ngram-max", { "6" } },
+         { "--draft-window", { "fixed" } }, { "--draft-short-from", { "4" } },
+diff --git a/tests/engine_e2e_test.cpp b/tests/engine_e2e_test.cpp
+index 79e8024..f70844e 100644
+--- a/tests/engine_e2e_test.cpp
++++ b/tests/engine_e2e_test.cpp
+@@ -2846,6 +2846,115 @@ TEST(a_prompt_resumed_from_a_window_snapshot_returns_what_a_cold_run_does) {
+     }
+ }
+ 
++/* --reply-snapshot on the tiny 31B, whose sliding layers and DFlash2 drafter each have a window: the
++ * next turn (the prompt, the reply word for word, new tokens) resumes at the reply's last block
++ * boundary, and what follows -- tokens, probabilities, and draft by draft what the drafter proposes --
++ * is a cold run's, with no drafts and with draft trees. A turn that drops the reply after a few
++ * tokens resumes at the prompt's own snapshot, as every turn does with the switch off. Two
++ * conversations run at once. */
++TEST(the_next_turn_resumes_at_the_end_of_the_reply_and_returns_what_a_cold_run_does) {
++    REQUIRE(world().ok);
++    const std::vector<int32_t> p[2] = { prompt_ids(61, 600), prompt_ids(62, 700) };
++    constexpr int kReply[2] = { 40, 75 };
++    const std::string* const model = &world().g31_df2;
++    for (const char* mode : { "no", "tree" }) {
++        const bool drafts = std::strcmp(mode, "no") != 0;
++        const char* spec = drafts ? "7" : "0";
++        std::vector<int32_t> follow[2], dropped[2];
++        json warm[2][4];                                   /* off, on: two follow, two dropped */
++        std::vector<std::vector<std::string>> warm_p;
++        /* Off once: it is what the case above covers. */
++        const int from = drafts ? 1 : 0;
++        for (int on = from; on < 2; ++on) {
++            Server s;
++            REQUIRE(s.start(*model, { "--num-speculative-tokens", spec, "--max-num-seqs", "2",
++                                      "--checkpoint-slots", "24",
++                                      "--prefix-resume", "nearest", "--reply-snapshot",
++                                      on ? "on" : "off", "-v" }));
++            Call calls[2];
++            for (int i = 0; i < 2; ++i)
++                REQUIRE(calls[i].send(s.port, "POST", "/completion",
++                                      completion(p[i], kReply[i]).dump()));
++            for (int i = 0; i < 2; ++i) {
++                std::string body;
++                CHECK_EQ(calls[i].read(&body), 200);
++                const std::vector<int32_t> said =
++                    tokens_of(json::parse(body, nullptr, false));
++                REQUIRE_EQ(said.size(), (size_t)kReply[i]);
++                follow[i] = dropped[i] = p[i];
++                follow[i].insert(follow[i].end(), said.begin(), said.end());
++                dropped[i].insert(dropped[i].end(), said.begin(), said.begin() + 5);
++                for (int32_t t : prompt_ids(63 + (uint64_t)i, 21)) {
++                    follow[i].push_back(t);
++                    dropped[i].push_back(t);
++                }
++            }
++            for (int i = 0; i < 2; ++i) {
++                warm[on][i] = post(s.port, "/completion", completion(follow[i], 16, 0.0, 0, 3));
++                warm[on][2 + i] =
++                    post(s.port, "/completion", completion(dropped[i], 16, 0.0, 0, 3));
++            }
++            CHECK_EQ(s.stop(), 0);
++            CHECK_EQ(s.output().find("reply snapshot: on") != std::string::npos, on == 1);
++            CHECK_EQ(s.output().find("where its reply ends") != std::string::npos, on == 1);
++            if (on) warm_p = proposals(s.output(), 6);
++        }
++        json cold[4];
++        std::vector<std::vector<std::string>> cold_p;
++        {
++            Server s;
++            REQUIRE(s.start(*model, { "--num-speculative-tokens", spec, "--max-num-seqs", "2",
++                                      "--no-prefix-cache", "-v" }));
++            for (int i = 0; i < 2; ++i) {
++                cold[i] = post(s.port, "/completion", completion(follow[i], 16, 0.0, 0, 3));
++                cold[2 + i] = post(s.port, "/completion", completion(dropped[i], 16, 0.0, 0, 3));
++            }
++            CHECK_EQ(s.stop(), 0);
++            cold_p = proposals(s.output(), 4);
++        }
++        for (int i = 0; i < 2; ++i) {
++            const int64_t n = (int64_t)p[i].size();
++            const int64_t end = (n + kReply[i] - 1) / 16 * 16, own = (n - 16) / 16 * 16;
++            for (int on = from; on < 2; ++on) {
++                const int64_t at = timing(warm[on][i], "cache_n");
++                const int64_t cut = timing(warm[on][2 + i], "cache_n");
++                fprintf(stderr, "    %s drafts, prompt %lld + %d, %s: resumes at %lld, with the "
++                        "reply dropped at %lld\n", mode, (long long)n, kReply[i],
++                        on ? "on" : "off", (long long)at, (long long)cut);
++                CHECK_EQ(at, on ? end : own);
++                CHECK_EQ(cut, own);
++            }
++            for (int k : { i, 2 + i }) {
++                REQUIRE(cold[k].contains("completion_probabilities"));
++                CHECK_EQ(tokens_of(cold[k]).size(), (size_t)16);
++                for (int on = from; on < 2; ++on) {
++                    CHECK(tokens_of(warm[on][k]) == tokens_of(cold[k]));
++                    CHECK(warm[on][k]["completion_probabilities"] ==
++                          cold[k]["completion_probabilities"]);
++                }
++            }
++            if (drafts) {
++                CHECK(!cold_p[(size_t)(2 * i)].empty());
++                CHECK(warm_p[(size_t)(2 + 2 * i)] == cold_p[(size_t)(2 * i)]);
++                CHECK(warm_p[(size_t)(3 + 2 * i)] == cold_p[(size_t)(2 * i + 1)]);
++            }
++        }
++    }
++    /* Where it cannot work it says why, and the server runs. */
++    const struct { const std::string* model; std::vector<std::string> args; const char* why; } no[] = {
++        { &world().qwen35, { "--prefix-resume", "nearest" }, "recurrent or convolution state" } };
++    for (const auto& c : no) {
++        std::vector<std::string> args = { "--num-speculative-tokens", "0", "--reply-snapshot", "on" };
++        args.insert(args.end(), c.args.begin(), c.args.end());
++        Server s;
++        REQUIRE(s.start(*c.model, args));
++        CHECK_EQ(tokens_of(post(s.port, "/completion", completion(p[0], 4))).size(), (size_t)4);
++        CHECK_EQ(s.stop(), 0);
++        CHECK(s.output().find("--reply-snapshot on does nothing here") != std::string::npos);
++        CHECK(s.output().find(c.why) != std::string::npos);
++    }
++}
++
+ /* LFM3 resumes three kinds of state at once: the full-attention layers from the cached blocks, the
+  * sliding layers from a window snapshot, and the convolutions' last inputs from the same checkpoint
+  * slot. The convolutions make it a linear-state model to the scheduler, so checkpoints follow the
+diff --git a/tests/fleet_guard_test.cpp b/tests/fleet_guard_test.cpp
+index 0af2119..3a12e1b 100644
+--- a/tests/fleet_guard_test.cpp
++++ b/tests/fleet_guard_test.cpp
+@@ -1264,4 +1264,48 @@ TEST(exclusive_partner_yields_and_waiting_host_passing_on) {
+     rad::fleet::FleetSwapHoldTestAccess::exclusive_partner_yields_and_waiting_host_passing_on();
+ }
+ 
++TEST(queue_reserve_respects_card_hqds) {
++    using namespace rad::fleet;
++    /* 4-HQD RDNA 4 (gfx1201): 1 slot left for ROCr's internal compute queue -> 3 usable. */
++    const CardQueueLimits r4 = card_queue_limits(4, 0);
++    CHECK_EQ(r4.reserve, 3);
++    CHECK_EQ(r4.cap, 3);
++    CHECK_EQ(r4.keep, 3);
++
++    /* 8-HQD card: 7 usable, default keep stays 4. */
++    const CardQueueLimits q8 = card_queue_limits(8, 0);
++    CHECK_EQ(q8.reserve, 7);
++    CHECK_EQ(q8.cap, 7);
++    CHECK_EQ(q8.keep, 4);
++
++    /* 24-HQD card: default 8 unchanged. */
++    const CardQueueLimits q24 = card_queue_limits(24, 0);
++    CHECK_EQ(q24.reserve, 8);
++    CHECK_EQ(q24.cap, 23);
++    CHECK_EQ(q24.keep, 4);
++
++    /* Unknown backend (0 HQDs): legacy defaults preserved. */
++    const CardQueueLimits unk = card_queue_limits(0, 0);
++    CHECK_EQ(unk.reserve, kReserveQueues);
++    CHECK_EQ(unk.cap, kMaxQueuesAhead);
++    CHECK_EQ(unk.keep, kKeepQueues);
++
++    /* Explicit memory.queue-reserve overrides the HQD cap. */
++    const CardQueueLimits ov1 = card_queue_limits(4, 1);
++    CHECK_EQ(ov1.reserve, 1);
++    CHECK_EQ(ov1.cap, kMaxQueuesAhead);
++    CHECK_EQ(ov1.keep, 1);
++
++    const CardQueueLimits ov8 = card_queue_limits(4, 8);
++    CHECK_EQ(ov8.reserve, 8);
++    CHECK_EQ(ov8.cap, kMaxQueuesAhead);
++    CHECK_EQ(ov8.keep, 4);
++
++    /* Degenerate 1-HQD card never drops to 0. */
++    const CardQueueLimits q1 = card_queue_limits(1, 0);
++    CHECK_EQ(q1.reserve, 1);
++    CHECK_EQ(q1.cap, 1);
++    CHECK_EQ(q1.keep, 1);
++}
++
+ RAD_TEST_MAIN()
+diff --git a/tests/mem_test.cpp b/tests/mem_test.cpp
+index 3f25325..cf9f245 100644
+--- a/tests/mem_test.cpp
++++ b/tests/mem_test.cpp
+@@ -3728,6 +3728,109 @@ TEST(a_snapshot_a_lookup_resumed_from_outlives_retention_until_a_newer_tip) {
+     CHECK_EQ(held.back(), 576ll);
+ }
+ 
++/* --reply-snapshot. A conversation in a store with no slot to spare, the prompt's own snapshot in
++ * the same interval as a checkpoint below it: on a ladder placed from the reply's snapshot the
++ * prompt's own would be the one to go. The next turn resumes at the reply's end, a turn that drops
++ * or rewrites the reply at the prompt's, and so again once the next turn has taken both over. */
++TEST(a_replys_snapshot_never_costs_the_prompt_its_own) {
++    for (const bool crowd : { false, true }) {        /* other sessions fill the store as well */
++        Fixture f(/*with_linear=*/true, /*ckpt_slots=*/4);
++        const auto a = tok_run(4242, 16 * 14);
++        publish(f, 1, a, 16 * 14);
++        const std::vector<BlockHash> hs = chain_of(a);
++        const int64_t prompt = 144, end = 208;
++        for (const int64_t p : { (int64_t)64, (int64_t)128, prompt }) ckpt_at(f, 1, hs, p);
++        if (crowd) {
++            BlockHash h = hs[7];
++            h.lo ^= 0x55ull;
++            int32_t s = -1;
++            CHECK_OK(f.pc.reserve_checkpoint(7, 128, h, &s));
++            f.pc.commit_checkpoint(h);
++        }
++        f.pc.begin_step();
++        int32_t s = -1;
++        CHECK_OK(f.pc.reserve_reply_checkpoint(1, end, hs[end / 16 - 1], &s));
++        f.pc.commit_checkpoint(hs[end / 16 - 1]);
++        for (int i = 0; i < 2; ++i) {
++            const auto held = f.pc.checkpoints(1);
++            CHECK(std::find(held.begin(), held.end(), prompt) != held.end());
++            CHECK_EQ(held.back(), end);
++            (void)f.pc.retain(1);
++        }
++        auto turn = [&](int keep) {       /* the first `keep` tokens, then others */
++            std::vector<int32_t> t(a.begin(), a.begin() + keep);
++            for (int i = 0; i < 40; ++i) t.push_back(700000 + keep + i);
++            return t;
++        };
++        f.pc.begin_step();
++        CHECK_EQ(f.pc.lookup(turn(150), {}, nullptr, nullptr, 3).n_linear_tokens, (int32_t)prompt);
++        f.pc.begin_step();
++        CHECK_EQ(f.pc.lookup(turn(215), {}, nullptr, nullptr, 4).n_linear_tokens, (int32_t)end);
++        f.pc.begin_step();
++        CHECK_EQ(f.pc.lookup(turn(150), {}, nullptr, nullptr, 5).n_linear_tokens, (int32_t)prompt);
++        f.kv.free_sequence(1);
++    }
++}
++
++/* What --reply-snapshot rests on, over the real tables: after every commit of a decode with verify
++ * rows, any acceptance, and a step issued ahead or not, the window behind the last block boundary is
++ * held in the trunk's group and in the drafter's, in the pages those positions were written to. The
++ * pool is tight, so what one sequence gives up the other takes. */
++TEST(the_window_behind_a_replys_end_is_held_after_every_commit) {
++    std::vector<KVGroupInfo> g = { null_group() };
++    g.push_back(paged_group("swa", RAD_KV_WINDOW, 2, 16, { 0 }, 64));
++    g.push_back(paged_group("draft", RAD_KV_WINDOW, 2, 16, { 1 }, 64));
++    g[2].drafter = true;
++    Config cfg = small_config();
++    cfg.max_seqs = 2;
++    Pools p;
++    CHECK_OK(configure_pools(p, cfg));
++    KVManager kv;
++    kv.set_drafter_window_snapshot(true);
++    CHECK_OK(kv.configure(g, cfg, p.kv()));
++    REQUIRE(kv.drafter_window_snapshot());
++    constexpr int SPEC = 15;
++    struct Row { uint64_t id; int64_t at; bool ahead; std::map<int64_t, int32_t> page[3]; };
++    Row rows[2] = { { 1, 300, false, {} }, { 2, 333, false, {} } };
++    for (Row& r : rows) {
++        CHECK_OK(kv.add_sequence(r.id));
++        CHECK_OK(kv.ensure(r.id, r.at));
++    }
++    uint32_t rnd = 7;
++    int64_t checked = 0, gone = 0;
++    std::vector<int32_t> win;
++    for (int st = 0; st < 600; ++st) {
++        for (Row& r : rows) {
++            rnd = rnd * 1103515245u + 12345u;
++            const int acc = (int)((rnd >> 16) % (SPEC + 1));
++            const bool next = (rnd >> 24) & 1;
++            CHECK_OK(kv.ensure(r.id, r.at + 1 + SPEC, r.at));
++            CHECK_OK(kv.ensure(r.id, r.at + 1 + SPEC + 16, r.at));             /* the drafter's block */
++            if (next) CHECK_OK(kv.ensure(r.id, r.at + 2 * (1 + SPEC) + 16, r.at));
++            /* The pages this step writes its committed rows to. */
++            for (int32_t gi = 1; gi <= 2; ++gi)
++                for (int64_t b = r.at / 16; b <= (r.at + acc) / 16; ++b)
++                    r.page[gi][b] =
++                        kv.block_table(r.id, gi)[(size_t)(b - kv.first_block_pos(r.id, gi) / 16)];
++            r.at += 1 + acc;
++            if (!next) CHECK_OK(kv.rollback(r.id, r.at));
++            const int64_t pos = r.at / 16 * 16;
++            REQUIRE(kv.window_rows(r.id, pos, &win));
++            const int64_t wb = kv.plan(1)->window_blocks, lo = pos / 16 - (wb - 1);
++            REQUIRE_EQ((int64_t)win.size(), 2 * wb);
++            for (int32_t gi = 1; gi <= 2; ++gi)
++                for (int64_t b = lo; b < pos / 16; ++b)
++                    if (const auto it = r.page[gi].find(b); it != r.page[gi].end()) {
++                        CHECK_EQ(win[(size_t)((gi - 1) * wb + b - lo)], it->second);
++                        ++checked;
++                    }
++            gone += !kv.window_rows(r.id, pos - 48, &win);
++        }
++    }
++    CHECK(checked > 5000);
++    CHECK(gone > 500);        /* the test can see a window that has moved on */
++}
++
+ /* The store full of tips and one snapshot every turn resumes from: the tips go first, oldest
+  * first, since a hand-out is a use and a tip has no other protection. */
+ TEST(a_full_store_evicts_the_least_recently_used_snapshot_tip_or_not) {
+diff --git a/tests/mistrallarge5_chat_test.cpp b/tests/mistrallarge5_chat_test.cpp
+index ddc6767..8abdf65 100644
+--- a/tests/mistrallarge5_chat_test.cpp
++++ b/tests/mistrallarge5_chat_test.cpp
+@@ -472,8 +472,14 @@ TEST(mistrallarge5_effort_ladder_is_low_high_max_with_high_the_default) {
+      * enable_thinking = false, which the template renders as "low". */
+     const ProbedTemplate pt(&tmpl());
+     CHECK(server::probe_off_efforts(pt).empty());
++    const server::OffSwitch sw = server::probe_off_switch(pt);
++    CHECK(sw.read);
++    CHECK_EQ(sw.level, std::string("low"));
++    CHECK_EQ(server::off_efforts_note({}, sw),
++             std::string("'none' and 'minimal' do not turn thinking off: this template renders "
++                         "enable_thinking false as 'low'"));
+     server::ChatRenderOptions opt;
+-    server::apply_off_effort({}, "none", /*replace=*/true, &opt);
++    server::apply_off_effort({}, sw, "none", /*replace=*/true, &opt);
+     CHECK(!opt.enable_thinking);
+     server::ChatRender r;
+     std::string why;
+diff --git a/tests/mistrallarge5_test.cpp b/tests/mistrallarge5_test.cpp
+index 1957b8e..627fe9d 100644
+--- a/tests/mistrallarge5_test.cpp
++++ b/tests/mistrallarge5_test.cpp
+@@ -1497,6 +1497,7 @@ TEST(mistrallarge5_dflash2_declares_and_steps_mixed_window_and_nope) {
+             b.encs.insert(b.encs.begin(), { p + w, iq8r });
+     }
+ 
++    const auto encs = b.encs;
+     RadBuildCtx ctx = build_ctx(0, 1);
+     ctx.max_spec = 15;
+     ctx.kv_dtype = RAD_F8E4M3;
+@@ -1554,6 +1555,41 @@ TEST(mistrallarge5_dflash2_declares_and_steps_mixed_window_and_nope) {
+     CHECK_EQ(count_issued(v[2], "qkv_norm_rope_kv_store"), 4);
+     CHECK_EQ(count_issued(v[2], "rope"), 0);
+     CHECK_EQ(count_issued(v[2], "kv_store"), 1);
++
++    /* This container holds the MTP head too. `drafter: mtp` runs that head at its own depth and
++     * leaves the DFlash2 weights unread; auto and dflash2 are the build above. */
++    RadParam opt{};
++    opt.key = "drafter";
++    opt.kind = RAD_P_STR;
++    f.kv.m.options = &opt;
++    f.kv.m.n_options = 1;
++    for (const char* pick : { "auto", "dflash2", "mtp" }) {
++        const bool mtp = !std::strcmp(pick, "mtp");
++        opt.sval = pick;
++        RadArchProbe pp{};
++        REQUIRE_EQ(mistrallarge5::probe(f.meta(), &pp), RAD_OK);
++        CHECK_EQ(pp.draft_depth, mtp ? 3 : 15);
++        CHECK_EQ(pp.draft_depth_fixed, mtp ? 0 : 1);
++        RadBuilder p;
++        p.encs = encs;
++        ctx.max_spec = mtp ? 3 : 15;
++        REQUIRE_EQ(mistrallarge5::declare(&p, f.meta(), &ctx), RAD_OK);
++        CHECK_EQ(p.drafter_name, std::string(mtp ? "mtp" : "dflash2"));
++        CHECK_EQ(mistrallarge5::models[0]->have_df, !mtp);
++        const std::set<std::string> src = sources(p);
++        CHECK_EQ(src.count("mtp_linear.weight"), (size_t)(mtp ? 1 : 0));
++    }
++    /* rad-convert's switch declares both, so both are written, and registers DFlash2 alone. */
++    opt.sval = "auto";
++    setenv("RADIANCE_ML5_BOTH_DRAFTERS", "1", 1);
++    RadBuilder both;
++    both.encs = encs;
++    ctx.max_spec = 15;
++    const int rc = mistrallarge5::declare(&both, f.meta(), &ctx);
++    unsetenv("RADIANCE_ML5_BOTH_DRAFTERS");
++    REQUIRE_EQ(rc, RAD_OK);
++    CHECK_EQ(both.drafter_name, std::string("dflash2"));
++    CHECK_EQ(sources(both).count("mtp_linear.weight"), (size_t)1);
+ }
+ 
+ TEST(mistrallarge5_dflash2_tp2_replicated_and_sharded_and_refusals) {
+diff --git a/tests/sched_fakes.h b/tests/sched_fakes.h
+index 050f082..fe58b16 100644
+--- a/tests/sched_fakes.h
++++ b/tests/sched_fakes.h
+@@ -645,6 +645,11 @@ struct FakePC : IPrefixCache {
+     std::vector<int64_t> refuse;
+     std::vector<int64_t> aborted;
+     void abort_checkpoint(const Request&, int64_t pos) override { aborted.push_back(pos); }
++    std::vector<int64_t> replies;   /* positions asked for at the end of a reply */
++    int reserve_reply_checkpoint(const Request& r, int64_t pos, int32_t* slot_out) override {
++        replies.push_back(pos);
++        return reserve_checkpoint(r, pos, slot_out);
++    }
+     int reserve_checkpoint(const Request&, int64_t pos, int32_t* slot_out) override {
+         if (std::find(refuse.begin(), refuse.end(), pos) != refuse.end()) return RAD_E_FULL;
+         ++reserved;
+diff --git a/tests/sched_test.cpp b/tests/sched_test.cpp
+index 8840295..60907df 100644
+--- a/tests/sched_test.cpp
++++ b/tests/sched_test.cpp
+@@ -4932,6 +4932,247 @@ TEST(a_cold_prefill_of_a_linear_state_model_runs_the_context_pass_for_the_last_w
+     CHECK_EQ(r.passes, 3);
+ }
+ 
++namespace {
++/* A sliding-window trunk with --reply-snapshot, and the engine's part of it: take what is due,
++ * reserve, copy, hand the pages back. */
++struct ReplyRig : Fixture {
++    explicit ReplyRig(bool on = true, int64_t draft_max_lanes = 0, bool drafter = false)
++        : Fixture(/*blocks=*/4096, /*states=*/64, /*max_tok=*/1024, /*max_ctx=*/8192,
++                  /*windowed=*/true, /*linear=*/false) {
++        kv.snap = { 1 };
++        pc.groups = { 0 };
++        if (drafter) {
++            cfg.n_spec = 7;
++            cfg.draft_max_lanes = draft_max_lanes;
++            prog.drafter.kind = RAD_DRAFT_BLOCK;
++            prog.drafter.depth = 7;
++            prog.drafter.window = 64;
++            add_draft_window("draft", 64, /*drafter_flag=*/true);
++            kv.snap = { 1, 2 };
++        }
++        CHECK_OK(start());
++        sch.set_reply_snapshot(on);
++    }
++    std::vector<Scheduler::ReplyDue> save() {
++        std::vector<Scheduler::ReplyDue> due;
++        sch.locked([&] {
++            due = sch.take_replies_locked();
++            for (const Scheduler::ReplyDue& d : due) {
++                CHECK(kv.has_sequence(d.id));      /* its pages are still there to copy */
++                sch.finish_reply_locked(d, sch.reserve_reply_locked(d));
++            }
++            return 0;
++        });
++        CHECK(!sch.replies_due());
++        return due;
++    }
++    /* Prefills `id` and decodes until it has `n` tokens of output. */
++    void decode_to(uint64_t id, size_t n) {
++        for (int st = 0; st < 2000 && sch.find(id)->output.size() < n; ++st) step_commit(11);
++    }
++    bool committed(int64_t pos) const {
++        return std::find(pc.committed.begin(), pc.committed.end(), pos) != pc.committed.end();
++    }
++};
++}  /* namespace */
++
++/* A reply that ends, by its stop token or by max_tokens, is due one snapshot at the last block
++ * boundary it computed. Its pages wait for the copy and go back right behind it; nothing is due
++ * while it decodes. The last token of a reply is never computed: 600 + 101 tokens end at 700. */
++TEST(a_reply_that_ends_is_due_one_window_snapshot_at_its_end) {
++    for (const bool by_length : { false, true }) {
++        ReplyRig f;
++        const uint64_t a = f.submit(600, by_length ? 101 : 0);
++        f.decode_to(a, 100);
++        CHECK(!f.sch.replies_due());
++        CHECK(f.pc.replies.empty());
++        f.step_commit(11, by_length ? 0 : 1);
++        CHECK(f.sch.find(a)->state == ReqState::Finished);
++        CHECK(f.sch.replies_due());
++        CHECK(f.kv.has_sequence(a));
++        const auto due = f.save();
++        REQUIRE_EQ(due.size(), (size_t)1);
++        CHECK_EQ(due[0].id, a);
++        CHECK_EQ(due[0].pos, (int64_t)688);
++        CHECK(f.committed(688));
++        CHECK(!f.kv.has_sequence(a));
++        CHECK(!f.sch.has_deferred());
++        CHECK(f.save().empty());
++        REQUIRE(!f.pc.published.empty());
++        CHECK_EQ(f.pc.published.back().n_tokens, (int64_t)700);
++        CHECK_OK(f.sch.reap(a));
++    }
++}
++
++/* Off, a request closes as it did: nothing due, nothing asked of the cache, the blocks back at the
++ * commit. */
++TEST(without_reply_snapshot_a_finished_request_gives_its_blocks_back_at_once) {
++    ReplyRig f(/*on=*/false);
++    const uint64_t a = f.submit(600, 101), b = f.submit(600, 200);
++    f.decode_to(b, 101);
++    CHECK(f.sch.find(a)->state == ReqState::Finished);
++    CHECK(!f.sch.replies_due());
++    CHECK(!f.sch.has_deferred());
++    CHECK(!f.kv.has_sequence(a));
++    CHECK_OK(f.sch.cancel(b));
++    CHECK(!f.sch.replies_due());
++    CHECK(!f.kv.has_sequence(b));
++    CHECK(f.pc.replies.empty());
++}
++
++/* A cancelled reply is kept too: between steps, and while a step and the one issued ahead of it
++ * still name the request, whose pages then go back only behind those steps. A request reaped before
++ * the copy keeps its tokens until it. */
++TEST(a_cancelled_reply_is_kept_and_its_pages_wait_for_the_copy_and_the_steps) {
++    {
++        ReplyRig f;
++        const uint64_t a = f.submit(600, 400);
++        f.decode_to(a, 101);
++        CHECK_OK(f.sch.cancel(a));
++        CHECK(f.sch.replies_due());
++        CHECK_OK(f.sch.reap(a));
++        CHECK(f.sch.find(a) != nullptr);
++        const auto due = f.save();
++        REQUIRE_EQ(due.size(), (size_t)1);
++        CHECK_EQ(due[0].pos, (int64_t)688);
++        CHECK(f.sch.find(a) == nullptr);
++        CHECK(!f.kv.has_sequence(a));
++        CHECK(!f.sch.has_deferred());
++    }
++    {
++        ReplyRig f;
++        const uint64_t a = f.submit(600, 400);
++        f.decode_to(a, 101);
++        f.sch.find(a)->speculation_fixed = true;
++        REQUIRE(f.sch.step() != nullptr);
++        REQUIRE(f.sch.step_next() != nullptr);
++        CHECK_OK(f.sch.cancel(a));
++        const auto due = f.save();                 /* what is committed: the step in flight is not */
++        REQUIRE_EQ(due.size(), (size_t)1);
++        CHECK_EQ(due[0].pos, (int64_t)688);
++        CHECK(f.kv.has_sequence(a));
++        f.commit_plain(11);
++        CHECK(f.kv.has_sequence(a));               /* the step issued ahead writes them */
++        f.sch.promote_next();
++        f.commit_plain(11);
++        CHECK(!f.kv.has_sequence(a));
++        CHECK(!f.sch.has_deferred());
++    }
++}
++
++/* Two replies: one ends with a step issued ahead behind it, the other goes on, ends, and gets its
++ * own. */
++TEST(two_sequences_each_get_the_snapshot_of_their_own_reply) {
++    ReplyRig f;
++    const uint64_t a = f.submit(600, 400), b = f.submit(900, 400);
++    f.decode_to(b, 60);
++    f.decode_to(a, 60);
++    f.sch.find(a)->speculation_fixed = f.sch.find(b)->speculation_fixed = true;
++    REQUIRE(f.sch.step() != nullptr);
++    REQUIRE(f.sch.step_next() != nullptr);
++    const int64_t end_a = f.sch.find(a)->n_computed + 1;
++    const StepPlan& p = f.sch.plan();
++    std::vector<int32_t> acc(p.e.size(), 0), tok(p.e.size(), 11);
++    std::vector<uint8_t> eos(p.e.size(), 0);
++    for (size_t i = 0; i < p.e.size(); ++i) eos[i] = p.e[i].seq == a;
++    Scheduler::StepResult r;
++    r.n_seq = (int)p.e.size();
++    r.n_accepted = acc.data();
++    r.token = tok.data();
++    r.eos = eos.data();
++    CHECK_OK(f.sch.commit(r));
++    auto due = f.save();
++    REQUIRE_EQ(due.size(), (size_t)1);
++    CHECK_EQ(due[0].id, a);
++    CHECK_EQ(due[0].pos, end_a / 16 * 16);
++    CHECK(f.kv.has_sequence(a));
++    f.sch.promote_next();
++    f.commit_plain(11);
++    CHECK(!f.kv.has_sequence(a));
++    CHECK(f.sch.find(b)->state == ReqState::Running);
++    const int64_t end_b = f.sch.find(b)->n_computed + 1;
++    f.step_commit(11, /*eos=*/1);
++    due = f.save();
++    REQUIRE_EQ(due.size(), (size_t)1);
++    CHECK_EQ(due[0].id, b);
++    CHECK_EQ(due[0].pos, end_b / 16 * 16);
++    CHECK(!f.kv.has_sequence(b));
++}
++
++/* Nothing is due where a snapshot could not be read or would save nothing: a reply that crosses no
++ * block boundary, a failed request, a prompt still prefilling. A store with nothing to give up and
++ * an engine that stops give the pages back without one. */
++TEST(a_reply_without_a_snapshot_still_gives_its_pages_back) {
++    {
++        ReplyRig f;
++        const uint64_t a = f.submit(601, 5);
++        f.decode_to(a, 5);
++        CHECK(!f.sch.replies_due());
++        CHECK(!f.kv.has_sequence(a));
++        const uint64_t b = f.submit(600, 400);
++        f.decode_to(b, 101);
++        CHECK_OK(f.sch.fail_request(b, RAD_E_STATE, "a test"));
++        CHECK(!f.sch.replies_due());
++        const uint64_t c = f.submit(3000, 400);
++        f.step_commit(11);
++        CHECK(f.sch.find(c)->output.empty());
++        CHECK_OK(f.sch.cancel(c));
++        CHECK(!f.sch.replies_due());
++        CHECK(!f.sch.has_deferred());
++    }
++    {
++        ReplyRig f;
++        const uint64_t a = f.submit(600, 101);
++        f.pc.refuse = { 688 };
++        f.decode_to(a, 101);
++        REQUIRE_EQ(f.save().size(), (size_t)1);
++        CHECK(!f.committed(688));
++        CHECK(!f.kv.has_sequence(a));
++    }
++    {
++        ReplyRig f;
++        const uint64_t a = f.submit(600, 101);
++        f.decode_to(a, 101);
++        CHECK(f.sch.replies_due());
++        f.sch.shutdown("stopping");
++        CHECK(!f.sch.replies_due());
++        CHECK(!f.kv.has_sequence(a));
++    }
++}
++
++/* The drafter's window behind the reply's end is whole while its context pass runs behind every
++ * step. Where --draft-max-lanes skipped passes, no snapshot until the window has slid past them. */
++TEST(a_reply_whose_drafter_window_has_a_hole_takes_no_snapshot) {
++    for (const int after : { -1, 0, 20, 90 }) {     /* steps behind the gated ones; -1: never gated */
++        ReplyRig f(/*on=*/true, /*draft_max_lanes=*/1, /*drafter=*/true);
++        const uint64_t a = f.submit(600, 0, 0, /*ignore_eos=*/false);
++        Scheduler::BlockRow rows[4];
++        auto step = [&](uint8_t eos) {
++            REQUIRE(f.sch.step() != nullptr);
++            (void)f.sch.block_begin(8, 7, 64, 99, rows, 4, /*on_card=*/true);
++            (void)f.sch.block_context(0);
++            CHECK_OK(f.commit(11, eos));
++            f.sch.block_end();
++        };
++        while (f.sch.find(a)->output.size() < 40) step(0);
++        if (after >= 0) {
++            const uint64_t b = f.submit(100, 0);
++            while (f.sch.find(b)->output.size() < 6) step(0);
++            CHECK(f.sch.metrics().draft_gated_steps > 0);
++            if (after > 0) {
++                CHECK_OK(f.sch.cancel(b));
++                for (int i = 1; i < after; ++i) step(0);
++            }
++        }
++        step(1);
++        CHECK(f.sch.find(a)->state == ReqState::Finished);
++        bool due_a = false;
++        for (const auto& d : f.save()) due_a = due_a || d.id == a;
++        CHECK_EQ(due_a, after < 0 || after == 90);
++        CHECK(!f.kv.has_sequence(a));
++    }
++}
++
+ /* Linear state, a windowed trunk group, and a split drafter (RadDrafterDecl::window 0)
+  * whose own window group is not prefix-cached. With the drafter's window in the checkpoint slot
+  * (--checkpoint-draft-window: KVManager::window_snapshot of the drafter's group) a hit resumes at
+@@ -10573,6 +10814,48 @@ TEST(a_verify_step_at_the_max_tokens_edge_streams_exactly_max_tokens) {
+     CHECK_EQ(r->finish_reason, std::string("length"));
+ }
+ 
++/* A reply whose end-of-generation token is the last one max_tokens or the context allows is
++ * complete, and says so: the server claims a tool call only from a stop. A verify step the limit
++ * cut before its end token was emitted, and a reply with no end token, are cut. */
++TEST(a_reply_that_ends_on_its_last_allowed_token_is_a_stop) {
++    struct Case { int n_prompt, max_tokens, n_accept; uint8_t eos; bool ignore; int n_out; bool stop; };
++    for (const Case& c : {
++             Case{40, 1, 0, 1, false, 1, true},     /* the prefill's own token is the end */
++             Case{40, 1, 0, 0, false, 1, false},
++             Case{40, 1, 0, 1, true, 1, false},     /* ignore_eos: a token like any other */
++             Case{40, 4, 2, 1, false, 4, true},     /* 5, two drafts, the end as the 4th */
++             Case{40, 4, 2, 0, false, 4, false},
++             Case{40, 4, 2, 1, true, 4, false},
++             Case{40, 3, 2, 1, false, 3, false},    /* the end token is one past the limit */
++             Case{40, 4, 4, 1, false, 4, false},    /* the drafts alone pass it */
++             Case{166, 0, 2, 1, false, 4, true},    /* the same three on the context's edge, 170 */
++             Case{166, 0, 2, 0, false, 4, false},
++             Case{167, 0, 2, 1, false, 3, false} }) {
++        server::Sink sink;
++        Fixture f;
++        f.cfg.max_ctx = 170;
++        f.start_spec(4);
++        auto r = f.request(c.n_prompt, c.max_tokens);
++        r->sink = &sink;
++        r->ignore_eos = c.ignore;
++        const uint64_t id = f.add(std::move(r));
++        REQUIRE(id != 0);
++        if (c.max_tokens == 1) {
++            f.step_commit(9, c.eos);
++        } else {
++            f.step_commit(5);
++            CHECK_OK(f.set_draft(id, { 21, 22, 23, 24 }));
++            /* The planner cuts the window to the room left, so the accept count is held to it. */
++            f.step_commit(9, c.eos, [&](const StepEntry& e) { return std::min(c.n_accept, e.n_spec); });
++        }
++        REQUIRE(sink.done());
++        CHECK_EQ(sink.n_produced(), (int64_t)c.n_out);
++        CHECK_EQ(f.sch.find(id)->finish_reason, std::string(c.stop ? "stop" : "length"));
++        CHECK_EQ((int)sink.finish_reason(),
++                 (int)(c.stop ? server::Finish::Stop : server::Finish::Length));
++    }
++}
++
+ /* The context bounds the stream the same way, with no max_tokens at all. */
+ TEST(a_verify_step_at_the_context_edge_streams_exactly_the_room_left) {
+     server::Sink sink;
+diff --git a/tests/server_fakes.h b/tests/server_fakes.h
+index 0fd9f7d..cf928f1 100644
+--- a/tests/server_fakes.h
++++ b/tests/server_fakes.h
+@@ -147,10 +147,12 @@ struct FakeChatTemplate : IChatTemplate {
+         }
+         std::string s;
+         if (!tools.empty()) s += "[tools:" + std::to_string(tools.size()) + "]";
+-        if (reads_enable_thinking && !opt.enable_thinking) s += "[nothink]";
++        if (reads_enable_thinking && !opt.enable_thinking && nothink_effort.empty())
++            s += "[nothink]";
+         for (const auto& kv : opt.template_kwargs) s += "[" + kv.first + "=" + kv.second + "]";
+         if (!default_effort.empty() && !opt.template_kwargs.count("reasoning_effort"))
+-            s += "[reasoning_effort=" + default_effort + "]";
++            s += "[reasoning_effort=" + (opt.enable_thinking || nothink_effort.empty()
++                                             ? default_effort : nothink_effort) + "]";
+         size_t n_msg = 0;
+         int tool_msgs = 0;
+         for (const auto& m : messages) {
+@@ -220,6 +222,9 @@ struct FakeChatTemplate : IChatTemplate {
+     /* False for a template whose text never names enable_thinking, as Inkling 2's: thinking is
+      * a level on its effort ladder, "none" included, and the switch changes nothing. */
+     bool        reads_enable_thinking = true;
++    /* The level the switch is written as, for a template with no off state, as NemoChonk's
++     * writes low; "" for one that turns thinking off. */
++    std::string nothink_effort;
+     /* The reasoning block a render reports. FakeTokenizer makes a one-byte marker one token. */
+     std::string think_open, think_close;
+     bool        think_starts_open = false;
+diff --git a/tests/server_test.cpp b/tests/server_test.cpp
+index 5db7521..6562c9f 100644
+--- a/tests/server_test.cpp
++++ b/tests/server_test.cpp
+@@ -1225,6 +1225,11 @@ TEST(none_reaches_a_template_that_has_it_as_a_level) {
+     chat_with(f, lim, "");
+     CHECK(!f.tmpl.last_opt.template_kwargs.count("reasoning_effort"));
+ 
++    /* The switch, which this template does not read, asks for the same thing as "none". */
++    lim.off_switch = f.srv->off_switch();
++    chat_with(f, lim, R"("enable_thinking":false)");
++    CHECK_EQ(f.tmpl.last_opt.template_kwargs.at("reasoning_effort"), std::string("\"none\""));
++
+     /* An explicit chat_template_kwargs entry wins over the top-level word. */
+     chat_with(f, lim, R"("reasoning_effort":"none","chat_template_kwargs":{"reasoning_effort":"low"})");
+     CHECK_EQ(f.tmpl.last_opt.template_kwargs.at("reasoning_effort"), std::string("\"low\""));
+@@ -1344,7 +1349,8 @@ TEST(none_stays_the_thinking_switch_where_the_template_reads_it) {
+     one.srv->probe_reasoning_efforts();
+     REQUIRE_EQ(one.srv->template_off_efforts().size(), 1u);
+     CHECK_EQ(one.srv->template_off_efforts()[0], std::string("none"));
+-    CHECK(has(off_efforts_note(one.srv->template_off_efforts()), "does not read"));
++    CHECK(has(off_efforts_note(one.srv->template_off_efforts(), one.srv->off_switch()),
++              "does not read"));
+ 
+     /* No switch, and "none" is the level a silent request already gets: nothing to pass. */
+     Fixture dflt;
+@@ -1355,6 +1361,89 @@ TEST(none_stays_the_thinking_switch_where_the_template_reads_it) {
+     CHECK(dflt.srv->template_off_efforts().empty());
+ }
+ 
++/* Muse Glimmer's template: low to xhigh, xhigh for a silent request, any other word refused, and
++ * enable_thinking never read. "none" set the switch, so it rendered xhigh, the most thinking, while
++ * the 400 and the startup log said that it turns thinking off. Asked through the HTTP route, so
++ * the server's own probe results are the ones used. */
++static std::string prompt_of(Fixture& f, const std::string& extra) {
++    const HttpResponse r = f.post("/v1/chat/completions",
++        R"({"messages":[{"role":"user","content":"hi"}],"max_tokens":1)" +
++        (extra.empty() ? "" : "," + extra) + "}");
++    CHECK_EQ(r.status, 200);
++    std::lock_guard<std::mutex> lk(f.tmpl.spy_mu);
++    return f.tmpl.last_prompt;
++}
++
++static std::string refused_effort(Fixture& f) {
++    const HttpResponse r = f.post("/v1/chat/completions",
++        R"({"messages":[{"role":"user","content":"hi"}],"reasoning_effort":"ultra"})");
++    CHECK_EQ(r.status, 400);
++    return json::parse(r.body)["error"].value("message", std::string());
++}
++
++static const char* const kOffSpellings[] = {
++    R"("reasoning_effort":"none")", R"("reasoning_effort":"minimal")", R"("reasoning_effort":"off")",
++    R"("reasoning":{"effort":"none"})", R"("reasoning":{"enabled":false})",
++    R"("enable_thinking":false)", R"("chat_template_kwargs":{"enable_thinking":false})",
++    R"("thinking":{"type":"disabled"})" };
++
++TEST(off_is_the_lowest_level_where_the_template_cannot_turn_thinking_off) {
++    for (const char* dflt : { "", "high" }) {
++        Fixture f(Fixture::Tweak{ [&](ServerOptions& o, Deps&) {
++            o.default_reasoning_effort = dflt;
++        } });
++        f.tmpl.efforts = { "\"low\"", "\"medium\"", "\"high\"", "\"xhigh\"" };
++        f.tmpl.default_effort = "\"xhigh\"";
++        f.tmpl.reads_enable_thinking = false;
++        f.srv->probe_reasoning_efforts();
++        for (const char* off : kOffSpellings)
++            CHECK(has(prompt_of(f, off), "[reasoning_effort=\"low\"]"));
++        /* A level beside the switch is the caller's word on how much, and a silent request keeps
++         * the deployment's default, or the template's. */
++        CHECK(has(prompt_of(f, R"("enable_thinking":false,"reasoning_effort":"medium")"),
++                  "[reasoning_effort=\"medium\"]"));
++        CHECK(has(prompt_of(f, ""), *dflt ? "[reasoning_effort=\"high\"]"
++                                          : "[reasoning_effort=\"xhigh\"]"));
++        const std::string note = refused_effort(f);
++        CHECK(has(note, "do not turn thinking off"));
++        CHECK(has(note, "sent as 'low'"));
++    }
++}
++
++/* A default outside the known words may be the template's own "off": no level takes its place. */
++TEST(off_leaves_a_default_of_an_unknown_level_alone) {
++    Fixture f;
++    f.tmpl.efforts = { "\"no_think\"", "\"low\"", "\"high\"" };
++    f.tmpl.default_effort = "\"no_think\"";
++    f.tmpl.reads_enable_thinking = false;
++    f.srv->probe_reasoning_efforts();
++    for (const char* off : kOffSpellings)
++        CHECK(has(prompt_of(f, off), "[reasoning_effort=\"no_think\"]"));
++    CHECK(has(refused_effort(f), "'none' and 'minimal' change nothing"));
++}
++
++/* A template that reads the switch but writes its lowest level for it (NemoChonk's): the prompt
++ * was right and only the sentence was wrong. */
++TEST(a_switch_that_renders_as_a_level_is_not_said_to_turn_thinking_off) {
++    Fixture f;
++    f.tmpl.efforts = { "\"low\"", "\"high\"", "\"max\"" };
++    f.tmpl.default_effort = "\"high\"";
++    f.tmpl.nothink_effort = "\"low\"";
++    f.srv->probe_reasoning_efforts();
++    for (const char* off : kOffSpellings) {
++        CHECK(has(prompt_of(f, off), "[reasoning_effort=\"low\"]"));
++        CHECK(!f.tmpl.last_opt.enable_thinking);
++    }
++    const std::string note = refused_effort(f);
++    CHECK(has(note, "do not turn thinking off"));
++    CHECK(has(note, "as 'low'"));
++
++    /* And one that does turn it off is still said to. */
++    f.tmpl.nothink_effort.clear();
++    f.srv->probe_reasoning_efforts();
++    CHECK(has(refused_effort(f), "'none' and 'minimal' turn thinking off"));
++}
++
+ /* --reasoning-effort-map: the deployment's word replaces the request's before the template sees
+  * it, in either spelling; a word mapped to "none" turns thinking off; a target the template
+  * refuses is found at startup. */

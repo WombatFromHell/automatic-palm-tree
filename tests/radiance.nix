@@ -202,6 +202,33 @@ in {
     };
   };
 
+  # The pinned patched tree must contain the recipes named by installCheckPhase;
+  # v2.13 upstream omitted the GGUF companion that v2.14 shipped.
+  testRadiancePinnedRecipes = {
+    expr = {
+      recipesPresent =
+        map
+        (f: builtins.pathExists "${s.pins.radiance}/data/recipes/${f}")
+        ["qwen4-35b-a3b-gguf.recipe" "qwen4-35b-a3b-df2.recipe"];
+      installCheckRecipes =
+        lib.hasInfix
+        "for f in qwen4-35b-a3b-gguf.recipe qwen4-35b-a3b-df2.recipe; do"
+        engine.drvAttrs.installCheckPhase;
+      recipeInstallRule = let
+        patch = builtins.readFile ../.tack/patches/radiance/radiance-2.13.0-qwen4-gguf-recipe.patch;
+      in
+        lib.hasInfix "diff --git a/CMakeLists.txt b/CMakeLists.txt" patch
+        && lib.hasInfix "install(DIRECTORY " patch
+        && lib.hasInfix "data/recipes" patch
+        && lib.hasInfix "*.recipe" patch;
+    };
+    expected = {
+      recipesPresent = [true true];
+      installCheckRecipes = true;
+      recipeInstallRule = true;
+    };
+  };
+
   # The router is the switch: without it there is no fragment, no keeper and no per-model unit.
   testRadianceWithoutRouterShipsNothingRouted = {
     expr = {
