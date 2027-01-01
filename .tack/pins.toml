@@ -134,9 +134,9 @@ type = "fetch"
 frozen = "2b58843114047c298284b21a738a7dcdf6317851"
 
 [inputs.pyroclast]
-url = "github:AlienTekOrigin/Pyroclast?rev=16de69f131511e5d229848cda6def053541f85ae"
+url = "github:AlienTekOrigin/Pyroclast?rev=32cef9d38b3d78e7bbb77783ee196fae00b11704"
 type = "fetch"
-frozen = "16de69f131511e5d229848cda6def053541f85ae"
+frozen = "32cef9d38b3d78e7bbb77783ee196fae00b11704"
 
 # hm-tmux builds tmux from this tree, so the pin is a source fetch, not a release asset:
 # fetch_mode = "build" keeps the download at build time, so evaluating a config never fetches.
