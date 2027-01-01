@@ -21,7 +21,7 @@
       runtimeInputs = [pkgs.systemd];
       text = ''
         inst="''${1:?the model name is the unit instance}"
-        unit="${unit}''${inst}.service"
+        unit="${lib.removeSuffix "@" unit}@''${inst}.service"
         if ! systemctl --user start "$unit"; then
           # Measured against the pinned binary: llama-swap keeps its child's output to itself, so
           # the refusal has to reach the journal itself to sit next to the 500 it explains.
@@ -49,7 +49,9 @@
     # router is on, and the fragment asserts that contract (tests/inference-router.nix).
     # Radiance passes absolute store paths instead -- its units are started by
     # llama-swap without relying on that PATH. `unit` is always explicit (the
-    # instance-free name; the "@" is this helper's, matching mkKeeper/mkServerUnit).
+    # instance-free name; the "@" is this helper's -- mkKeeper, this writer, and
+    # mkServerUnit all strip a trailing "@" and append their own, so a caller
+    # cannot ship one without the other or double it.
     keep ? "${name}-router-keep",
     systemctl ? "systemctl",
     unit,
@@ -70,7 +72,7 @@
           --port-default ${toString portDefault} \
           --keep ${lib.escapeShellArg keep} \
           --systemctl ${lib.escapeShellArg systemctl} \
-          --unit "${unit}@" \
+          --unit "${lib.removeSuffix "@" unit}@" \
           --ttl ${toString ttl} \
           --format ${lib.escapeShellArg format} \
           --extra-docs ${lib.escapeShellArg extraDocsText} \
@@ -96,7 +98,7 @@
     router,
     memlock ? true,
   }: {
-    "${unit}@" = {
+    "${lib.removeSuffix "@" unit}@" = {
       Unit = {
         Description = "${description} (%i)";
         # llama-swap does not run cmdStop on SIGTERM (verified against the pinned binary), so any

@@ -32,7 +32,7 @@
   routerKeep = inferenceRouter.mkKeeper {
     inherit pkgs;
     name = "radiance-router-keep";
-    unit = "radiance-server@";
+    unit = "radiance-server";
   };
 
   # Everything the writer needs from eval is baked into its text: the keeper, systemctl, the ttl, the
