@@ -199,7 +199,9 @@ load install-fixture
   INSTALL_FORCE=1 run run_install_in "$dir" --stage deploy methyl-nixos
   [ "$status" -eq 0 ]
   assert_call "nixos-install --flake .#methyl-nixos --root /mnt --no-root-passwd"
-  assert_call "--file modules/cache-registry.nix substituters"
+  # One eval now asks for both substituters and trustedPublicKeys, in one --apply.
+  assert_call "--file modules/cache-registry.nix --apply"
+  assert_call "r.substituters"
   # The way into the system is postdeploy's job: an install writes the closure and the boot loader,
   # and never a key file or a password.
   assert_no_call "^chown"

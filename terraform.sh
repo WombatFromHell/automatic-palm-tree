@@ -373,7 +373,7 @@ if [ -n "$recipe" ]; then
   [ -n "$root_part" ] || [ "$dry" = 1 ] || refuse "recipe entry $root_name resolves to no partition on $disk: the root has nowhere to live"
 fi
 
-before=$(table_checksum)
+before=$(table_checksum_of "$disk")
 before_entries=""
 [ -z "$recipe" ] || before_entries=$(printf '%s\n' "$table" | jq -c '.partitiontable.partitions')
 # The uuid a recipe declares belongs to the entry that declares it, so it is read by entry index
@@ -397,7 +397,7 @@ if [ -n "$recipe" ]; then
   after=$(sfdisk --json "$disk" 2>/dev/null) || refuse "cannot re-read the partition table on $disk after the run"
   [ "$(printf '%s\n' "$after" | jq -c ".partitiontable.partitions[:$(printf '%s\n' "$before_entries" | jq 'length')]")" = "$before_entries" ] ||
     refuse "the partition entries that already existed on $disk moved during the run, which is never allowed"
-elif [ "$(table_checksum)" != "$before" ]; then
+elif [ "$(table_checksum_of "$disk")" != "$before" ]; then
   printf 'terraform.sh: the partition table moved during the run, which must never happen\n' >&2
   exit 2
 fi

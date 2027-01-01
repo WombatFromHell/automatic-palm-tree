@@ -19,6 +19,13 @@ load install-fixture
   assert_no_call "nix eval"
 }
 
+@test "a second positional is refused, not silently overwriting the host" {
+  run run_install methyl methyl-nixos
+  [ "$status" -eq 2 ]
+  assert_out "extra argument methyl-nixos"
+  assert_no_call "nix eval"
+}
+
 # A comma list is one call running the stages in the order given, so a stage already run is never
 # prompted for again by a second invocation.
 @test "--stage takes a comma list and runs the stages in the order given" {

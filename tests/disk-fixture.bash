@@ -143,7 +143,15 @@ slice() {
 # `conv=sparse` would leave a foreign partition's data behind and break the byte-identity checks.
 adopt() { dd if="$disk_dir/$1.img$2" of="$disk_dir/$1.img" bs=512 seek="$3" count="$4" conv=notrunc status=none; }
 
-table_checksum() { dd if="$disk_dir/$1.img" bs=1M count=1 status=none | md5sum | cut -d' ' -f1; }
+# Shared with install.sh and terraform.sh via lib/confirm.sh. Sourced lazily on first use:
+# this file is loaded before setup() sets $repo, so a top-level source would miss it.
+table_checksum() {
+  if ! command -v table_checksum_of >/dev/null; then
+    # shellcheck source=lib/confirm.sh
+    . "${repo:-$PWD}/lib/confirm.sh"
+  fi
+  table_checksum_of "$disk_dir/$1.img"
+}
 
 # partitions <disk> — every partition as "node start size", straight from the drive. nodes and sync
 # are the same enumeration in opposite directions, and this runs once per test, so one sfdisk+jq

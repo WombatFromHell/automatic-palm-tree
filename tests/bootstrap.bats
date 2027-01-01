@@ -18,9 +18,8 @@ if [ "\$1 \$2" = "store info" ]; then
   printf 'Trusted: %s\n' "\$(cat $stubs/trusted)" >&2
   exit 0
 fi
-case "\$6" in
-  substituters) printf 'https://cache.example/x 1\n' ;;
-  trustedPublicKeys) printf 'cache.example:2\n' ;;
+case "\$*" in
+  *--apply*) printf 'https://cache.example/x 1\ncache.example:2\n' ;;
   *) exit 1 ;;
 esac
 EOF
@@ -130,11 +129,26 @@ EOF
   # The installer path only runs where Nix is genuinely absent; this box has a receipt.
   [ -f /nix/receipt.json ] && skip "/nix/receipt.json present — installer path cannot run here"
   rm "$stubs/nix"
-  printf '#!/usr/bin/env bash\necho "curl $*" >> "%s"\nprintf "#!/bin/sh\\nexit 0\\n"\n' "$calls" >"$stubs/curl"
-  chmod +x "$stubs/curl"
+  # The installer is pinned and checksum-verified, then run from a file: curl writes the script
+  # to -o, sha256sum is stubbed to accept it (the hash itself is checked against the published
+  # SHA256SUMS for 2.35.4, not in this suite), and the script logs its own argv.
+  stub curl <<EOF
+#!/usr/bin/env bash
+echo "curl \$*" >> "$calls"
+out=""
+while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2"; shift 2 ;; *) shift ;; esac; done
+printf '#!/bin/sh\\necho "installer \$*" >> "%s"\\nexit 0\\n' "$calls" > "\$out"
+EOF
+  stub sha256sum <<EOF
+#!/usr/bin/env bash
+echo "sha256sum \$*" >> "$calls"
+exit 0
+EOF
   run env PATH="$stubs:/usr/bin:/bin" bash "$repo/bootstrap.sh" --standalone --rebind=/mnt/data1/nix
   [ "$status" -eq 0 ]
-  assert_call "install ostree --enable-flakes --persistence /mnt/data1/nix"
+  assert_call "curl -sSfL https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer.sh -o"
+  assert_call "sha256sum -c -"
+  assert_call "installer install ostree --enable-flakes --persistence /mnt/data1/nix"
 }
 
 @test "a failing systemd-run still runs the rebuild, unwrapped" {
@@ -160,7 +174,9 @@ EOF
 @test "--install puts the profile nix actually installed on PATH before home-manager runs" {
   tmp="$(mktemp -d)"
   cp "$repo/bootstrap.sh" "$tmp/"
-  printf '{\n  inputs.home-manager.url = "github:nix-community/home-manager/release-25.05";\n}\n' >"$tmp/flake.nix"
+  mkdir -p "$tmp/lib" "$tmp/.tack"
+  cp "$repo/lib/confirm.sh" "$tmp/lib/"
+  printf '[inputs.home-manager]\nurl = "github:nix-community/home-manager/release-25.05"\n' >"$tmp/.tack/pins.toml"
   # Newer Nix installs into $XDG_STATE_HOME/nix/profile and symlinks ~/.nix-profile to it, so the
   # symlink is a pointer, not the directory home-manager was installed into.
   mkdir -p "$tmp/state/nix/profile/bin"
@@ -183,7 +199,9 @@ EOF
 @test "--install installs the Home Manager release the flake pins" {
   tmp="$(mktemp -d)"
   cp "$repo/bootstrap.sh" "$tmp/"
-  printf '{\n  inputs.home-manager.url = "github:nix-community/home-manager/release-25.05";\n}\n' >"$tmp/flake.nix"
+  mkdir -p "$tmp/lib" "$tmp/.tack"
+  cp "$repo/lib/confirm.sh" "$tmp/lib/"
+  printf '[inputs.home-manager]\nurl = "github:nix-community/home-manager/release-25.05"\n' >"$tmp/.tack/pins.toml"
   run env PATH="$stubs:$PATH" bash "$tmp/bootstrap.sh" --standalone --install
   [ "$status" -eq 0 ]
   assert_call "home-manager/archive/release-25.05.tar.gz"

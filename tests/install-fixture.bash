@@ -38,8 +38,9 @@ while [ \$# -gt 0 ]; do
 done
 case "\$args" in
   *ownsWholeDisk*)  printf '%s\n%s\n%s\n%s\n%s\n' "\$(cat "$stubs/owned")" "\$(cat "$stubs/root_device")" "\$(cat "$stubs/root_fs")" "\$(cat "$stubs/esp_device")" "\$(cat "$stubs/mount_paths")" ;;
-  *osUsernames*)    printf 'josh\n' ;;
+  *osUsernames*)    printf '%s\n' "\${OS_USERS-josh}" ;;
   *adminUsernames*) printf '%s\n' "\${ADMIN-josh}" ;;
+  *--apply*)        printf '%s\n%s\n' 'https://cache.example/x' 'cache.example:2' ;;
   *substituters*)   printf 'https://cache.example/x\n' ;;
   *trustedPublicKeys*) printf 'cache.example:2\n' ;;
   *) exit 1 ;;
@@ -63,11 +64,21 @@ esac
 EOF
 
   # The ISO's RAM budget is what decides whether zram is offered; /proc/meminfo is stubbed so the
-  # branch does not depend on how much the test machine happens to have free.
+  # branch does not depend on how much the test machine happens to have free. install.sh's
+  # passwd/shadow lookups use awk for exact field matching, so other invocations pass through
+  # to the real awk rather than answering with the meminfo number.
+  awk_real=$(command -v awk)
   stub awk <<EOF
 #!/usr/bin/env bash
 echo "awk \$*" >> "$calls"
-printf '%s\n' "\${MEM_AVAIL:-3145728}"
+case "\$*" in
+  *MemAvailable*) printf '%s\n' "\${MEM_AVAIL:-3145728}" ;;
+  *)
+    # The passwd/shadow lookups read $root/etc/*, which lives in the stub tree, not on /mnt.
+    args=()
+    for a in "\$@"; do case "\$a" in /mnt*) args+=("$stubs/root\$a") ;; *) args+=("\$a") ;; esac; done
+    exec "$awk_real" "\${args[@]}" ;;
+esac
 EOF
 
   # dd is what reads the partition table, so the stub is where a mid-run change can be faked.

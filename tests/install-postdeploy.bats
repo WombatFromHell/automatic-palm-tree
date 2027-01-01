@@ -124,3 +124,25 @@ load install-fixture
   assert_no_out "no password for"
   assert_call "^reboot"
 }
+
+# A username's `.` is a regex metacharacter, not a literal dot: `jo.sh` must not match `joXsh`.
+@test "reboot guard does not credit a metachar username with another account's password" {
+  dir=$(recipe_repo methyl-nixos "$(uuid_recipe)")
+  printf 'root:hash::\njoXsh:hash::\njo.sh:!::\n' >"$stubs/root/mnt/etc/shadow"
+  ADMIN='jo.sh' INSTALL_FORCE=1 run run_install_in "$dir" --stage reboot methyl-nixos
+  [ "$status" -eq 2 ]
+  assert_out "no password for jo.sh"
+  assert_no_call "^reboot"
+}
+
+@test "postdeploy reads the metachar username's own passwd entry, not a lookalike's" {
+  printf '1\n' >"$stubs/mounted"
+  mkdir -p "$stubs/home/.ssh"
+  printf 'ssh-ed25519 AAAAtest josh@laptop\n' >"$stubs/home/.ssh/authorized_keys"
+  printf 'joXsh:x:9999:999::/home/joXsh:/run/current-system/sw/bin/fish\njo.sh:x:1000:100::/home/jo.sh:/run/current-system/sw/bin/fish\n' >"$stubs/root/mnt/etc/passwd"
+  dir=$(recipe_repo methyl-nixos "$(owned_recipe)")
+  OS_USERS='jo.sh' INSTALL_FORCE=1 run run_install_in "$dir" --stage postdeploy methyl-nixos
+  [ "$status" -eq 0 ]
+  assert_call "^chown -R 1000:100"
+  assert_no_call "^chown -R 9999:999"
+}

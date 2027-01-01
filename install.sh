@@ -66,7 +66,14 @@ while [ $# -gt 0 ]; do
     usage >&2
     exit 2
     ;;
-  *) host="$1" ;;
+  *)
+    if [ -n "$host" ]; then
+      printf 'install.sh: extra argument %s\n' "$1" >&2
+      usage >&2
+      exit 2
+    fi
+    host="$1"
+    ;;
   esac
   shift
 done
@@ -100,11 +107,10 @@ if [ "${#stages[@]}" = 0 ]; then
 fi
 
 # Same wrap bootstrap.sh uses: the build is what spills memory, so that is what gets capped.
-# Same wrap bootstrap.sh uses: the build is what spills memory, so that is what gets capped. No
-# --unit: systemd names each transient scope, and a name we reuse is refused outright.
-scope_base=(systemd-run --user --scope -q --expand-environment=no -p MemoryHigh=2600M
-  -p MemoryMax=3072M -p MemorySwapMax=1024M)
-if ! systemd-run --user --scope -q --expand-environment=no true >/dev/null 2>&1; then
+# No --unit: systemd names each transient scope, and a name we reuse is refused outright.
+# The caps and the probe are shared with bootstrap.sh via lib/confirm.sh.
+scope_base=(systemd-run --user --scope -q --expand-environment=no "${mem_caps[@]}")
+if ! memory_scope_probe; then
   scope_base=()
 fi
 
@@ -124,11 +130,6 @@ admins() {
   scoped nix eval --store "$scratch" --impure --raw "$(attr).flakeHost.adminUsernames" \
     --apply 'xs: builtins.concatStringsSep " " xs' 2>/dev/null || true
 }
-
-# What the drive looks like right now. Only the first megabyte: the partition table lives there, and
-# a partition that starts at sector 2048 starts exactly where that window ends, so formatting one is
-# not a table change (ADR-b77ec913151f).
-table_checksum() { dd if="$device" bs=1M count=1 status=none | md5sum | cut -d' ' -f1; }
 
 # The precondition deploy needs: a store on the target disk, not in the ISO's RAM. Where the host
 # declares /nix as a mount, terraform.sh mounts @nix there and the store lands in that subvolume.
@@ -301,14 +302,14 @@ add_zram() {
 
 prepare() {
   resolve
-  before=$(table_checksum)
+  before=$(table_checksum_of "$device")
   if [ "$owned" = "true" ]; then
     say "$host: drive $device owned, layout from $recipe_file, mounts under $root"
   else
     say "$host: drive $device shared, partitions adopted, mounts under $root"
   fi
   add_zram
-  after=$(table_checksum)
+  after=$(table_checksum_of "$device")
   if [ "$before" != "$after" ]; then
     say "prepare changed the partition table ($before -> $after) — that must never happen"
     exit 2
@@ -433,10 +434,13 @@ deploy() {
   confirm "install $host onto $root: the closure builds into $root/nix/store and the boot loader is written"
   # nixos-install only trusts `auto?trusted=1`, which trusts caches the client already knows. The
   # registry caches have to reach the build as client options, so they go through NIX_CONFIG.
-  urls=$(nix eval --store "$scratch" --impure --raw --file modules/cache-registry.nix substituters)
+  # One eval for both: the registry answers substituters and trustedPublicKeys as two lines.
+  cache_eval=$(nix eval --store "$scratch" --impure --raw --file modules/cache-registry.nix \
+    --apply 'r: r.substituters + "\n" + r.trustedPublicKeys')
+  urls=$(printf '%s\n' "$cache_eval" | sed -n 1p)
+  keys=$(printf '%s\n' "$cache_eval" | sed -n 2p)
   # The build that nixos-install is about to start is the thing that overflows the ISO's RAM.
   add_zram
-  keys=$(nix eval --store "$scratch" --impure --raw --file modules/cache-registry.nix trustedPublicKeys)
   export NIX_CONFIG="experimental-features = nix-command flakes
 extra-substituters = $urls
 extra-trusted-public-keys = $keys"
@@ -472,7 +476,9 @@ postdeploy() {
     # checked before any key is written, so a bad name leaves the tree untouched.
     owners=()
     for u in $users; do
-      owner=$(grep "^$u:" "$root/etc/passwd" | cut -d: -f3,4 || true)
+      # Exact field match: a username's `.` is a literal dot, not a regex wildcard for
+      # whatever account happens to sit before the real one.
+      owner=$(awk -F: -v u="$u" '$1 == u {print $3 ":" $4}' "$root/etc/passwd")
       if [ -z "$owner" ]; then
         say "postdeploy refused: $u is declared by $host but has no account in $root/etc/passwd"
         exit 2
@@ -541,7 +547,9 @@ postdeploy() {
 # A password exists when the installed system's shadow has a real hash for the account: field 2 is
 # neither empty nor the '!'/'*' placeholders nixos-install leaves behind.
 has_password() {
-  grep -qE "^$1:[^!*:]+:" "$root/etc/shadow"
+  # Exact field match, as in the passwd lookup above: field 2 is a real hash only when it is
+  # neither empty nor a '!'/'*' placeholder, and the username is compared literally.
+  awk -F: -v u="$1" '$1 == u && $2 !~ /^[!*]/ && $2 != "" {found = 1} END {exit !found}' "$root/etc/shadow"
 }
 
 reboot_stage() {

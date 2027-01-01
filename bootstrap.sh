@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+# shellcheck source=lib/confirm.sh
+. lib/confirm.sh
 
 # Usage: bootstrap.sh <host>                  NixOS: nixos-rebuild boot
 #        bootstrap.sh <host>                  NixOS box: nixos-rebuild boot (activates home too)
@@ -55,7 +57,18 @@ if [ -n "$standalone" ] && ! command -v nix >/dev/null; then
   # --persistence replaces /var/home/nix outright; nothing is ever created there.
   plan=(install ostree --enable-flakes)
   [ -z "$rebind" ] || plan+=(--persistence "$rebind_src")
-  curl -sSfL https://artifacts.nixos.org/nix-installer | sh -s -- "${plan[@]}"
+  # Pinned to a release, not the moving artifacts.nixos.org redirect, and verified against the
+  # SHA256SUMS hash published for that release before it runs. Downloaded to a file, never piped
+  # into sh: the installer is code, and a pipe hides what it was.
+  installer_url="https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer.sh"
+  installer_sha256="750f7e1f708c8dea5b7d8cdfddd9dc08f5ccabca257a50f98aa55d3f4cb0eb76"
+  installer="$(mktemp)"
+  trap 'rm -f "$installer"' EXIT
+  curl -sSfL "$installer_url" -o "$installer"
+  printf '%s  %s\n' "$installer_sha256" "$installer" | sha256sum -c - >/dev/null
+  sh "$installer" "${plan[@]}"
+  rm -f "$installer"
+  trap - EXIT
   export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 fi
 
@@ -91,9 +104,10 @@ if [ -n "$standalone" ] && ! trusted; then
 fi
 
 if [ -n "$install" ]; then
-  # The release is the flake's own input, so a bump cannot leave a CLI from the old branch here.
-  hm_ref="$(grep -o 'home-manager/release-[0-9.]*' flake.nix | cut -d/ -f2)"
-  [ -n "$hm_ref" ] || die "flake.nix pins no home-manager release to install from"
+  # The release is pins.toml's own input (flake.nix carries no home-manager string), so a bump
+  # cannot leave a CLI from the old branch here.
+  hm_ref="$(grep -o 'home-manager/release-[0-9.]*' .tack/pins.toml | cut -d/ -f2)"
+  [ -n "$hm_ref" ] || die ".tack/pins.toml pins no home-manager release to install from"
   nix-channel --add "https://github.com/nix-community/home-manager/archive/$hm_ref.tar.gz" home-manager
   nix-channel --update
   nix-shell '<home-manager>' -A install
@@ -127,18 +141,20 @@ command -v "$tool" >/dev/null || die "$tool is not on PATH"
 [ "$tool" != home-manager ] || trusted || die "the nix daemon did not grant trust to $(id -un) (nix store info failed or said Trusted: 0) -- run bootstrap.sh --standalone once"
 
 f=modules/cache-registry.nix
-urls="$(nix eval --impure --raw --file "$f" substituters)"
-keys="$(nix eval --impure --raw --file "$f" trustedPublicKeys)"
+# One eval for both: the registry answers substituters and trustedPublicKeys as two lines.
+cache_eval="$(nix eval --impure --raw --file "$f" --apply 'r: r.substituters + "\n" + r.trustedPublicKeys')"
+urls="$(printf '%s\n' "$cache_eval" | sed -n 1p)"
+keys="$(printf '%s\n' "$cache_eval" | sed -n 2p)"
 cache=(--option extra-substituters "$urls" --option extra-trusted-public-keys "$keys")
 
-# A host eval is ~2.3GB of anonymous RAM in the client (DESIGN.md, "Build RAM"). MemoryHigh
-# throttles first, MemoryMax kills, MemorySwapMax bounds any spill; the build itself runs in the
-# nix-daemon outside this scope. The pid in the unit name avoids "already loaded" after an OOM.
-# A socket can exist with no user systemd behind it, so probe instead of assuming.
+# A host eval is ~2.3GB of anonymous RAM in the client (DESIGN.md, "Build RAM"). The caps are
+# shared with install.sh via lib/confirm.sh; the build itself runs in the nix-daemon outside this
+# scope. The pid in the unit name avoids "already loaded" after an OOM. A socket can exist with no
+# user systemd behind it, so probe instead of assuming.
 scope=()
-if systemd-run --user --scope -q --expand-environment=no --unit="flakeroot-probe-$$.scope" true >/dev/null 2>&1; then
+if memory_scope_probe; then
   scope=(systemd-run --user --scope -q --expand-environment=no --unit="flakeroot-rebuild-$$.scope"
-    -p MemoryHigh=2600M -p MemoryMax=3072M -p MemorySwapMax=1024M)
+    "${mem_caps[@]}")
 fi
 
 exec "${scope[@]}" "${cmd[@]}" -L -v "${cache[@]}"

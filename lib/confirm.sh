@@ -36,3 +36,16 @@ run() {
   fi
   "$@"
 }
+
+# The first megabyte of a drive only: the partition table lives there, and a partition that
+# starts at sector 2048 begins exactly where that window ends, so formatting one is not a
+# table change (ADR-b77ec913151f). install.sh and terraform.sh (via lib/drive-table.sh) both
+# prove nothing existing moved with this, so there is one copy: <path> is the drive.
+table_checksum_of() { dd if="$1" bs=1M count=1 status=none | md5sum | cut -d' ' -f1; }
+
+# The memory caps both scripts put on the build scope: MemoryHigh throttles first, MemoryMax
+# kills, MemorySwapMax bounds any spill. Each caller keeps its own exec form (install.sh's
+# scoped() vs bootstrap.sh's --unit); only the caps and the probe are shared.
+# shellcheck disable=SC2034  # consumed by install.sh and bootstrap.sh, which source this file
+mem_caps=(-p MemoryHigh=2600M -p MemoryMax=3072M -p MemorySwapMax=1024M)
+memory_scope_probe() { systemd-run --user --scope -q --expand-environment=no true >/dev/null 2>&1; }

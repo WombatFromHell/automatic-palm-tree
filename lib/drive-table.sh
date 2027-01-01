@@ -87,10 +87,6 @@ human_size() {
   printf '%d\n' "$bytes"
 }
 
-# Only the first megabyte: a mkfs writes at the partition's own offset, and a partition that starts
-# at sector 2048 begins exactly there, so widening the window would fail a run that touched nothing.
-table_checksum() { dd if="$disk" bs=1M count=1 status=none | md5sum | cut -d' ' -f1; }
-
 # 1MiB is the alignment every partition is laid out to, and the last 1MiB of a drive is the backup
 # partition table, so it is never usable space.
 align=2048
