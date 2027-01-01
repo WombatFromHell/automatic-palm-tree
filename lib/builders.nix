@@ -114,8 +114,7 @@
     inherit (host) pkgs;
     v =
       if builtins.isFunction mod
-      then
-        mod (inputArgs // { inherit lib config pkgs; })
+      then mod (inputArgs // {inherit lib config pkgs;})
       else mod;
     cfg = v.config or v;
   in
