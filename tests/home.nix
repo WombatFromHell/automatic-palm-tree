@@ -38,7 +38,7 @@ let
   # The router prunes stale fragments at activation, so two fixtures list the same backend with
   # its router on and off: the allowlist is the only thing that differs between them.
   routed = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-valinor"] {valinor.router.enable = true;});
-  unrouted = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-valinor"] {});
+  unrouted = s.hmCfg (s.fixtureHost false ["hm-llamaswap" "hm-valinor"] {valinor.router.enable = false;});
   # hm-ank is the pinned release binary, handed straight to home.packages: it is a CLI, so there
   # is no wrap to look for. Identity is name + version, never outPath —
   # forcing that would download the asset behind the pin, exactly as the yazi check below.

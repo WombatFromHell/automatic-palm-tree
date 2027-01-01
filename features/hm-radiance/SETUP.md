@@ -53,7 +53,7 @@ systemctl --user start radiance-server@<name>.service   # or just call the route
 curl -s http://127.0.0.1:9935/health
 ```
 
-With `features.radiance.router.enable`, llama-swap owns loading and unloading instead: the fragment
+With routing on (the default; set `features.radiance.router.enable = false` to opt out), llama-swap owns loading and unloading instead: the fragment
 `~/.config/llama-swap/radiance.yaml` names `<name>` with `cmd = radiance-router-keep <name>`,
 `proxy = http://host:port` from that document, and `ttl` (default 300s) after which the router stops
 the unit. A capabilities-only edit never rewrites the fragment, so a served model is not reloaded by

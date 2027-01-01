@@ -302,7 +302,9 @@ let
   # The router is the switch: without it there is no unit, no keeper and no fragment writer,
   # but the engine package still ships. `engineName` is the package name (valinor, pyroclast).
   backendWithoutRouterTest = feature: engineName: let
-    c = hmCfg (fixtureHost false ["hm-${feature}"] {${feature} = {};});
+    # Opted out explicitly: router.enable defaults true, so a bare listing
+    # without hm-llamaswap would hit the mkRouterConfig assertion instead.
+    c = hmCfg (fixtureHost false ["hm-${feature}"] {${feature} = {router.enable = false;};});
   in {
     expr = {
       hasEngine = hasPkg c.home.packages engineName;
@@ -311,6 +313,32 @@ let
     expected = {
       hasEngine = true;
       hasUnit = true;
+    };
+  };
+
+  # The opt-out default: listing the backend with hm-llamaswap and saying
+  # nothing routes it -- router.enable defaults true, so the unit ships.
+  backendRouterDefaultTest = feature: let
+    c = hmCfg (fixtureHost false ["hm-${feature}" "hm-llamaswap"] {${feature} = {};});
+  in {
+    expr = {
+      routerEnable = c.features.${feature}.router.enable;
+      hasUnit = builtins.hasAttr "${feature}-server@" c.systemd.user.services;
+    };
+    expected = {
+      routerEnable = true;
+      hasUnit = true;
+    };
+  };
+
+  # The enforcement behind the opt-out default: a bare listing (router.enable
+  # defaults true) without hm-llamaswap is a config error, not a silently
+  # unrouted model -- mkRouterConfig's assertion names the missing feature.
+  backendRouterNeedsRouterTest = feature: {
+    expr = (hmCfg (fixtureHost false ["hm-${feature}"] {${feature} = {};})).systemd.user.services;
+    expectedError = {
+      type = "ThrownError";
+      msg = "needs \"hm-llamaswap\"";
     };
   };
 
@@ -334,7 +362,7 @@ let
     then "OK ${name} (${toString (builtins.length checks)} checks)"
     else throw "${name}: FAILED ${lib.concatStringsSep ", " failed}";
 in {
-  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg pkgOf textOf execOf backendUnitTest backendEnvTest backendWrapperTest backendFragmentTest backendWithoutRouterTest ck suite fs featurePackage unstablePackage rawFeaturePkgs graphics;
+  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg pkgOf textOf execOf backendUnitTest backendEnvTest backendWrapperTest backendFragmentTest backendWithoutRouterTest backendRouterDefaultTest backendRouterNeedsRouterTest ck suite fs featurePackage unstablePackage rawFeaturePkgs graphics;
   hosts = hostsAt root;
   pkgs = pkgsSet;
 }

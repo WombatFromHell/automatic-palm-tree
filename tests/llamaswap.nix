@@ -86,14 +86,16 @@ in {
 
   # hm-llamaswap is the switch: a host that does not list it ships no router, no llama-swap,
   # and no handoff or unload tool.
-  testInactiveRouterShipsNoUnitAndNoPackage = {
+  testInactiveRouterShipsNoUnitAndNoPackage = let
+    c = s.hmCfg (s.fixtureHost false ["hm-valinor"] {valinor.router.enable = false;});
+  in {
     expr =
-      (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).systemd.user.services.llama-swap
+      c.systemd.user.services.llama-swap
       or null
       == null
-      && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).home.packages "llama-swap"
-      && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).home.packages "llama-handoff"
-      && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).home.packages "llama-swap-unload";
+      && !s.hasPkg c.home.packages "llama-swap"
+      && !s.hasPkg c.home.packages "llama-handoff"
+      && !s.hasPkg c.home.packages "llama-swap-unload";
     expected = true;
   };
   # globalTTL is 0, so VRAM is only reclaimed on demand: the router host ships both helpers.

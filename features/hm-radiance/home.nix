@@ -56,7 +56,9 @@
         llama-swap in front of radiance, which loads a model on request and unloads it when idle.
         Needs "hm-llamaswap" in the host's feature list: radiance contributes models to that
         router, it does not own a listener.
-      '';
+        On by default: listing both this feature and "hm-llamaswap" implies routing;
+        set false to ship the engine without a router.
+      '' // { default = true; };
 
       ttl =
         optLib.intOpt ''

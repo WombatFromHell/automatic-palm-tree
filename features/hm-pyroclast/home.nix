@@ -78,7 +78,9 @@
         llama-swap in front of pyroclast, which loads the model on request and unloads it when
         idle. Needs "hm-llamaswap" in the host's feature list: pyroclast contributes its model to
         that router, it does not own a listener.
-      '';
+        On by default: listing both this feature and "hm-llamaswap" implies routing;
+        set false to ship the engine without a router.
+      '' // { default = true; };
 
       ttl =
         optLib.intOpt ''

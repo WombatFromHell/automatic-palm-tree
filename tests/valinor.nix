@@ -103,4 +103,6 @@ in {
 
   # The router is the switch: without it there is no unit, no keeper and no fragment writer.
   testValinorWithoutRouterShipsNothingRouted = s.backendWithoutRouterTest "valinor" "valinor";
+  testValinorRouterDefaultsOn = s.backendRouterDefaultTest "valinor";
+  testValinorRouterNeedsRouter = s.backendRouterNeedsRouterTest "valinor";
 }

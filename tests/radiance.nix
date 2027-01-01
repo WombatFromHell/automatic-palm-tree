@@ -213,15 +213,39 @@ in {
   # The router is the switch: without it there is no fragment, no keeper and no per-model unit.
   testRadianceWithoutRouterShipsNothingRouted = {
     expr = {
-      hasEngine = s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-radiance"] {})).home.packages "radiance";
+      hasEngine = s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-radiance"] {radiance.router.enable = false;})).home.packages "radiance";
       hasUnit = let
-        c = s.hmCfg (s.fixtureHost false ["hm-radiance"] {});
+        c = s.hmCfg (s.fixtureHost false ["hm-radiance"] {radiance.router.enable = false;});
       in
         builtins.attrNames c.systemd.user.services == [];
     };
     expected = {
       hasEngine = true;
       hasUnit = true;
+    };
+  };
+
+  # The opt-out default: listing radiance with hm-llamaswap and saying nothing routes it.
+  testRadianceRouterDefaultsOn = {
+    expr = let
+      c = s.hmCfg (s.fixtureHost false ["hm-radiance" "hm-llamaswap"] {});
+    in {
+      routerEnable = c.features.radiance.router.enable;
+      hasUnit = builtins.hasAttr "radiance-server@" c.systemd.user.services;
+    };
+    expected = {
+      routerEnable = true;
+      hasUnit = true;
+    };
+  };
+
+  # The enforcement behind the opt-out default: a bare radiance listing
+  # (router.enable defaults true) without hm-llamaswap is a config error.
+  testRadianceRouterNeedsRouter = {
+    expr = (s.hmCfg (s.fixtureHost false ["hm-radiance"] {})).systemd.user.services;
+    expectedError = {
+      type = "ThrownError";
+      msg = "needs \"hm-llamaswap\"";
     };
   };
 

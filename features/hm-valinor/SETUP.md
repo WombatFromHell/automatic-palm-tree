@@ -7,7 +7,7 @@ A prebuilt llama.cpp-based inference engine with HIP GPU support, shipped as a r
 
 The module follows the hm-strata/hm-pyroclast pattern: one model per routed document
 (`~/.config/valinor/<name>.yaml`; `.json` is a backup), a systemd unit per document, and llama-swap router support
-behind `features.valinor.router.enable = true;`.
+behind `features.valinor.router.enable` (on by default; set false to opt out).
 
 ## Pin requirements
 
@@ -66,7 +66,7 @@ time. The unit also carries VALINOR_RPATH as a belt-and-suspenders fallback.
 
 ## Router support
 
-With `features.valinor.router.enable = true;` and `hm-llamaswap` in the host's feature list:
+With `hm-llamaswap` in the host's feature list (`features.valinor.router.enable` defaults on; set it to false to opt out):
 
 - A fragment writer renders `~/.config/valinor/*.yaml` and `*.json` into the llama-swap store as
   idiomatic YAML. A stem present as both is rejected; a document with no usable `model` is logged

@@ -106,4 +106,6 @@ in {
 
   # The router is the switch: without it there is no unit, no keeper and no fragment writer.
   testPyroclastWithoutRouterShipsNothingRouted = s.backendWithoutRouterTest "pyroclast" "pyroclast";
+  testPyroclastRouterDefaultsOn = s.backendRouterDefaultTest "pyroclast";
+  testPyroclastRouterNeedsRouter = s.backendRouterNeedsRouterTest "pyroclast";
 }
