@@ -262,4 +262,38 @@
       }
     ];
   };
+
+  # The repo-format router a backend contributes with: keeper, fragment
+  # writer, and config tail all derived from the feature name, so the
+  # callers differ in one argument. Radiance stays on mkRouterConfig --
+  # its format, extraDocs and absolute paths are radiance-only.
+  mkRepoRouter = {lib, config, pkgs, inferenceRouter, name}: let
+    cfg = config.features.${name};
+    router = config.features.llamaswap;
+    routerKeep = inferenceRouter.mkKeeper {
+      inherit pkgs;
+      name = "${name}-router-keep";
+      unit = "${name}-server";
+    };
+    fragmentWriter = inferenceRouter.mkFragmentWriter {
+      inherit pkgs name;
+      inherit (router) fragmentDir;
+      portDefault = cfg.serverPort;
+      extraArgs = cfg.extraServeArgs;
+      ttl = cfg.router.ttl;
+      inherit (cfg) maxTokens;
+      unit = "${name}-server";
+    };
+  in
+    inferenceRouter.mkRouterConfig {
+      inherit name router routerKeep fragmentWriter;
+      enable = cfg.router.enable;
+      refreshDescription = "Render ${name}'s llama-swap fragment";
+      watchDescription = "Watch ${name}'s config dir for new models";
+      watchDir = "%h/.config/${name}";
+      assertionMessage = ''
+        features.${name}.router.enable needs "hm-llamaswap" in the host's feature list:
+        ${name} contributes its model to the router, and nothing renders it without hm-llamaswap.
+      '';
+    };
 }

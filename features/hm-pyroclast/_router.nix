@@ -18,35 +18,6 @@
   pkgs,
   inferenceRouter,
   ...
-}: let
-  cfg = config.features.pyroclast;
-  router = config.features.llamaswap;
-  routerKeep = inferenceRouter.mkKeeper {
-    inherit pkgs;
-    name = "pyroclast-router-keep";
-    unit = "pyroclast-server@";
-  };
-  fragmentWriter = inferenceRouter.mkFragmentWriter {
-    inherit pkgs;
-    name = "pyroclast";
-    inherit (router) fragmentDir;
-    portDefault = cfg.serverPort;
-    extraArgs = cfg.extraServeArgs;
-    ttl = cfg.router.ttl;
-    inherit (cfg) maxTokens;
-    unit = "pyroclast-server";
-  };
-in {
-  config = inferenceRouter.mkRouterConfig {
-    name = "pyroclast";
-    enable = cfg.router.enable;
-    inherit router routerKeep fragmentWriter;
-    refreshDescription = "Render pyroclast's llama-swap fragment";
-    watchDescription = "Watch pyroclast's config dir for new models";
-    watchDir = "%h/.config/pyroclast";
-    assertionMessage = ''
-      features.pyroclast.router.enable needs "hm-llamaswap" in the host's feature list:
-      pyroclast contributes its model to the router, and nothing renders it without hm-llamaswap.
-    '';
-  };
+}: {
+  config = inferenceRouter.mkRepoRouter {inherit lib config pkgs inferenceRouter; name = "pyroclast";};
 }

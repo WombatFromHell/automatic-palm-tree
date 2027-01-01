@@ -18,35 +18,6 @@
   pkgs,
   inferenceRouter,
   ...
-}: let
-  cfg = config.features.valinor;
-  router = config.features.llamaswap;
-  routerKeep = inferenceRouter.mkKeeper {
-    inherit pkgs;
-    name = "valinor-router-keep";
-    unit = "valinor-server@";
-  };
-  fragmentWriter = inferenceRouter.mkFragmentWriter {
-    inherit pkgs;
-    name = "valinor";
-    inherit (router) fragmentDir;
-    portDefault = cfg.serverPort;
-    extraArgs = cfg.extraServeArgs;
-    ttl = cfg.router.ttl;
-    inherit (cfg) maxTokens;
-    unit = "valinor-server";
-  };
-in {
-  config = inferenceRouter.mkRouterConfig {
-    name = "valinor";
-    enable = cfg.router.enable;
-    inherit router routerKeep fragmentWriter;
-    refreshDescription = "Render valinor's llama-swap fragment";
-    watchDescription = "Watch valinor's config dir for new models";
-    watchDir = "%h/.config/valinor";
-    assertionMessage = ''
-      features.valinor.router.enable needs "hm-llamaswap" in the host's feature list:
-      valinor contributes its model to the router, and nothing renders it without hm-llamaswap.
-    '';
-  };
+}: {
+  config = inferenceRouter.mkRepoRouter {inherit lib config pkgs inferenceRouter; name = "valinor";};
 }
