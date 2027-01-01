@@ -17,13 +17,11 @@ let
       extraServeArgs = ["--bind" "0.0.0.0"];
     };
   });
-  pkgOf = name: cfg:
-    lib.findFirst (p: s.pkgName p == name) (throw "no ${name} package") cfg.home.packages;
 in
   pkgs.runCommand "inference-runtime-check" {
     nativeBuildInputs = [
-      (pkgOf "valinor-server" valinorCfg)
-      (pkgOf "pyroclast-server" pyroclastCfg)
+      (s.pkgOf "valinor-server" valinorCfg)
+      (s.pkgOf "pyroclast-server" pyroclastCfg)
       pkgs.diffutils
     ];
   } ''

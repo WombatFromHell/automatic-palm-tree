@@ -11,26 +11,43 @@ let
   cfg = s.hmCfg (s.fixtureHost false ["hm-llamaswap"] {});
 
   unit = cfg.systemd.user.services.llama-swap;
-  # home-manager's systemd options give ExecStart as a one-element list of the argument string.
-  execOf = u: builtins.head u.Service.ExecStart;
-  tokens = lib.strings.splitString " " (execOf unit);
+  tokens = lib.strings.splitString " " (s.execOf unit);
   tokenWith = prefix: lib.findFirst (t: lib.hasPrefix prefix t) "" tokens;
 
   rendered = builtins.fromJSON cfg.features.llamaswap.evalConfigText;
   handoffText = s.textOf "llama-handoff" cfg;
   unloadText = s.textOf "llama-swap-unload" cfg;
+
+  # The text both helpers must carry: each stops every active *-server@*.service
+  # instance and llama-swap.service, sleeps 5, unmasks the enumerated units, and
+  # restores by trap. Every stop is bounded, a survivor is SIGKILLed cgroup-wide
+  # (a frozen consumer must not wedge the window), and the unmask is the
+  # precondition for a masked unit returning on the BindsTo restart. The gawk
+  # check is splitString + elem, not hasInfix: Nix refuses a store path in a
+  # regex pattern. Each predicate takes the helper's text.
+  toolPredicates = [
+    (t: lib.elem "${s.pkgs.gawk}/bin" (lib.splitString ":" t))
+    (t: lib.hasInfix "-server@[^ ]*\\.service" t)
+    (t: lib.hasInfix "stop_unit llama-swap.service" t)
+    (t: lib.hasInfix "sleep 5" t)
+    (t: lib.hasInfix "systemctl --user restart llama-swap.service" t)
+    (t: lib.hasInfix "systemctl --user unmask \"$unit\"" t)
+    (t: lib.hasInfix "trap restore EXIT" t)
+    (t: lib.hasInfix "timeout 25 systemctl --user stop" t)
+    (t: lib.hasInfix "--kill-who=all" t)
+  ];
 in {
   # One unit, on the router's own port, reading the eval config plus every backend's fragment dir.
   testRouterUnitMergesTheEvalConfigWithTheFragmentDir = {
     expr =
-      lib.hasInfix "/bin/llama-swap-router" (execOf unit)
+      lib.hasInfix "/bin/llama-swap-router" (s.execOf unit)
       && builtins.head tokens == "${cfg.features.llamaswap.routerShim.outPath}/bin/llama-swap-router"
       && lib.hasInfix "-config=/nix/store/" (tokenWith "-config=")
       && tokenWith "-config-dir=" == "-config-dir=%h/.config/llama-swap"
       # The listen address is the option pair, not a second literal: a default change
       # moves the unit with the options, and this catches a unit that ignores them.
       && tokenWith "-listen=" == "-listen=${cfg.features.llamaswap.bindAddress}:${toString cfg.features.llamaswap.port}"
-      && lib.hasInfix "-watch-config" (execOf unit)
+      && lib.hasInfix "-watch-config" (s.execOf unit)
       && lib.hasInfix "mkdir -p %h/.config/llama-swap" (toString unit.Service.ExecStartPre)
       && unit.Service.Restart == "always"
       && unit.Install.WantedBy == ["default.target"];
@@ -83,18 +100,10 @@ in {
   # Each stops every active *-server@*.service instance and llama-swap.service, sleeps 5,
   # and restores by trap. handoff runs a command; unload does not.
   testRouterHostShipsTheHandoffTool = {
+    # Handoff-only: a unit that still will not stop refuses the command rather
+    # than running against held VRAM, and it runs the caller's command.
     expr =
-      lib.hasInfix "-server@[^ ]*\\.service" handoffText
-      && lib.hasInfix "stop_unit llama-swap.service" handoffText
-      && lib.hasInfix "sleep 5" handoffText
-      && lib.hasInfix "systemctl --user unmask \"$unit\"" handoffText
-      && lib.hasInfix "systemctl --user restart llama-swap.service" handoffText
-      && lib.hasInfix "trap restore EXIT" handoffText
-      # A frozen consumer must not wedge the window: every stop is bounded, a
-      # survivor is SIGKILLed cgroup-wide, and a unit that still will not stop
-      # refuses the command rather than running against held VRAM.
-      && lib.hasInfix "timeout 25 systemctl --user stop" handoffText
-      && lib.hasInfix "--kill-who=all" handoffText
+      builtins.all (p: p handoffText) toolPredicates
       && lib.hasInfix "[ \"$stop_failed\" -eq 0 ]" handoffText
       && lib.hasInfix "\"$@\"" handoffText;
     expected = true;
@@ -103,14 +112,7 @@ in {
   testRouterHostShipsTheUnloadTool = {
     expr =
       s.hasPkg cfg.home.packages "llama-swap-unload"
-      && lib.hasInfix "-server@[^ ]*\\.service" unloadText
-      && lib.hasInfix "stop_unit llama-swap.service" unloadText
-      && lib.hasInfix "sleep 5" unloadText
-      && lib.hasInfix "systemctl --user unmask \"$unit\"" unloadText
-      && lib.hasInfix "systemctl --user restart llama-swap.service" unloadText
-      && lib.hasInfix "trap restore EXIT" unloadText
-      && lib.hasInfix "timeout 25 systemctl --user stop" unloadText
-      && lib.hasInfix "--kill-who=all" unloadText
+      && builtins.all (p: p unloadText) toolPredicates
       && !lib.hasInfix "\"$@\"" unloadText;
     expected = true;
   };

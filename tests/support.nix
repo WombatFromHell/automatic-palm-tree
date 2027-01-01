@@ -216,6 +216,8 @@ let
   pkgOf = name: c:
     lib.findFirst (p: pkgName p == name) (throw "no ${name} package") c.home.packages;
   textOf = name: c: builtins.readFile (lib.getExe (pkgOf name c));
+  # The first ExecStart of a unit: home-manager gives it as a one-element list.
+  execOf = u: builtins.head u.Service.ExecStart;
 
   # The shared shape of an inference backend (hm-valinor, hm-pyroclast): the mkServerUnit
   # template, the Environment the wrapper reads, the wrapper's argv contract, the router
@@ -332,7 +334,7 @@ let
     then "OK ${name} (${toString (builtins.length checks)} checks)"
     else throw "${name}: FAILED ${lib.concatStringsSep ", " failed}";
 in {
-  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg pkgOf textOf backendUnitTest backendEnvTest backendWrapperTest backendFragmentTest backendWithoutRouterTest ck suite fs featurePackage unstablePackage rawFeaturePkgs graphics;
+  inherit lib optLib pins pinsToml nixosCfg flake features featuresAt hostLib hostsAt fixtureHost hmCfg bareEval assertWarnStubs desktopStubs failingAssertions pkgName pkgNamed hasPkg countPkg pkgOf textOf execOf backendUnitTest backendEnvTest backendWrapperTest backendFragmentTest backendWithoutRouterTest ck suite fs featurePackage unstablePackage rawFeaturePkgs graphics;
   hosts = hostsAt root;
   pkgs = pkgsSet;
 }

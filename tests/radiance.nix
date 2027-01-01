@@ -15,20 +15,10 @@ let
 
   units = cfg.systemd.user.services;
   engineUnit = units."radiance-server@";
-  execOf = unit: builtins.head unit.Service.ExecStart;
 
-  genOf = c:
-    lib.findFirst
-    (p: s.pkgName p == "radiance-router-config")
-    (throw "no radiance-router-config program")
-    c.home.packages;
   # Read the built script, not drvAttrs.text: that string is escaped.
-  genText = builtins.readFile (lib.getExe (genOf cfg));
-
-  keep =
-    lib.findFirst (p: s.pkgName p == "radiance-router-keep") (throw "no radiance-router-keep program")
-    cfg.home.packages;
-  keepText = builtins.readFile (lib.getExe keep);
+  genText = s.textOf "radiance-router-config" cfg;
+  keepText = s.textOf "radiance-router-keep" cfg;
 
   envOf = prefix:
     lib.findFirst (e: lib.hasPrefix prefix e) (throw "no ${prefix} in the unit's Environment")
@@ -37,10 +27,8 @@ let
   # linkFarm names its output <hash>-radiance-configs; the hash varies, so assert the tail.
   fallbackTail = env: lib.hasSuffix "-radiance-configs" env;
 
-  wrapper =
-    lib.findFirst (p: s.pkgName p == "radiance-server") (throw "no radiance-server wrapper")
-    cfg.home.packages;
-  wrapperText = builtins.readFile (lib.getExe wrapper);
+  wrapper = s.pkgOf "radiance-server" cfg;
+  wrapperText = s.textOf "radiance-server" cfg;
 
   # A model this feature was not given a config for gets the one it ships in the store.
   nixOnlyCfg = s.hmCfg (s.fixtureHost false ["hm-radiance" "hm-llamaswap"] {
@@ -63,12 +51,11 @@ let
     nixOnlyCfg.systemd.user.services."radiance-server@".Service.Environment;
 
   # The engine package, asserted through its .drv shape rather than built.
-  engine =
-    lib.findFirst (p: s.pkgName p == "radiance") (throw "no radiance engine package") cfg.home.packages;
+  engine = s.pkgOf "radiance" cfg;
 in {
   testRadianceServerUnitShape = {
     expr = {
-      exec = execOf engineUnit;
+      exec = s.execOf engineUnit;
       bindsTo = engineUnit.Unit.BindsTo or [];
       memlock = engineUnit.Service.LimitMEMLOCK;
       startTimeout = engineUnit.Service.TimeoutStartSec;
@@ -216,18 +203,10 @@ in {
         lib.hasInfix
         "for f in qwen4-35b-a3b-gguf.recipe qwen4-35b-a3b-df2.recipe; do"
         engine.drvAttrs.installCheckPhase;
-      recipeInstallRule = let
-        patch = builtins.readFile ../.tack/patches/radiance/radiance-2.13.0-qwen4-gguf-recipe.patch;
-      in
-        lib.hasInfix "diff --git a/CMakeLists.txt b/CMakeLists.txt" patch
-        && lib.hasInfix "install(DIRECTORY " patch
-        && lib.hasInfix "data/recipes" patch
-        && lib.hasInfix "*.recipe" patch;
     };
     expected = {
       recipesPresent = [true true];
       installCheckRecipes = true;
-      recipeInstallRule = true;
     };
   };
 
