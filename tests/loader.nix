@@ -184,6 +184,26 @@ in {
       msg = "pins boot.kernelPackages twice";
     };
   };
+  # The same collision from a function module that declares pkgs: the writer
+  # must call it with pkgs and render it without toString-coercing a function.
+  testKernelFeatureAndPkgsFunctionModuleCollide = {
+    expr =
+      (s.nixosCfg (kernelHost // { nixosModules = [./fixtures/kernelhost-pkgs/nixos.nix]; })).flakeHost;
+    expectedError = {
+      type = "ThrownError";
+      msg = "pins boot.kernelPackages twice";
+    };
+  };
+  # An inline function module: no fixture file, so fromModules holds a function
+  # and the diagnostic render itself (not just the pkgs call) is exercised.
+  testKernelFeatureAndInlineFunctionModuleCollide = {
+    expr =
+      (s.nixosCfg (kernelHost // { nixosModules = [({ pkgs, ... }: { boot.kernelPackages = pkgs.linux; })]; })).flakeHost;
+    expectedError = {
+      type = "ThrownError";
+      msg = "pins boot.kernelPackages twice";
+    };
+  };
 
   # --- host discovery -----------------------------------------------------
   testHostNamesMatchHostsDir = {

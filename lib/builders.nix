@@ -90,10 +90,19 @@
   # the host's own modules are scanned.
   # shortcut: reads each module's own config, not nested `imports`; upgrade if a host
   # module starts pinning the kernel from a file it imports.
-  kernelPackagesWriter = m: let
+  # Render a module for the collision diagnostic without coercing a function
+  # or attrset to a string (toString throws on both, masking the real error).
+  describeModule = m:
+    if builtins.isPath m
+    then toString m
+    else if builtins.isFunction m
+    then "<function module>"
+    else "<module>";
+
+  kernelPackagesWriter = host: m: let
     # Host modules arrive as paths, functions or attrsets, and a function module
     # returns either `{config = …}` or the config attrset itself. Called with the
-    # same args nixosSystem hands a module: `lib` plus this builder's specialArgs.
+    # args nixosSystem hands a module: `lib`, `pkgs`, plus this builder's specialArgs.
     mod =
       if builtins.isPath m
       then import m
@@ -103,6 +112,7 @@
       then
         mod {
           inherit lib;
+          pkgs = host.pkgs;
           inherit (inputArgs) inputs fsLib;
         }
       else mod;
@@ -112,12 +122,12 @@
 
   assertOneKernelWriter = host: let
     fromFeatures = lib.filter (f: lib.elem f kernelFeatures) host.features;
-    fromModules = lib.filter kernelPackagesWriter host.nixosModules;
+    fromModules = lib.filter (kernelPackagesWriter host) host.nixosModules;
   in
     if fromFeatures != [] && fromModules != []
     then
       throw
-      "Host '${host.name}' pins boot.kernelPackages twice: feature '${lib.head fromFeatures}' (${toString features.discoveredFeatures.${lib.head fromFeatures}.nixos}) and host module ${toString (lib.head fromModules)}. Keep one."
+      "Host '${host.name}' pins boot.kernelPackages twice: feature '${lib.head fromFeatures}' (${toString features.discoveredFeatures.${lib.head fromFeatures}.nixos}) and host module ${describeModule (lib.head fromModules)}. Keep one."
     else {};
 
   # ── NixOS configuration builder ──
