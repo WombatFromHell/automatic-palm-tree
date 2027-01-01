@@ -154,7 +154,7 @@ in
       and (.models.demo.cmd | startswith("/nix/store/"))
       and (.models.demo.cmdStop | endswith("radiance-server@demo.service"))
       and .models.served.proxy == "http://127.0.0.1:9940"
-      and (.models.served | has("capabilities") | not)
+      and .models.served.capabilities.context == 65536
       and .models.broken.proxy == "http://127.0.0.1:8000"
       and .models.shipped.capabilities.context == 32768
     ' >/dev/null

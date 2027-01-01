@@ -68,18 +68,21 @@ def _environment_value(path, key, value):
     _error(path, f".env.{key} must be a scalar value")
 
 
-def _normalize(document, path, port_default, engine_dir):
+def _model_and_port(document, path, port_default):
     if not isinstance(document, dict):
         _error(path, "top level must be a mapping")
-
     model = document.get("model")
     if not isinstance(model, str) or not model.strip():
         _error(path, ".model must be a non-empty string")
-
     port = document.get("port")
     # bool is an int subclass in Python, but is not a valid port override.
     if isinstance(port, bool) or not isinstance(port, int) or port <= 0:
         port = port_default
+    return model, port
+
+
+def _normalize(document, path, port_default, engine_dir):
+    model, port = _model_and_port(document, path, port_default)
 
     serve_args = _serve_args(document, path)
     serve_args = [
@@ -120,6 +123,8 @@ def _context_capability(arguments):
     for index, argument in enumerate(arguments):
         if argument not in ("-c", "--ctx-size", "--ctx"):
             continue
+        # Space-separated flags only (TASK-d7225ff6470e): the `--ctx-size=4096`
+        # form yields no capability, by deliberate rule, not oversight.
         # The last occurrence wins, even when its value is invalid.
         context = None
         if index + 1 == len(arguments):
@@ -144,14 +149,7 @@ def load_routing_document(
     """
     path = Path(path)
     document = _parse(path)
-    if not isinstance(document, dict):
-        _error(path, "top level must be a mapping")
-    model = document.get("model")
-    if not isinstance(model, str) or not model:
-        _error(path, ".model must be a non-empty string")
-    port = document.get("port")
-    if isinstance(port, bool) or not isinstance(port, int) or port <= 0:
-        port = port_default
+    model, port = _model_and_port(document, path, port_default)
     context_window = _optional_limit(document, path, "contextWindow")
     max_tokens = _optional_limit(document, path, "maxTokens")
     if default_max_tokens is not None and (
@@ -194,8 +192,20 @@ def _optional_limit(document, path, key):
 
 
 def _without_caps(text):
-    models = json.loads(text).get("models", {})
+    # None marks unparseable or unexpected shape: the caller treats it as
+    # "changed" and rewrites, instead of crashing on a corrupt old fragment.
+    try:
+        parsed = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    models = parsed.get("models", {})
+    if not isinstance(models, dict):
+        return None
     for entry in models.values():
+        if not isinstance(entry, dict):
+            return None
         entry.pop("capabilities", None)
     return json.dumps(models, sort_keys=True)
 
@@ -205,10 +215,15 @@ def _write_fragment(out_path, fragment, suppress_capabilities_only=False):
     if suppress_capabilities_only:
         old_compare = _without_caps(old)
         new_compare = _without_caps(fragment)
+        # Unparseable old content (None) is "changed": rewrite it.
+        unchanged = (
+            old_compare is not None
+            and new_compare is not None
+            and new_compare == old_compare
+        )
     else:
-        old_compare = old
-        new_compare = fragment
-    if new_compare == old_compare:
+        unchanged = old == fragment
+    if unchanged:
         return False
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_name(f".{out_path.stem}.{os.getpid()}.yaml")

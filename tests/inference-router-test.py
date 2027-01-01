@@ -36,6 +36,9 @@ def load_app():
     return module
 
 
+app = load_app()
+
+
 class Contract(unittest.TestCase):
     def test_yaml_builds_command_and_environment(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -150,12 +153,12 @@ serveArgs: |
             self.assertIn("demo.yaml", result.stderr)
             self.assertIn("demo.json", result.stderr)
 
-            module = load_app()
+            module = app
             with self.assertRaises(module.DocumentError):
                 module.discover_documents(root)
 
     def test_routing_document_uses_only_model_and_port(self):
-        module = load_app()
+        module = app
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "demo.yaml").write_text("model: /models/demo.gguf\nport: 9101\n")
@@ -173,7 +176,7 @@ serveArgs: |
                 module.load_routing_document(root / "bad.yaml", 9938)
 
     def test_routing_document_context_edge_cases(self):
-        module = load_app()
+        module = app
         cases = [
             ("missing", ["--ctx-size"], [], None),
             ("zero", ["--ctx-size", "0"], [], None),
@@ -207,7 +210,7 @@ serveArgs: |
                     )
 
     def test_routing_document_max_tokens_default_and_overrides(self):
-        module = load_app()
+        module = app
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             default_path = root / "default.yaml"
@@ -263,7 +266,7 @@ serveArgs: |
             )
 
     def test_routing_document_limits_emit_llama_swap_fields(self):
-        module = load_app()
+        module = app
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "demo.yaml"
@@ -286,7 +289,7 @@ serveArgs: |
             )
 
     def test_routing_document_rejects_invalid_limits(self):
-        module = load_app()
+        module = app
         cases = [
             "model: /m\ncontextWindow: 0\n",
             "model: /m\ncontextWindow: true\n",
@@ -302,7 +305,7 @@ serveArgs: |
                     module.load_routing_document(path, 9938)
 
     def test_write_routing_fragment_is_idempotent(self):
-        module = load_app()
+        module = app
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cfg_dir = root / "cfg"
@@ -383,7 +386,7 @@ serveArgs: |
 
 
     def test_radiance_fragment_preserves_native_contract(self):
-        module = load_app()
+        module = app
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config_dir = root / "radiance"
@@ -428,7 +431,7 @@ models:
             self.assertFalse(module.write_routing_fragment(**kwargs))
 
     def test_radiance_fragment_preserves_invalid_and_fallback_policies(self):
-        module = load_app()
+        module = app
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             config_dir = root / "radiance"
@@ -609,6 +612,115 @@ models:
             document.write_text(document.read_text().replace("32768", "65536"))
             self.assertFalse(module.write_routing_fragment(**kwargs))
             self.assertEqual(out.read_text(), original)
+
+
+    def test_env_scalar_edge_cases(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            good = root / "good.json"
+            good.write_text(json.dumps({"model": "/m", "env": {"FLOAT": 1.5, "FALSE": False, "INT": 3}}))
+            self.assertEqual(
+                module.load_document(good, 9938, "/engine") ["env"],
+                {"FLOAT": "1.5", "FALSE": "false", "INT": "3"},
+            )
+            for name, text in {
+                "nul": '{"model": "/m", "env": {"BAD": "a\\u0000b"}}',
+                "equals-key": '{"model": "/m", "env": {"A=B": "x"}}',
+                "list-value": '{"model": "/m", "env": {"BAD": [1]}}',
+            }.items():
+                path = root / f"{name}.json"
+                path.write_text(text)
+                with self.assertRaises(module.DocumentError, msg=name):
+                    module.load_document(path, 9938, "/engine")
+
+    def test_discovery_and_instance_missing(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "afile").write_text("x")
+            with self.assertRaises(module.DocumentError):
+                module.discover_documents(root / "afile")
+            with self.assertRaises(module.DocumentError):
+                module.document_path(root, "missing")
+
+    def test_invalid_default_max_tokens_and_unknown_format(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "demo.yaml"
+            path.write_text("model: /m\n")
+            for bad in (0, True, -1, "4096"):
+                with self.assertRaises(module.DocumentError, msg=repr(bad)):
+                    module.load_routing_document(path, 9938, default_max_tokens=bad)
+            with self.assertRaises(module.DocumentError):
+                module.write_routing_fragment(
+                    config_dir=root, out_path=root / "out.yaml", default_port=9938,
+                    extra_args=[], keep="/keep", systemctl="/systemctl",
+                    unit="demo-server", ttl=300, report=lambda e: None, format="bogus",
+                )
+
+    def test_fragment_cli_rejects_bad_extra_docs_json(self):
+        result = subprocess.run(
+            [sys.executable, APP, "--write-fragment", "--config-dir", "/tmp",
+             "--out-path", "/tmp/out.yaml", "--port-default", "9938", "--keep", "/k",
+             "--systemctl", "/s", "--unit", "u", "--ttl", "300", "--extra-docs", "{bad"],
+            text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_ctx_size_equals_form(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for index, serve_args in enumerate([
+                ["--ctx-size=4096"],
+                ["--ctx=8192"],
+                ["-c=131072"],
+            ]):
+                path = root / f"eq{index}.json"
+                path.write_text(json.dumps({"model": "/m", "serveArgs": serve_args}))
+                self.assertNotIn(
+                    "capabilities", module.load_routing_document(path, 9938), serve_args
+                )
+
+    def test_write_fragment_rewrites_corrupt_or_non_dict_old(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "radiance"
+            config_dir.mkdir()
+            (config_dir / "demo.yaml").write_text("server:\n  port: 9935\nmodels:\n  demo:\n    max-model-len: 32768\n")
+            out = root / "fragment" / "radiance.yaml"
+            out.parent.mkdir(parents=True)
+            kwargs = dict(config_dir=config_dir, out_path=out, default_port=8000,
+                           extra_args=[], keep="/keep", systemctl="/systemctl",
+                           unit="radiance-server@", ttl=300, report=lambda e: None,
+                           format="radiance", extra_docs={})
+            for corrupt in ("not json", '{"models": []}', '{"models": {"demo": 42}}'):
+                out.write_text(corrupt)
+                self.assertTrue(module.write_routing_fragment(**kwargs), corrupt)
+                self.assertIn('"demo"', out.read_text())
+
+    def test_exec_path_with_pre_exec_receives_document_env(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "demo.yaml").write_text("model: /m\nenv:\n  DOC_VAR: from-doc\n")
+            stub = root / "stub-engine"
+            stub.write_text(
+                f"#!/bin/sh\nprintf '%s\\n' \"$@\" > {root / 'argv.txt'}\n"
+                f"printf '%s\\n%s\\n' \"$DOC_VAR\" \"$PREEXEC_MARKER\" > {root / 'env.txt'}\n"
+            )
+            stub.chmod(0o755)
+            result = subprocess.run(
+                [sys.executable, APP, "demo", "--config-dir", str(root),
+                 "--port-default", "9938", "--engine-dir", "/engine", "--engine", str(stub),
+                 "--pre-exec", "export PREEXEC_MARKER=from-pre-exec"],
+                text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((root / "argv.txt").read_text().splitlines()[:4],
+                             ["--model", "/m", "--port", "9938"])
+            self.assertEqual((root / "env.txt").read_text().splitlines(),
+                             ["from-doc", "from-pre-exec"])
 
 
 if __name__ == "__main__":
