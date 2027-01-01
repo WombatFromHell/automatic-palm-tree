@@ -278,6 +278,7 @@ light_jobs=(
   "shellwrap|tests/shellwrap.nix [wrapper build + shellcheck]|nix build --no-link -f tests/shellwrap.nix"
   "inference-router|tests/inference-router.nix [parser contract]|nix build --no-link -f tests/inference-router.nix"
   "inference-runtime|tests/inference-runtime.nix [runtime wrapper smoke]|nix build --no-link -f tests/inference-runtime.nix"
+  "llamaswap-runtime|tests/llamaswap-runtime.nix [handoff/unload stub runtime]|nix build --no-link -f tests/llamaswap-runtime.nix"
 )
 heavy_jobs=(
   "home|tests/home.nix|nix eval --impure --file tests/home.nix"
