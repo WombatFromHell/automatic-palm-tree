@@ -4,14 +4,18 @@
 # only: deleting a check is a deliberate edit to this file, so it shows up in the diff.
 # Build suites (appdir, pinned-release, brave-layout, brave-pin, shellwrap, graphics-smoke) are
 # absent on purpose -- they assert by throwing inside a build, so there is no count to floor.
-tests/bootstrap.bats assert 23
+# 23 -> 25: pins.toml-shaped --install fixtures and the pinned, SHA256-verified installer.
+tests/bootstrap.bats assert 25
 tests/build-harness.bats assert 6
 tests/cache-check.bats assert 13
 tests/creds.bats assert 44
 tests/creds-sops.bats assert 88
-tests/install.bats assert 18
-tests/install-deploy.bats assert 40
-tests/install-postdeploy.bats assert 27
+# 18 -> 20: metachar-username passwd/shadow lookups and the second-positional guard.
+tests/install.bats assert 20
+# 40 -> 41: single combined nix eval for substituters + trustedPublicKeys.
+tests/install-deploy.bats assert 41
+# 27 -> 31: metachar-username passwd/shadow lookups, exact-field matching.
+tests/install-postdeploy.bats assert 31
 tests/install-terraform.bats assert 64
 # 171 -> 18 + 40 + 27 + 64 + 22: the install stages moved to their own suites (F4); the sum is unchanged.
 tests/install-prepare.bats assert 22
@@ -95,7 +99,9 @@ tests/filesystems.nix attrs 45
 # 54 -> 53: features.nixgl.wrapper is gone with hm-nixgl (ADR-9fd8be7c1555).
 # 54 -> 45: hasPkg/pkgName and mergeModules/mergeHome cases collapsed into one test per
 # family; throw and dedupe guards kept.
-tests/loader.nix attrs 45
+# 45 -> 47: kernel-pinning collision via a pkgs-declaring function module and via an
+# inline function module (lib/builders.nix pkgs call + describeModule guard).
+tests/loader.nix attrs 47
 tests/oomd.nix attrs 14
 tests/package-flags.nix attrs 1
 # 15 -> 14: testBraveDerivationReadsTheResolver was a value snapshot of the pinned version, already
@@ -183,4 +189,6 @@ tests/mitos.nix attrs 3
 # wiring attr is the one removed.
 # 11 -> 12: regression guard for the duplicated kernels.rkb `for` loop in installCheckPhase
 # (unclosed loop broke the generated stdenv setup).
-tests/radiance.nix attrs 12
+# 12 -> 13: the count includes two `testsOff` lines; unchanged by the support-helper
+# migration and the patch-substring assertion removal.
+tests/radiance.nix attrs 13
