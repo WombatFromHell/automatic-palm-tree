@@ -51,35 +51,19 @@
     extraDocs = nixDocs;
     keep = lib.getExe routerKeep;
     systemctl = "${pkgs.systemd}/bin/systemctl";
+    unit = "radiance-server";
   };
-
-  wiring = inferenceRouter.mkRouterWiring {
+in {
+  config = inferenceRouter.mkRouterConfig {
     name = "radiance";
+    enable = cfg.router.enable;
+    inherit router routerKeep fragmentWriter;
     refreshDescription = "Regenerate radiance's llama-swap fragment from its config documents";
     watchDescription = "Watch radiance's config dir for new models";
     watchDir = "%h/.config/radiance";
-    execStart = lib.getExe fragmentWriter;
-  };
-in {
-  config = {
-    # The generator is on PATH so a refresh is a command, not a restart.
-    home.packages = lib.optionals cfg.router.enable [routerKeep fragmentWriter];
-    # Exported so suites and smoke.sh can run the writer without installing it.
-    features.radiance.fragmentWriter = fragmentWriter;
-
-    systemd.user.services = lib.mkIf cfg.router.enable wiring.services;
-    systemd.user.paths = lib.mkIf cfg.router.enable wiring.paths;
-
-    # radiance contributes models to a router it does not own, so a host that lists only hm-radiance
-    # has models nothing renders -- a config error, not a silently missing router.
-    assertions = lib.mkIf cfg.router.enable [
-      {
-        assertion = router.active;
-        message = ''
-          features.radiance.router.enable needs "hm-llamaswap" in the host's feature list:
-          radiance contributes models to the router, and nothing renders them without it.
-        '';
-      }
-    ];
+    assertionMessage = ''
+      features.radiance.router.enable needs "hm-llamaswap" in the host's feature list:
+      radiance contributes models to the router, and nothing renders them without it.
+    '';
   };
 }

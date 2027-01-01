@@ -7,10 +7,11 @@
 # keeper, the stop command, the proxy and the ttl are all derived from the document. The fragment
 # file is named after the feature, which is how hm-llamaswap's inferred allowlist keeps it.
 #
-# llama-swap execs cmd as program+args and never through a shell, so cmd is the keeper command name
-# plus the instance name: it holds llama-swap's process open for the engine's whole lifetime (see
+# llama-swap execs cmd as program+args and never through a shell, so cmd is the keeper plus the
+# instance name: it holds llama-swap's process open for the engine's whole lifetime (see
 # lib/inference-router.nix). cmd and cmdStop use command names resolved from llama-swap's inherited
-# PATH rather than store paths baked into the generated YAML.
+# PATH -- mkRouterConfig puts the keeper on PATH while the router is on (tests/inference-router.nix
+# asserts fragments bake no store paths).
 {
   lib,
   config,
@@ -33,6 +34,7 @@
     extraArgs = cfg.extraServeArgs;
     ttl = cfg.router.ttl;
     inherit (cfg) maxTokens;
+    unit = "pyroclast-server";
   };
 in {
   config = inferenceRouter.mkRouterConfig {

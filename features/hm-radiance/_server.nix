@@ -42,8 +42,6 @@ in {
     env = [
       "RADIANCE_RUN=${engine}/bin/radiance"
       "RADIANCE_FALLBACK_DIR=${fallbackConfigs}"
-      "RADIANCE_RUN=${engine}/bin/radiance"
-      "RADIANCE_FALLBACK_DIR=${fallbackConfigs}"
     ];
   });
 }

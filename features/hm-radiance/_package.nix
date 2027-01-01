@@ -131,7 +131,7 @@
       while IFS= read -r -d "" f; do
         isELF "$f" || continue
         rp=$(patchelf --print-rpath "$f" 2>/dev/null) || continue
-        case ":$rp:" in *":${ffmpeg.lib}/lib:"*) ;; *) patchelf --set-rpath "$rp:${ffmpeg.lib}/lib" "$f" ;; esac
+        case ":$rp:" in *":${ffmpeg.lib}/lib:"*) ;; *) if [ -z "$rp" ]; then patchelf --set-rpath "${ffmpeg.lib}/lib" "$f"; else patchelf --set-rpath "$rp:${ffmpeg.lib}/lib" "$f"; fi ;; esac
       done < <(find "$out" -type f -print0)
       # The packing tools' python half (rad-export) ships with an `env python3` shebang that cannot
       # resolve on NixOS; point it at the store interpreter so the tool runs from home.packages as-is.
@@ -202,5 +202,4 @@
 in
   if gpuTargets == []
   then throw "hm-radiance: gpuTargets must name at least one gfx architecture (HIP is the only backend)"
-  # the repo flake's bundle exports under the same name, so a consumer can pass either around.
-  else engines // {inherit engines;}
+  else engines

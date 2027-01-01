@@ -45,22 +45,20 @@
     maxTokens ? null,
     format ? "repo",
     extraDocs ? null,
-    keep ? null,
-    systemctl ? null,
+    # Repo writers pass bare names: mkRouterConfig puts the keeper on PATH while the
+    # router is on, and the fragment asserts that contract (tests/inference-router.nix).
+    # Radiance passes absolute store paths instead -- its units are started by
+    # llama-swap without relying on that PATH. `unit` is always explicit (the
+    # instance-free name; the "@" is this helper's, matching mkKeeper/mkServerUnit).
+    keep ? "${name}-router-keep",
+    systemctl ? "systemctl",
+    unit,
   }: let
     python = pkgs.python3.withPackages (ps: [ps.pyyaml]);
     extraDocsText =
       if extraDocs == null
       then "{}"
       else builtins.readFile extraDocs;
-    keepCommand =
-      if keep == null
-      then "${name}-router-keep"
-      else keep;
-    systemctlCommand =
-      if systemctl == null
-      then "systemctl"
-      else systemctl;
   in
     pkgs.writeShellApplication {
       name = "${name}-router-config";
@@ -70,9 +68,9 @@
           --config-dir "$base/${name}" \
           --out-path "$base/${fragmentDir}/${name}.yaml" \
           --port-default ${toString portDefault} \
-          --keep ${lib.escapeShellArg keepCommand} \
-          --systemctl ${lib.escapeShellArg systemctlCommand} \
-          --unit "${name}-server@" \
+          --keep ${lib.escapeShellArg keep} \
+          --systemctl ${lib.escapeShellArg systemctl} \
+          --unit "${unit}@" \
           --ttl ${toString ttl} \
           --format ${lib.escapeShellArg format} \
           --extra-docs ${lib.escapeShellArg extraDocsText} \
