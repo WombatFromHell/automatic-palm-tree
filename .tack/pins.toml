@@ -193,4 +193,7 @@ patches = [
   "patches/radiance/radiance-2.13.0-wave5-delta.patch",
   "patches/radiance/radiance-2.13.0-qwen4-gguf-recipe.patch",
   "patches/radiance/museglimmer-iq3r-token-embedding.patch",
+  "patches/radiance/radiance-2.14-hc-tiled-prefill.patch",
+  "patches/radiance/radiance-2.14-nemochonk-headstart.patch",
+  "patches/radiance/radiance-2.14-prefill-staging.patch",
 ]

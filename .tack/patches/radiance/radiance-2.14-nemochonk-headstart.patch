@@ -1,0 +1,630 @@
+diff --git a/arch/common/rad_block_moe_q.h b/arch/common/rad_block_moe_q.h
+index e1ce5205..dd22834f 100644
+--- a/arch/common/rad_block_moe_q.h
++++ b/arch/common/rad_block_moe_q.h
+@@ -267,6 +267,10 @@ struct MoeQ {
+         /* The caller reduces the block's delta across ranks, because it applies more linear work
+          * to it first (Nemotron-H's latent up-projection); no all-reduce is declared. */
+         int     no_reduce = 0;
++        /* Optional placement-group layer for dense router weights when the router is declared
++         * ahead of the mixer (NemoChonk headstart) so LayerStager sees non-interleaving spans;
++         * negative uses the block's own layer `l`. */
++        int     route_layer = -1;
+         /* 4-bit experts (`i4*bf16[1x128]`) rather than E4M3 (`fp8_e4m3*bf16[128x128]`); for
+          * Qwen3.8-Flash-Next this decides whether the model fits two cards (see the `moe_gemm_w4a8`
+          * registry row). It is the stored encoding: probe() reads it from the first expert's
+@@ -795,6 +799,32 @@ struct MoeQ {
+      * all-reduce itself (issue_ar), as GdnQ::step describes. */
+     void pass(RadCtx* c, int64_t T, int64_t r0, int64_t rows, bool own_ar = true,
+               const Beside* beside = nullptr, bool ext_scatter = false) const;
++    /* step() in two halves, for a caller that issues other work between them: step_route issues
++     * the pass up to and including the CPU tail's post (the input's norm, the next layer's
++     * prediction, the router and the scatter, the input's quantiser and the prefetch's table
++     * step), step_experts the routed GEMMs, the tail's merge, the gather and the routing report.
++     * The two back to back issue what step() does. The work between must touch nothing the block
++     * reads or writes, and the caller declares it where the plan keeps the block's buffers apart
++     * from it. One pass over the whole step: a step taller than `c.rows` fails. */
++    void step_route(RadCtx* c, const RadBatch* batch) const;
++    void step_experts(RadCtx* c, const RadBatch* batch) const;
++    /* The same two halves over the first `T` rows, for a caller without a batch of its own (as
++     * step_rows is to step()). */
++    void step_route_rows(RadCtx* c, int64_t T) const;
++    void step_experts_rows(RadCtx* c, int64_t T) const;
++    /* pass()'s two halves; pass_route returns whether the CPU tail took this pass's experts. Both
++     * read the pass's form off its height. */
++    struct PassForm {
++        bool    rfused = false, sgfused = false, sfused = false, sh_first = false, split_on = false;
++        int     first_local = 0;
++        int64_t n_local = 0;
++    };
++    PassForm pass_form(int64_t T, int64_t r0, int64_t rows) const;
++    bool pass_route(RadCtx* c, int64_t T, int64_t r0, int64_t rows, bool ext_scatter) const;
++    void pass_experts(RadCtx* c, int64_t T, int64_t r0, int64_t rows, bool own_ar,
++                      const Beside* beside, bool ct_posted) const;
++    /* What step_route's post said, for step_experts. */
++    mutable bool split_posted_ = false;
+     /* The heat engine's handoff, after a step's last pass (step() says what it reports). */
+     void route_report(RadCtx* c) const;
+     bool issues_ar(int64_t T, int64_t /*rows*/) const {
+@@ -1463,7 +1493,8 @@ inline int MoeQ::declare(RadBuilder* b, Names& nm, const Geom& geom, int l,
+                     rstem = legacy;
+             }
+         }
+-        RAD_ARCH_TRY(glm_router.declare(b, nm, rg, l, rstem, rc, wire, rs));
++        RAD_ARCH_TRY(glm_router.declare(b, nm, rg, c.route_layer >= 0 ? c.route_layer : l,
++                                        rstem, rc, wire, rs));
+         w_router = glm_router.projection;
+         if (!label_ids.empty()) {
+             if ((int64_t)label_ids.size() != c.n_expert_all) return RAD_E_INVAL;
+@@ -2824,10 +2855,37 @@ inline void MoeQ::shared_up(RadCtx* c_, int64_t T, int64_t r0, int64_t rows,
+  * pass-relative. Only step-tall operands (residual stream, normed input) carry the offset. */
+ inline void MoeQ::pass(RadCtx* c_, int64_t T, int64_t r0, int64_t rows, bool own_ar,
+                           const Beside* beside, bool ext_scatter) const {
++    const bool ct_posted = pass_route(c_, T, r0, rows, ext_scatter);
++    pass_experts(c_, T, r0, rows, own_ar, beside, ct_posted);
++}
++
++/* What a pass's height decides, the same for both halves of pass(). */
++inline MoeQ::PassForm MoeQ::pass_form(int64_t T, int64_t r0, int64_t rows) const {
++    PassForm f;
++    /* The fused router when it resolved and the pass fits: router, topk + scatter and (with
++     * `router_fused_gate`) the shared gate in one launch. Otherwise the separate ops. */
++    f.rfused = op_router_fused && rows <= router_fused_rows;
++    f.sgfused = op_sigmoid_gemm_scatter && rows <= sigmoid_gemm_scatter_rows;
++    f.sfused = !f.sgfused && op_sigmoid_scatter && rows <= sigmoid_scatter_rows;
++    /* Behind a trellis gate_up from kSharedFirstRows routed rows, the shared arm's first stage is
++     * issued in front of the routed GEMMs (pass_route's comment says why). */
++    f.sh_first = op_sgate != 0 && gu_trellis && rows * c.top_k >= kSharedFirstRows;
++    /* The routed GEMMs' `split` (split_tok), on a pass that is the whole step. */
++    const int skip6 = c.cyclic6 ? (g.rank - layer % 6 + 7) % 6 : -1;
++    f.first_local = skip6 == 0 ? 1 : 0;
++    f.n_local = c.cyclic6 ? n_reg - (n_reg + 5 - skip6) / 6 : n_reg;
++    f.split_on = split_tok && r0 == 0 && rows == T;
++    return f;
++}
++
++/* pass()'s first half: the input's norm, the next layer's prediction, the router and the scatter,
++ * the input's quantiser, the prefetch's table step and the CPU tail's post. */
++inline bool MoeQ::pass_route(RadCtx* c_, int64_t T, int64_t r0, int64_t rows,
++                             bool ext_scatter) const {
+     /* `ne` is this rank's expert count, `ne_all` the model's: logits and top-k are model-wide,
+      * everything after the scatter is this rank's slice. */
+     const int64_t ne = c.n_expert, ne_all = c.n_expert_all, k = c.top_k;
+-    const bool shared = op_sgate != 0;
++    const PassForm f = pass_form(T, r0, rows);
+ 
+     if (!ext_in) nq_h.step(c_, T, r0, rows);
+ 
+@@ -2926,21 +2984,11 @@ inline void MoeQ::pass(RadCtx* c_, int64_t T, int64_t r0, int64_t rows, bool own
+                     brow_slice(gin_q, r0, rows, g.n_embd),
+                     brow_slice(gin_s, r0, rows, g.n_embd / gin_g));
+ 
+-    /* The grouped GEMMs: each table operand is the first handle of its run plus its length; the
+-     * run layouts are declare()'s, and the cohort launch helper below reads them. */
+     /* Behind a trellis gate_up from kSharedFirstRows routed rows, the shared arm's first stage is
+      * issued here, so it overlaps the router and the routed gate_up runs alone: that GEMM is
+      * compute-bound at such heights, and with the arm beside it the pair ends later than the two
+-     * in turn. Flash-Next's 16- and 32-row verify passes on two R9700: 22.1 -> 21.9 ms and
+-     * 31.6 -> 30.95 ms. Below, the arm fits inside the routed GEMM's time and stays beside it. */
+-    const bool sh_first = shared && gu_trellis && rows * k >= kSharedFirstRows;
+-    /* The routed GEMMs' `split` (split_tok), on a pass that is the whole step. */
+-    const int skip6 = c.cyclic6 ? (g.rank - layer % 6 + 7) % 6 : -1;
+-    const int first_local = skip6 == 0 ? 1 : 0;
+-    const int64_t n_local = c.cyclic6 ? n_reg - (n_reg + 5 - skip6) / 6 : n_reg;
+-    const bool split_on = split_tok && r0 == 0 && rows == T;
+-    const RadOperand sp = split_on ? praw(split_tok, RAD_I32, 1) : RAD_NONE;
+-    if (sh_first)
++     * in turn. Below, the arm fits inside the routed GEMM's time and stays beside it. */
++    if (f.sh_first)
+         shared_up(c_, T, r0, rows,
+                   (rfused && router_fused_gate) || (sfused && sigmoid_scatter_gate));
+     /* Apply the previous layer's prefetch prediction: substitute the copied experts into the
+@@ -2958,6 +3006,23 @@ inline void MoeQ::pass(RadCtx* c_, int64_t T, int64_t r0, int64_t rows, bool own
+         d.sorted = w.sorted; d.eoff = w.eoff; d.aq = gin_q; d.as = gin_s;
+         ct_posted = rad_cpu_tail_post(c_, &d) > 0;
+     }
++    return ct_posted;
++}
++
++/* pass()'s second half: the routed GEMMs, the CPU tail's merge, the gather and the reductions.
++ * `ct_posted`: pass_route's post took this pass's host-pool experts. */
++inline void MoeQ::pass_experts(RadCtx* c_, int64_t T, int64_t r0, int64_t rows, bool own_ar,
++                               const Beside* beside, bool ct_posted) const {
++    const int64_t ne = c.n_expert, k = c.top_k;
++    const bool shared = op_sgate != 0;
++    const PassForm f = pass_form(T, r0, rows);
++    const bool rfused = f.rfused, sfused = f.sfused, sh_first = f.sh_first, split_on = f.split_on;
++    const int first_local = f.first_local;
++    const int64_t n_local = f.n_local;
++    const bool rot = c.expert_rot != 0;
++    const RadOperand sp = split_on ? praw(split_tok, RAD_I32, 1) : RAD_NONE;
++    /* The grouped GEMMs: each table operand is the first handle of its run plus its length; the
++     * run layouts are declare()'s, and the cohort launch helper below reads them. */
+     /* One grouped GEMM a projection a cohort, over that cohort's window of the routing counts:
+      * `eoff` sliced at its base, as the protected experts' pair does, and its own class runs --
+      * the handles of a (cohort, class) run are consecutive, so class q's first entry is the place
+@@ -3340,6 +3405,38 @@ inline void MoeQ::step(RadCtx* c_, const RadBatch* batch, const Beside& beside)
+     step_rows(c_, batch->n_tok, &beside);
+ }
+ 
++/* step() as one pass (T <= c.rows), cut in two at the CPU tail's post; split_tok and the post's
++ * answer carry over to step_experts. */
++inline void MoeQ::step_route(RadCtx* c_, const RadBatch* batch) const {
++    vl_mask_ = batch->vl_mask;
++    const int64_t T = batch->n_tok, ck = batch->ckpt_cut;
++    split_tok = ck > 0 && ck < T && batch->ckpt_cu ? batch->ckpt_cu + 1 : nullptr;
++    step_route_rows(c_, T);
++}
++inline void MoeQ::step_route_rows(RadCtx* c_, int64_t T) const {
++    split_posted_ = false;
++    if (T > c.rows) {
++        char why[160];
++        std::snprintf(why, sizeof why, "moe layer %d: a split step of %lld rows is wider than "
++                      "the block's pass of %lld", layer, (long long)T, (long long)c.rows);
++        rad_step_fail(c_, why);
++        split_tok = nullptr;
++        return;
++    }
++    split_posted_ = pass_route(c_, T, 0, T, false);
++}
++
++inline void MoeQ::step_experts(RadCtx* c_, const RadBatch* batch) const {
++    step_experts_rows(c_, batch->n_tok);
++}
++inline void MoeQ::step_experts_rows(RadCtx* c_, int64_t T) const {
++    if (T > c.rows) return;   /* step_route failed the step */
++    pass_experts(c_, T, 0, T, true, nullptr, split_posted_);
++    split_tok = nullptr;
++    split_posted_ = false;
++    route_report(c_);
++}
++
+ inline void MoeQ::step_rows(RadCtx* c_, int64_t T, const Beside* beside, bool ext_scatter) const {
+     for (int64_t r0 = 0; r0 < T; r0 += c.rows) {
+         const int64_t n = (T - r0 < c.rows) ? (T - r0) : c.rows;
+diff --git a/arch/mistrallarge5/mistrallarge5.cpp b/arch/mistrallarge5/mistrallarge5.cpp
+index f0ad0594..b8070c57 100644
+--- a/arch/mistrallarge5/mistrallarge5.cpp
++++ b/arch/mistrallarge5/mistrallarge5.cpp
+@@ -460,6 +460,9 @@ struct Model {
+      * a bf16 trunk sets Geom::w_bf16 instead. */
+     bool    trunk_i8 = false;
+     bool    dual_lane = false;
++    /* One rank: every shortcut block issues its routed arm's first half before its mixer
++     * (NemoChonkMoe::step_route), declared in that order. */
++    bool    headstart = false;
+     int64_t trunk_g8 = RAD_SCALE_GROUP;
+     rad_buf embd = 0, S = 0, rd = 0, y = 0, final_hidden = 0, logit_input = 0, logits = 0;
+     ActQ    act{}, route{};
+@@ -1017,6 +1020,13 @@ static int declare_mtp(RadBuilder* b, Model& m, const RadModelMeta* meta, const
+         !m.mtp_calib && w.shortcut_moe && Ml5Mtp::can_fuse_sdsa_ar(b, g, w.act);
+     m.mtp_sdsa_cfg.reduce_out = !fuse_sdsa_ar;
+     m.mtp_sdsa_cfg.prune_history = !m.mtp_calib && w.shortcut_moe && g.max_seqs > 1;
++    /* The head's routed arm reads x0 only, so one rank issues its first half, through the CPU
++     * tail's post, ahead of the head's attention, as the trunk's shortcut blocks do around their
++     * mixer (Model::headstart). The MoE stays declared behind the attention: its wires are the
++     * trunk's, live from the trunk's first shortcut block to here, so none shares bytes with the
++     * attention's. A head with wires of its own has no such span and keeps the declared order. */
++    if (g.world == 1 && w.shortcut_moe && !m.mtp_calib && !m.own_mtp_moe_wire && m.s.n_moe > 0)
++        RAD_ARCH_TRY(m.mtp.declare_route(b));
+     RAD_ARCH_TRY(m.mtp_sdsa.declare(b, m.mtp.nm, g, l, m.sdsa_wire,
+                                     m.mtp.nm.ckpt("%s.attention", Ml5Mtp::kPre), hc,
+                                     m.mtp_sdsa_cfg));
+@@ -1260,6 +1270,25 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
+     Sdsa::Config trunk_sdsa_cfg = m.sdsa_cfg;
+     trunk_sdsa_cfg.reduce_out = !fuse_ar_wres;
+     const bool lane1_win = g.world > 1 && s.n_moe > 0;
++    /* At one rank a shortcut block's routed arm, through MoeQ, is declared between its reads and
++     * its mixer, as step() issues its first half there; the mixer, its write and the ffn read are
++     * declared inside the MoE's declare (`between`), before the latent norm. MoeQ declares its ops
++     * as one unit, so its second half (GEMMs, gather) is declared ahead of the mixer that step()
++     * issues before it: every buffer it touches is the model-wide MoE wire, live from the first
++     * shortcut block's MoE to the last one's, so none shares bytes with what the mixer, its write
++     * or the ffn read write in between. That takes two shortcut blocks: a lone one's wire ends with
++     * its gather, and the mixer declared behind it may get the same bytes. The expert planes are one
++     * a local expert width (moe_exp_wires), so with several widths a plane need not live that long.
++     * No headstart in either case.
++     *
++     * The shared expert then goes in front of the routed GEMMs (NemoChonkMoe::shared_first). Its
++     * wires live from the first shortcut block's shared expert to the last one's, a span that
++     * overlaps the routed arm's by the same two blocks, so the two share no bytes either. */
++    char last_sc_mix = 0;
++    for (const Layer& lay : m.layers) if (lay.bl.ffn == 'E') last_sc_mix = lay.bl.mixer;
++    const bool last_mix_ok =
++        last_sc_mix == 'M' ? s.n_gdp >= 2 : (last_sc_mix == '*' ? s.n_sdsa >= 2 : false);
++    m.headstart = g.world == 1 && m.moe_exp_wires.size() == 1 && s.n_moe >= 2 && last_mix_ok;
+     if (lane1_win) RAD_ARCH_TRY(rad_lane1_window_begin(b));
+     WideWrite* pending = nullptr;
+     bool lane1_gather_inv = false;
+@@ -1283,27 +1312,33 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
+         pending = nullptr;
+ 
+         const char* pre = nm.ckpt("layers.%d.attention", i);
+-        if (bl.mixer == 'M') {
+-            lay.gdp.own_reduce = !fuse_ar_wres;
+-            RAD_ARCH_TRY(lay.gdp.declare(b, nm, g, m.gdp_cfg, i, m.gdp_state, m.gdp_conv,
+-                                         m.gdp_wire, GdpQ::Src::from(nm, pre)));
+-        } else {
+-            RAD_ARCH_TRY(lay.sdsa.declare(b, nm, g, i, m.sdsa_wire, pre, &m.sdsa_caches,
+-                                          trunk_sdsa_cfg));
+-        }
+-        RAD_ARCH_TRY(lay.mix_write.declare_weights(
+-            b, nm, g, s.wr, i, nm.f("blk.%d.attn_write", i),
+-            write_src(nm, i, "attention_connection"), m.y, 0, m.S, fuse_ar_wres));
+-        pending = &lay.mix_write;
+-        if (!bl.ffn) continue;
+-
+         const int j = bl.ffn_at;
+-        RAD_ARCH_TRY(lay.ffn_read.declare_weights(
+-            b, nm, g, s.wr, j, nm.f("blk.%d.ffn_read", j),
+-            read_src(nm, j, "ffn_connection", "ffn_norm"), m.S, m.rd, m.act));
+-        RAD_ARCH_TRY(lay.ffn_junc.declare(b, g, s.wr, pending, &lay.ffn_read, nullptr,
+-                                          bl.ffn == 'E' && lane1_win && fuse_ar_wres));
+-        pending = nullptr;
++        /* The mixer and its write, then the FFN's read (the junction declares the write's ops). */
++        auto mixer_and_ffn_read = [&]() -> int {
++            if (bl.mixer == 'M') {
++                lay.gdp.own_reduce = !fuse_ar_wres;
++                RAD_ARCH_TRY(lay.gdp.declare(b, nm, g, m.gdp_cfg, i, m.gdp_state, m.gdp_conv,
++                                             m.gdp_wire, GdpQ::Src::from(nm, pre)));
++            } else {
++                RAD_ARCH_TRY(lay.sdsa.declare(b, nm, g, i, m.sdsa_wire, pre, &m.sdsa_caches,
++                                              trunk_sdsa_cfg));
++            }
++            RAD_ARCH_TRY(lay.mix_write.declare_weights(
++                b, nm, g, s.wr, i, nm.f("blk.%d.attn_write", i),
++                write_src(nm, i, "attention_connection"), m.y, 0, m.S, fuse_ar_wres));
++            pending = &lay.mix_write;
++            if (!bl.ffn) return RAD_OK;
++            RAD_ARCH_TRY(lay.ffn_read.declare_weights(
++                b, nm, g, s.wr, j, nm.f("blk.%d.ffn_read", j),
++                read_src(nm, j, "ffn_connection", "ffn_norm"), m.S, m.rd, m.act));
++            RAD_ARCH_TRY(lay.ffn_junc.declare(b, g, s.wr, pending, &lay.ffn_read, nullptr,
++                                              bl.ffn == 'E' && lane1_win && fuse_ar_wres));
++            pending = nullptr;
++            return RAD_OK;
++        };
++        const bool headstart = m.headstart && bl.ffn == 'E';
++        if (!headstart) RAD_ARCH_TRY(mixer_and_ffn_read());
++        if (!bl.ffn) continue;
+ 
+         rad_buf u2 = 0;
+         bool ffn_reduce = false;
+@@ -1328,7 +1363,11 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
+             mw.moe.eff = ewit->second.eff;
+             RAD_ARCH_TRY(lay.moe.declare(b, nm, g, j, lay.moe_shape, lc, mw,
+                                          nm.ckpt("layers.%d", j),
+-                                         lay.has_probed_moe ? &lay.probed_moe : nullptr));
++                                         lay.has_probed_moe ? &lay.probed_moe : nullptr,
++                                         headstart ? std::function<int()>(mixer_and_ffn_read)
++                                                   : std::function<int()>(),
++                                         headstart ? i : -1));
++            lay.moe.shared_first = headstart;
+             u2 = lay.moe.combined_out() ? 0 : m.moe_wire.sout;
+             ffn_reduce = lay.moe.needs_reduce();
+             if (lane1_win && lay.ffn_junc.op_arw && lay.moe.can_overlap()) {
+@@ -1434,6 +1473,12 @@ static void draft_pass(RadCtx* c, Model& m, const RadBatch* batch) {
+         m.mtp_sdsa.step_kv_only(c, batch);
+         return;
+     }
++    const int64_t L = Ml5Mtp::head_rows(batch, m.mtp.w.calib);
++    const bool headstart = m.mtp.headstart;
++    if (headstart) {
++        m.mtp.step_route(c, batch);
++        m.mtp_moe.step_route_rows(c, L);
++    }
+     if (!m.mtp.w.calib && batch->draft_pass < 0 && batch->n_draft_out == 1 &&
+         batch->n_seq == 1 && batch->n_tok > 1) {
+         m.mtp_sdsa.step_history_tail1(c, batch);
+@@ -1445,7 +1490,8 @@ static void draft_pass(RadCtx* c, Model& m, const RadBatch* batch) {
+         m.mtp_sdsa.step(c, batch);
+         m.mtp.step_join(c, batch);
+     }
+-    m.mtp_moe.step_rows(c, Ml5Mtp::head_rows(batch, m.mtp.w.calib));
++    if (headstart) m.mtp_moe.step_experts_rows(c, L);
++    else           m.mtp_moe.step_rows(c, L);
+     m.mtp.step_head(c, batch);
+ }
+ 
+@@ -1484,9 +1530,19 @@ static void step(RadCtx* c, const RadBatch* batch) {
+                     RAD_ISSUE_N(c, m.op_tap_copy, T, brows(m.act.x, T),
+                                 bcol(m.b_dfsrc, (int64_t)ti * E, E, T));
+         }
++        /* The routed arm's first half reads only the route read just written, so it goes in ahead
++         * of the mixer, and with the CPU tail on, the post's experts run on the CPU while the card
++         * runs the mixer (declare(): the mixer is declared inside the MoE's, in this order). */
++        const bool headstart = m.headstart && l.bl.ffn == 'E';
++        if (headstart) l.moe.step_route(c, batch);
+         if (l.bl.mixer == 'M') l.gdp.step(c, batch);
+         else                   l.sdsa.step(c, batch);
+         if (!l.bl.ffn) continue;
++        if (headstart) {
++            l.ffn_junc.step(c, T);
++            l.moe.step_experts(c, batch);
++            continue;
++        }
+         if (l.bl.ffn == 'E' && m.dual_lane && l.ffn_junc.op_arw && l.moe.can_overlap()) {
+             /* Overlap #1: mixer wide-residual all-reduce/read (lane 1) beside routed MoE
+              * compute over m.route (lane 0). Acyclic cross-join orders m.act into shared and
+diff --git a/arch/mistrallarge5/rad_block_latent_moe.h b/arch/mistrallarge5/rad_block_latent_moe.h
+index f94cccd5..42bd94fa 100644
+--- a/arch/mistrallarge5/rad_block_latent_moe.h
++++ b/arch/mistrallarge5/rad_block_latent_moe.h
+@@ -89,6 +89,7 @@
+ 
+ #include <cmath>
+ #include <cstdio>
++#include <functional>
+ 
+ namespace rad {
+ namespace arch {
+@@ -695,10 +696,13 @@ struct NemoChonkMoe {
+ 
+     /* `pre`: the checkpoint's "layers.L", L the index of the mixer before the `E` (MoE tensors are
+      * filed there, §2), or "mtp_layers.0". `probed`: this layer's probe() result, or null to probe
+-     * here. */
++     * here. `between`: the caller's declares to place after the routed arm (down projection,
++     * quantiser and MoeQ) and before the latent norm, for a step that issues step_route, then
++     * that work, then step_experts. */
+     int declare(RadBuilder* b, Names& nm, const Geom& geom, int l, const NemoChonkFfnShape& shape,
+                 const Config& config, const Wire& wire, const char* pre,
+-                const MoeQ::Src* probed = nullptr) {
++                const MoeQ::Src* probed = nullptr,
++                const std::function<int()>& between = {}, int pre_layer = -1) {
+         g = geom;
+         s = shape;
+         cfg = config;
+@@ -724,6 +728,7 @@ struct NemoChonkMoe {
+             return RAD_E_INVAL;
+         }
+         const RadWeightGroup grp = grp_layer(l);
++        const RadWeightGroup pre_grp = grp_layer(pre_layer >= 0 ? pre_layer : l);
+ 
+         /* ---- routed_expert_down_proj: hidden -> latent over the shortcut, then the latent's
+          * MXFP8 codes for the experts' first GEMM. */
+@@ -737,7 +742,7 @@ struct NemoChonkMoe {
+         const char* sh_up   = resolve_stem(b, nm, sh_up_buf);
+         const char* sh_dn   = resolve_stem(b, nm, sh_dn_buf);
+         RAD_ARCH_TRY(fc1.declare(b, nm, g, lat_in, s.latent, s.embd,
+-                                 RAD_SHARD_NONE, grp,
++                                 RAD_SHARD_NONE, pre_grp,
+                                  { nm.ckpt("%s.routed_expert_down_proj.weight", pre) },
+                                  w.shortcut, w.lat.x));
+         const Geom gl = mistrallarge5_expert_geom(g, s.latent);
+@@ -777,6 +782,7 @@ struct NemoChonkMoe {
+         }
+         if (cfg.expert_a8 ? !(ms.cfg.expert_iqr || ms.cfg.expert_i8) : !ms.cfg.expert_mx)
+             return RAD_E_DTYPE;
++        ms.cfg.route_layer = pre_layer;
+         /* Probe fc2 before declaring the latent norm so we know whether fc2 consumes the BF16
+          * plane (`w.ln.x`) or rotated int8 codes (`w.ln.cq`), and whether column sharding is valid
+          * (only quantized gemm_nt_q supports column-sliced inputs). */
+@@ -796,6 +802,16 @@ struct NemoChonkMoe {
+ 
+         const bool fc2_needs_x = fc2.reads_x && !(w.ln.q8_fed && fc2.probed_i8);
+         fc2_write_x_ = fc2_needs_x;
++        /* step_route issues MoeQ as one pass over the whole step. */
++        if (between) {
++            if (pass_rows(g, cfg) < g.max_tok) {
++                fprintf(stderr, "radiance: layer %d: the routed arm split around the mixer needs "
++                                "one pass of %lld rows, not %lld\n", l, (long long)g.max_tok,
++                        (long long)pass_rows(g, cfg));
++                return RAD_E_INVAL;
++            }
++            RAD_ARCH_TRY(between());
++        }
+ 
+         /* ---- routed_expert_norm over the (whole) latent sum, then routed_expert_up_proj back to
+          * the hidden width (§4.3). */
+@@ -921,22 +937,44 @@ struct NemoChonkMoe {
+      * MoE at the proposal rows, gathered to the front: rad_block_ml5_mtp.h). */
+     void step_rows(RadCtx* c, int64_t T) const { step_impl(c, nullptr, T); }
+ 
++    /* step() in two halves around the shortcut block's mixer (declared with `between`):
++     * step_route issues the down projection, the latent's codes and MoeQ through the CPU tail's
++     * post, all over `shortcut` (the block input's route read); step_experts the routed GEMMs, the
++     * tail's merge and the gather, then the rest of step(). The mixer between reads and writes
++     * none of this block's buffers, and the post's experts run on the CPU beside it.
++     *
++     * With `shared_first` step_experts issues the shared expert in front of the routed GEMMs, so the
++     * card computes it while the tail's merge would wait for the CPU. It reads `in` and writes `sup`,
++     * `sff` and `sout`, which nothing of the routed arm, its norm or its up projection touches, and
++     * runs no collective. It is declared behind them, though, so the caller sets this only where the
++     * buffer plan keeps the three apart from the routed arm's (mistrallarge5.cpp, declare). */
++    bool shared_first = false;
++    void step_route(RadCtx* c, const RadBatch* batch) const {
++        step_latent_in(c, batch->n_tok);
++        moe.step_route(c, batch);
++    }
++    void step_experts(RadCtx* c, const RadBatch* batch) const {
++        if (shared_first) step_shared(c, batch->n_tok);
++        moe.step_experts(c, batch);
++        step_after_routed(c, batch->n_tok, shared_first);
++    }
++    /* The two halves of step_rows() (the MTP head's, around its attention). */
++    void step_route_rows(RadCtx* c, int64_t T) const {
++        step_latent_in(c, T);
++        moe.step_route_rows(c, T);
++    }
++    void step_experts_rows(RadCtx* c, int64_t T) const {
++        moe.step_experts_rows(c, T);
++        step_after_routed(c, T);
++    }
++
+     /* Composable phases for dual-lane overlap on shortcut blocks (can_overlap() == true):
+      *   1. step_routed_compute: reads w.shortcut, writes w.lat & w.moe.* (0 collectives)
+      *   2. step_routed_ar_norm: reads w.moe.{edn,ew,inv/sorted} or w.lat.x, writes w.ln.* (1 AR)
+      *   3. step_shared:         reads w.in, writes w.sup, w.sff.*, w.sout (0 collectives)
+      *   4. step_routed_finish:  reads w.ln, writes w.out (fc2) */
+     void step_routed_compute(RadCtx* c, const RadBatch* batch, int64_t T) const {
+-        if (op_fc1_qfp8 && T <= fc1_qfp8_rows) {
+-            RAD_ISSUE_N(c, op_fc1_qfp8, T,
+-                        brows(w.shortcut.cq(), T), brows(w.shortcut.cs(), T),
+-                        RAD_W(fc1.w), RAD_W(fc1.ws),
+-                        brows(w.lat.q, T), brows(w.lat.s, T),
+-                        RAD_NONE);
+-        } else {
+-            fc1.step(c, w.shortcut, w.lat.x, T);
+-            lat_q.step(c, T);
+-        }
++        step_latent_in(c, T);
+         if (batch) moe.step(c, batch);
+         else       moe.step_rows(c, T);
+     }
+@@ -971,11 +1009,28 @@ struct NemoChonkMoe {
+     }
+ 
+ private:
++    /* routed_expert_down_proj and the latent's MXFP8 codes (one launch at decode heights). */
++    void step_latent_in(RadCtx* c, int64_t T) const {
++        if (op_fc1_qfp8 && T <= fc1_qfp8_rows) {
++            RAD_ISSUE_N(c, op_fc1_qfp8, T,
++                        brows(w.shortcut.cq(), T), brows(w.shortcut.cs(), T),
++                        RAD_W(fc1.w), RAD_W(fc1.ws),
++                        brows(w.lat.q, T), brows(w.lat.s, T),
++                        RAD_NONE);
++        } else {
++            fc1.step(c, w.shortcut, w.lat.x, T);
++            lat_q.step(c, T);
++        }
++    }
+     void step_impl(RadCtx* c, const RadBatch* batch, int64_t T) const {
+         step_routed_compute(c, batch, T);
++        step_after_routed(c, T);
++    }
++    /* The latent norm, the up projection, the shared expert (unless it went first) and the combine. */
++    void step_after_routed(RadCtx* c, int64_t T, bool shared_done = false) const {
+         step_routed_ar_norm(c, T);
+         step_routed_finish(c, T);
+-        step_shared(c, T);
++        if (!shared_done) step_shared(c, T);
+         if (op_shared_ar) RAD_ISSUE_N(c, op_shared_ar, T * s.embd, brows(w.sout, T), RAD_NONE);
+         if (op_add)
+             RAD_ISSUE_N(c, op_add, T, brow_slice(w.out, 0, T, s.embd),
+diff --git a/arch/mistrallarge5/rad_block_ml5_mtp.h b/arch/mistrallarge5/rad_block_ml5_mtp.h
+index f34ff8cd..5f5709a5 100644
+--- a/arch/mistrallarge5/rad_block_ml5_mtp.h
++++ b/arch/mistrallarge5/rad_block_ml5_mtp.h
+@@ -26,7 +26,10 @@
+  * Declared in three parts around the plugin's Sdsa and NemoChonkMoe, in issue order: `inputs`
+  * (gather, embedding, the two input norms, mtp_linear, attention_norm), then the plugin's Sdsa,
+  * `join` (the residual add, the proposal-row selection, ffn_norm and shortcut_moe_pre_norm), the
+- * plugin's NemoChonkMoe (combine on: routed + shared into its `out`), then `head`.
++ * plugin's NemoChonkMoe (combine on: routed + shared into its `out`), then `head`. With `headstart`
++ * the routed arm's input (the proposal rows of x0 and shortcut_moe_pre_norm: it reads nothing of
++ * the attention) is `route`, declared and issued ahead of the Sdsa, so the plugin can post the CPU
++ * tail's experts there and the CPU computes them while the card runs the attention.
+  *
+  * Rounding (recorded for a parity hunt): every rmsnorm rounds once after the gain where the
+  * reference rounds the normalised value before it (the trunk's choice too); the fused add+norm's
+@@ -82,6 +85,8 @@ struct Ml5Mtp {
+     int     layer = 72;
+     int64_t E = 3072;
+     bool    q2 = false, fuse_sdsa_ar = false, fuse_sdsa_ar_q = false;
++    /* The routed arm's input is written ahead of the attention (declare_route / step_route). */
++    bool    headstart = false;
+     rad_buf hidden = 0, embedding = 0, eh_part = 0, x0 = 0, r1 = 0, tmp = 0, out = 0, branch2 = 0;
+     ActQ    concat{};
+     rad_weight en = 0, hn = 0, an = 0, fn = 0, sn = 0, norm = 0;
+@@ -294,6 +299,18 @@ struct Ml5Mtp {
+         return attn_nq.declare(b, g, an, x0, w.act, E);
+     }
+ 
++    /* The routed arm's input ahead of the attention: x0's proposal rows on a history pass, and
++     * shortcut_moe_pre_norm over them (or over x0 itself). declare_join then leaves both out. One
++     * rank only: the fused join reduces x0 in place. */
++    int declare_route(RadBuilder* b) {
++        if (w.calib || !w.shortcut_moe || g.world > 1) return RAD_E_INVAL;
++        headstart = true;
++        op_sel_x = select(b, x0, tmp);
++        if (!op_sel_x) return RAD_E_INVAL;
++        RAD_ARCH_TRY(route_nq.declare(b, g, sn, x0, w.route, E));
++        return rad_op_reads(b, route_nq.op_norm, RAD_BUFS(tmp));
++    }
++
+     /* Between the attention (which wrote `w.branch`) and the MoE: r1 = x0 + attention; on a
+      * history pass the proposal rows of x0 and the branch gathered before the MoE inputs. When
+      * `fuse_ar` is true (TP2 exact wire), `w.branch` arrives unreduced from SDSA and the
+@@ -302,7 +319,9 @@ struct Ml5Mtp {
+         const int64_t T = g.max_tok;
+         fuse_sdsa_ar = fuse_ar;
+         fuse_sdsa_ar_q = false;
+-        op_resid = op_sel_x = op_sel_b = op_sel_r = op_back_r = op_ar_ffn = 0;
++        op_resid = op_sel_b = op_sel_r = op_back_r = op_ar_ffn = 0;
++        if (!headstart) op_sel_x = 0;
++        if (headstart && fuse_ar) return RAD_E_INVAL;
+         if (fuse_sdsa_ar) {
+             op_sel_x = select(b, x0, r1);
+             op_sel_b = select(b, w.branch, tmp);
+@@ -335,7 +354,7 @@ struct Ml5Mtp {
+             return op_ar_ffn ? RAD_OK : RAD_E_INVAL;
+         }
+         if (!w.calib && w.shortcut_moe) {
+-            op_sel_x = select(b, x0, tmp);
++            if (!headstart) op_sel_x = select(b, x0, tmp);
+             op_sel_b = select(b, w.branch, out);
+         }
+         op_resid = rw(b, RAD_OP(b, "add",
+@@ -352,7 +371,7 @@ struct Ml5Mtp {
+         if ((!w.calib && w.shortcut_moe && (!op_sel_x || !op_sel_b)) || !op_resid)
+             return RAD_E_INVAL;
+         RAD_ARCH_TRY(ffn_nq.declare(b, g, fn, r1, w.act, E));
+-        if (!w.shortcut_moe) return RAD_OK;
++        if (!w.shortcut_moe || headstart) return RAD_OK;
+         RAD_ARCH_TRY(route_nq.declare(b, g, sn, x0, w.route, E));
+         if (w.calib) return RAD_OK;
+         return rad_op_reads(b, route_nq.op_norm, RAD_BUFS(tmp));
+@@ -567,6 +586,17 @@ struct Ml5Mtp {
+         }
+         attn_nq.step(c, T, an, x0, w.act);
+     }
++    /* declare_route's part of a pass that runs the head (one that has proposal rows). */
++    void step_route(RadCtx* c, const RadBatch* batch) const {
++        const int64_t T = batch->n_tok, L = head_rows(batch);
++        if (batch->draft_pass > 1 || L == T) {
++            route_nq.step(c, L, sn, x0, w.route);
++            return;
++        }
++        RAD_ISSUE_N(c, op_sel_x, L, brows(x0, T), praw(batch->draft_out_ids, RAD_I32, L),
++                    brows(tmp, L));
++        route_nq.step(c, L, sn, tmp, w.route);
++    }
+     void step_join(RadCtx* c, const RadBatch* batch) const {
+         const int64_t T = batch->n_tok, L = head_rows(batch, w.calib);
+         if (fuse_sdsa_ar) {
+@@ -585,7 +615,7 @@ struct Ml5Mtp {
+         if (batch->draft_pass > 1 || L == T) {
+             RAD_ISSUE_N(c, op_resid, L, brows(x0, L), brows(w.branch, L), brows(r1, L));
+             ffn_nq.step(c, L, fn, r1, w.act);
+-            if (w.shortcut_moe) route_nq.step(c, L, sn, x0, w.route);
++            if (w.shortcut_moe && !headstart) route_nq.step(c, L, sn, x0, w.route);
+             return;
+         }
+         const RadOperand ids = praw(batch->draft_out_ids, RAD_I32, L);
+@@ -596,11 +626,11 @@ struct Ml5Mtp {
+             ffn_nq.step(c, L, fn, r1, w.act);
+             return;
+         }
+-        RAD_ISSUE_N(c, op_sel_x, L, brows(x0, T), ids, brows(tmp, L));
++        if (!headstart) RAD_ISSUE_N(c, op_sel_x, L, brows(x0, T), ids, brows(tmp, L));
+         RAD_ISSUE_N(c, op_sel_b, L, brows(w.branch, T), ids, brows(out, L));
+         RAD_ISSUE_N(c, op_resid, L, brows(tmp, L), brows(out, L), brows(r1, L));
+         ffn_nq.step(c, L, fn, r1, w.act);
+-        if (w.shortcut_moe) route_nq.step(c, L, sn, tmp, w.route);
++        if (!headstart) route_nq.step(c, L, sn, tmp, w.route);
+     }
+     /* Pruned history join when step_history_tail1 (L == 1) or step_history_pruned (L == S > 1)
+      * wrote the L proposal rows' attention outputs directly into w.branch[0..L-1]: gathers only
+@@ -614,10 +644,10 @@ struct Ml5Mtp {
+             issue_ar_ffn(c, L, w.branch, r1);
+             return;
+         }
+-        RAD_ISSUE_N(c, op_sel_x, L, brows(x0, T), ids, brows(tmp, L));
++        if (!headstart) RAD_ISSUE_N(c, op_sel_x, L, brows(x0, T), ids, brows(tmp, L));
+         RAD_ISSUE_N(c, op_resid, L, brows(tmp, L), brows(w.branch, L), brows(r1, L));
+         ffn_nq.step(c, L, fn, r1, w.act);
+-        if (w.shortcut_moe) route_nq.step(c, L, sn, tmp, w.route);
++        if (w.shortcut_moe && !headstart) route_nq.step(c, L, sn, tmp, w.route);
+     }
+     void step_head(RadCtx* c, const RadBatch* batch) const {
+         if (w.calib) return;

@@ -203,8 +203,8 @@
     "narHash": "sha256-+DkdqbSM3W1IE6OpLheOSNMEgH/OHmC/tN8PuxfT7ZQ=",
     "lastModified": 1798013710,
     "patched": {
-      "path": "/nix/store/f70b1qkgyv14gmpfbz5yz9kklf0wl4rm-source",
-      "narHash": "sha256-A+BJV2Jt/CiTiOV/GDC9qQGyuiQqTsOM/r3juib+/0A=",
+      "path": "/nix/store/f5k59v49vplcwmj7smiirv2qmjvghffv-source",
+      "narHash": "sha256-AoGzp4ajsCEvFalaYH+W28IB7hzWWzVxtE8y4qynsiU=",
       "lastModified": 1798013710,
       "patches": [
         {
@@ -256,9 +256,24 @@
           "source": "patches/radiance/museglimmer-iq3r-token-embedding.patch",
           "file": "patches/radiance/museglimmer-iq3r-token-embedding.patch",
           "sha256": "440ee73ea8eb438427cef50d8d43b389d1337ecc320907db8e8ceeeee7d86622"
+        },
+        {
+          "source": "patches/radiance/radiance-2.14-hc-tiled-prefill.patch",
+          "file": "patches/radiance/radiance-2.14-hc-tiled-prefill.patch",
+          "sha256": "852a688b124c942dfbdbd342ad48a92f143b50049dde4f1f6e17b0be43dd4e2b"
+        },
+        {
+          "source": "patches/radiance/radiance-2.14-nemochonk-headstart.patch",
+          "file": "patches/radiance/radiance-2.14-nemochonk-headstart.patch",
+          "sha256": "9512c977cce3cfeb22ee13cf09971e6b24db626982b2a56977472a495cb9220b"
+        },
+        {
+          "source": "patches/radiance/radiance-2.14-prefill-staging.patch",
+          "file": "patches/radiance/radiance-2.14-prefill-staging.patch",
+          "sha256": "0d473ecdaa090b099fca6c181bb79daf180395aa026e0312d2bb940e5d5587a1"
         }
       ],
-      "diff": "6422f5e233c2a7d57c10cf36e7831bb86e7e5db784793074d95170a733abd4be"
+      "diff": "7c1ece505404c36e04fd4b25dd186c5ebb359b657e1b0b8b18393ec459133877"
     }
   },
   "tack": {

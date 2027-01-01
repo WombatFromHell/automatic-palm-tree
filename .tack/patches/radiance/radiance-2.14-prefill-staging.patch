@@ -1,0 +1,57 @@
+diff --git a/core/config.cpp b/core/config.cpp
+index 68ce636f..7a58fbf1 100644
+--- a/core/config.cpp
++++ b/core/config.cpp
+@@ -701,6 +701,11 @@ const std::vector<ConfigOpt>& config_opts() {
+                 "heads of its rows, a faster prefill for the projections at\n"
+                 "full width on every card; not bit-identical to heads",
+                 &Config::tp_attn_rows, "heads", "rows"),
++        opt_bool("--prefill-staging", "MODE",
++                "on (default) | off -- copy a prefill step's pooled experts onto the card into\n"
++                "the arena's ring before the GEMMs that read them; off reads them in place over\n"
++                "the link instead, which is faster where the link has the room",
++                &Config::prefill_staging, "on", "off"),
+         opt_bool("--weight-prefetch", "MODE",
+                 "on (default) | off -- read a GEMM's weight into the cache\n"
+                 "beside the collective before it; off for an engine that\n"
+diff --git a/core/engine_bringup.cpp b/core/engine_bringup.cpp
+index 5f3253d5..7c2ab9b0 100644
+--- a/core/engine_bringup.cpp
++++ b/core/engine_bringup.cpp
+@@ -3937,7 +3937,8 @@ int Engine::start() {
+ 
+         /* The prefill stager, where the budget made room. Only a step larger than every smaller
+          * arena level finds the region unlent, so that is the smallest pass it arms for. */
+-        if (r->program.arena_stage_bytes > 0 && r->plan.dynamic && !r->arena_levels.empty()) {
++        if (cfg_.prefill_staging && r->program.arena_stage_bytes > 0 && r->plan.dynamic &&
++            !r->arena_levels.empty()) {
+             /* The smallest pass is one past every level that lends the ring. The span's shared
+              * level does not: it keeps its own place for it, right above its buffers and the
+              * guard, wherever that is below the region at the top (stager.h). */
+diff --git a/core/mem/vram_budget.cpp b/core/mem/vram_budget.cpp
+index 3a28cc50..05ebc3d7 100644
+--- a/core/mem/vram_budget.cpp
++++ b/core/mem/vram_budget.cpp
+@@ -375,7 +375,7 @@ static int resolve(Config& cfg, const std::vector<VramFacts>& per_rank, VramBudg
+     const int64_t min_off_card = b.expert_ceiling - max_on_card;
+     const bool heavy_spill =
+         b.expert_ceiling > 0 && min_off_card * 3 > b.expert_ceiling * 2 && cfg.max_tok <= 2048;
+-    const bool off_card = layer_max > 0 && b.expert_ceiling > b.experts && !heavy_spill;
++    const bool off_card = cfg.prefill_staging && layer_max > 0 && b.expert_ceiling > b.experts && !heavy_spill;
+     if (log && layer_max > 0 && b.expert_ceiling > b.experts && heavy_spill)
+         RAD_INFO("prefill ring: skipped (%s of %s experts off-card on single-pass prefill; "
+                  "zero-copy streaming keeps the ring VRAM in resident experts)",
+diff --git a/core/rad_core.h b/core/rad_core.h
+index 425f516e..5384a3c7 100644
+--- a/core/rad_core.h
++++ b/core/rad_core.h
+@@ -1112,6 +1112,9 @@ struct Config {
+      * collectives (RadBuildCtx::weight_prefetch_off), for an engine that shares its cards with
+      * another server, where the second lane's read costs a queue switch every decode step. */
+     bool  weight_prefetch = true;
++    /* --prefill-staging on|off: off reads pooled experts in place over the link and returns
++     * the staging ring VRAM to resident experts. */
++    bool  prefill_staging = true;
+     /* --row-prefetch: read a host gather's table rows on the mapped tier ahead of or beside its
+      * kernel (runtime/rowprefetch.h); CtxDesc::row_prefetch. */
+     bool  row_prefetch = true;
