@@ -168,22 +168,24 @@ in {
     };
   };
 
-  # The engine compiles for the named card, with no ffmpeg media decoding and the tests off, and
-  # reads its version off the lock (the frozen rev; pyroclast/valinor's lock-version check lives
-  # in their own suites, this is radiance's).
+  # The engine compiles for the named card, with ffmpeg media decoding (libav only, trimmed
+  # from nixpkgs-unstable) and the tests off, and reads its version off the lock (the frozen
+  # rev; pyroclast/valinor's lock-version check lives in their own suites, this is radiance's).
   testRadianceEngineBuildFlags = {
     expr = {
       arches = lib.hasInfix "-DRAD_GPU_TARGETS='gfx1201'" engine.drvAttrs.configurePhase;
       prefix = lib.hasInfix "CMAKE_INSTALL_PREFIX=\$out" engine.drvAttrs.configurePhase;
-      noFfmpeg = lib.hasInfix "-DRAD_WITH_FFMPEG=OFF" engine.drvAttrs.configurePhase;
+      ffmpegOn = lib.hasInfix "-DRAD_WITH_FFMPEG=ON" engine.drvAttrs.configurePhase;
       testsOff = lib.hasInfix "-DRAD_BUILD_TESTS=OFF" engine.drvAttrs.configurePhase;
       version = engine.drvAttrs.version;
+      trimmedFfmpeg = builtins.any (p: lib.hasInfix "ffmpeg-headless" p) engine.drvAttrs.buildInputs;
     };
     expected = {
       arches = true;
       prefix = true;
-      noFfmpeg = true;
+      ffmpegOn = true;
       testsOff = true;
+      trimmedFfmpeg = true;
       # The pin is a frozen rev with no version, so the lock's rev is what ships.
       version = s.pins._meta.radiance.version or s.pins._meta.radiance.rev;
     };

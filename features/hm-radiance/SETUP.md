@@ -61,7 +61,9 @@ an unrelated change.
 
 ## Not available here
 
-- ffmpeg is off (`-DRAD_WITH_FFMPEG=OFF`), so no media/vision decoding.
+- ffmpeg is libav-only: `-DRAD_WITH_FFMPEG=ON` against a trimmed `pkgs.unstable`
+  ffmpeg-headless (the five libav libs, no CLI binaries, no external encoders), so media/vision
+  decoding works but the H.264 round-trip (video-restoration clips) is unavailable.
 - One GPU interface: `features.radiance.gpuTargets = ["gfx1201"]` (the RX 9070 XT). Name more only
   when the box carries another card.
 - No python tooling (`rad-export`, spec-gen) and no test suite in the closure; the pin's tree is used
