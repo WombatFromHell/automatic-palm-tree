@@ -18,6 +18,7 @@ let
 
   rendered = builtins.fromJSON cfg.features.llamaswap.evalConfigText;
   handoffText = s.textOf "llama-handoff" cfg;
+  unloadText = s.textOf "llama-swap-unload" cfg;
 in {
   # One unit, on the router's own port, reading the eval config plus every backend's fragment dir.
   testRouterUnitMergesTheEvalConfigWithTheFragmentDir = {
@@ -78,17 +79,31 @@ in {
       && !s.hasPkg (s.hmCfg (s.fixtureHost false ["hm-valinor"] {})).home.packages "llama-swap-unload";
     expected = true;
   };
-  # globalTTL is 0, so VRAM is only reclaimed on demand: the router host ships llama-handoff,
-  # which stops every active *-server@*.service instance and llama-swap.service, sleeps 5,
-  # runs the command, and restarts the router by trap. llama-swap-unload is deprecated.
+  # globalTTL is 0, so VRAM is only reclaimed on demand: the router host ships both helpers.
+  # Each stops every active *-server@*.service instance and llama-swap.service, sleeps 5,
+  # and restores by trap. handoff runs a command; unload does not.
   testRouterHostShipsTheHandoffTool = {
     expr =
       lib.hasInfix "-server@[^ ]*\\.service" handoffText
       && lib.hasInfix "systemctl --user stop llama-swap.service" handoffText
       && lib.hasInfix "sleep 5" handoffText
-      && lib.hasInfix "trap 'systemctl --user restart llama-swap.service' EXIT" handoffText
-      && lib.hasInfix "\"$@\"" handoffText
-      && !s.hasPkg cfg.home.packages "llama-swap-unload";
+      && lib.hasInfix "systemctl --user unmask \"$unit\"" handoffText
+      && lib.hasInfix "systemctl --user restart llama-swap.service" handoffText
+      && lib.hasInfix "trap restore EXIT" handoffText
+      && lib.hasInfix "\"$@\"" handoffText;
+    expected = true;
+  };
+
+  testRouterHostShipsTheUnloadTool = {
+    expr =
+      s.hasPkg cfg.home.packages "llama-swap-unload"
+      && lib.hasInfix "-server@[^ ]*\\.service" unloadText
+      && lib.hasInfix "systemctl --user stop llama-swap.service" unloadText
+      && lib.hasInfix "sleep 5" unloadText
+      && lib.hasInfix "systemctl --user unmask \"$unit\"" unloadText
+      && lib.hasInfix "systemctl --user restart llama-swap.service" unloadText
+      && lib.hasInfix "trap restore EXIT" unloadText
+      && !lib.hasInfix "\"$@\"" unloadText;
     expected = true;
   };
 }

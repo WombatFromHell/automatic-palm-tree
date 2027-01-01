@@ -52,24 +52,51 @@
     '';
   };
 
-  # Free every engine's VRAM for a test command, then restore the router: stop every
-  # active *-server@*.service instance (the backstop for manually-started ones --
-  # mkServerUnit's BindsTo already cascades a router stop to the routed ones), stop
-  # llama-swap, sleep 5, run the command, restart the router by trap. The trap is
-  # installed only after the stop succeeds, so a failed stop aborts before the command.
+  # Shared by handoff and unload: stop every active *-server@*.service instance (the backstop for
+  # manually-started ones -- mkServerUnit's BindsTo already cascades a router stop to the routed
+  # ones), stop llama-swap, install a restore trap, and sleep 5. The trap is installed only after
+  # the stop succeeds, so a failed stop aborts before the command. Restore unmasks every enumerated
+  # unit before restarting the router; a nonzero command status is preserved, while a restore
+  # failure turns a successful command into a failure.
+  inferenceFlow = ''
+    units=$(systemctl --user list-units --type=service --no-legend | awk '$1 ~ /-server@[^ ]*\.service$/ && $3 == "active" { print $1 }') || exit 1
+    for unit in $units; do
+      systemctl --user stop "$unit" || exit 1
+    done
+    systemctl --user stop llama-swap.service || exit 1
+    restore() {
+      status=$?
+      trap - EXIT
+      restore_failed=0
+      for unit in $units; do
+        systemctl --user unmask "$unit" || restore_failed=1
+      done
+      systemctl --user restart llama-swap.service || restore_failed=1
+      if [ "$status" -eq 0 ]; then
+        status=$restore_failed
+      fi
+      exit "$status"
+    }
+    trap restore EXIT
+    sleep 5
+  '';
+
   handoff = pkgs.writeShellApplication {
     name = "llama-handoff";
     runtimeInputs = [pkgs.systemd];
     text = ''
       [ "$#" -ge 1 ] || { echo "usage: llama-handoff <cmd> [args...]" >&2; exit 2; }
-      units=$(systemctl --user list-units --type=service --no-legend | awk '$1 ~ /-server@[^ ]*\.service$/ && $3 == "active" { print $1 }') || exit 1
-      for unit in $units; do
-        systemctl --user stop "$unit" || exit 1
-      done
-      systemctl --user stop llama-swap.service || exit 1
-      trap 'systemctl --user restart llama-swap.service' EXIT
-      sleep 5
+      ${inferenceFlow}
       "$@"
+    '';
+  };
+
+  # Unload has the same aggressive stop/restore window without running a command.
+  unload = pkgs.writeShellApplication {
+    name = "llama-swap-unload";
+    runtimeInputs = [pkgs.systemd];
+    text = ''
+      ${inferenceFlow}
     '';
   };
 in {
@@ -88,11 +115,12 @@ in {
     # shortcut: the Go build reads go.mod/go.sum from a fetched source (import from derivation),
     # so iets defers the whole eval to standard nix on router hosts; upgrade by vendoring it with
     # an explicit goModules path.
-    # globalTTL defaults to 0, so nothing reclaims VRAM on its own: llama-handoff stops
-    # every active engine and the router, runs the command, and restarts the router.
+    # globalTTL defaults to 0, so nothing reclaims VRAM on its own: both helpers stop
+    # every active engine and the router; handoff runs a command and unload only restores the router.
     home.packages = lib.optionals cfg.active [
       pkgs.unstable.llama-swap
       handoff
+      unload
     ];
 
     # A backend that leaves the feature list, or stays listed with its router off, leaves its

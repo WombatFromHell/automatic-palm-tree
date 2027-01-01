@@ -146,10 +146,10 @@ tests/mdrender.bats assert 11
 # main config carries, the defaults, and the switch.
 # 4 -> 5: the router host ships llama-swap-unload (globalTTL is 0, so VRAM is only reclaimed on
 # demand): one guard proving the tool and that it points at the router's own address.
-# 5 -> 5: llama-swap-unload is deprecated in favour of llama-handoff (stop every active
-# *-server@*.service instance and the router, run the command, restart by trap): the guard
-# now proves the handoff shape and that the unload tool is gone.
-tests/llamaswap.nix attrs 5
+# 5 -> 6: robust llama-swap-unload is restored alongside llama-handoff (globalTTL is 0, so VRAM is only reclaimed on
+# demand): both stop every active *-server@*.service instance and the router, sleep 5, and restore by trap;
+# handoff runs a command while unload does not, and both unmask enumerated units before restarting the router.
+tests/llamaswap.nix attrs 6
 #
 #
 #
