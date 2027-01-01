@@ -22,6 +22,8 @@ class DocumentError(Exception):
 def _error(path, message):
     raise DocumentError(f"{path}: {message}")
 
+_DOCUMENT_SUFFIXES = (".yaml", ".yml", ".json")
+
 
 def _parse(path):
     try:
@@ -30,7 +32,7 @@ def _parse(path):
         raise DocumentError(f"{path}: {error}") from error
 
     try:
-        if path.suffix == ".yaml":
+        if path.suffix in (".yaml", ".yml"):
             document = yaml.safe_load(text)
             if isinstance(document, dict) and isinstance(document.get("serveArgs"), str):
                 try:
@@ -42,7 +44,7 @@ def _parse(path):
             return json.loads(text)
     except (json.JSONDecodeError, yaml.YAMLError) as error:
         raise DocumentError(f"{path}: {error}") from error
-    _error(path, "expected a .yaml or .json document")
+    _error(path, "expected a .yaml, .yml or .json document")
 
 
 def _serve_args(document, path):
@@ -211,9 +213,13 @@ def _without_caps(text):
 
 
 def _write_fragment(out_path, fragment, suppress_capabilities_only=False):
-    old = out_path.read_text() if out_path.exists() else ("{}" if suppress_capabilities_only else "")
+    try:
+        old = out_path.read_text() if out_path.exists() else ("{}" if suppress_capabilities_only else "")
+    except (OSError, UnicodeError):
+        # An unreadable or non-UTF-8 old fragment is "changed": rewrite it.
+        old = None
     if suppress_capabilities_only:
-        old_compare = _without_caps(old)
+        old_compare = _without_caps(old) if old is not None else None
         new_compare = _without_caps(fragment)
         # Unparseable old content (None) is "changed": rewrite it.
         unchanged = (
@@ -244,6 +250,17 @@ def _load_radiance_text(text, what, report):
     return document
 
 
+def _dict_or_empty(value, what, report):
+    # Absent (None) is a silent fallback; a present non-mapping is reported
+    # and falls back the same way, so nested wrong shapes never crash.
+    if value is None:
+        return {}
+    if isinstance(value, dict):
+        return value
+    report(f"{what}: not a mapping")
+    return {}
+
+
 def _routing_entry(name, *, keep, systemctl, unit, ttl, proxy):
     return {
         "cmd": f"{keep} {name}",
@@ -258,16 +275,35 @@ def _write_radiance_fragment(
 ):
     config_dir = Path(config_dir)
     out_path = Path(out_path)
+    if extra_docs is not None and not isinstance(extra_docs, dict):
+        _error(out_path, "extra_docs must be a mapping")
     nix_docs = extra_docs or {}
     documents = {}
+    first_seen = {}
     if config_dir.is_dir():
         for path in sorted(config_dir.glob("*.y*ml")):
-            documents[path.stem] = _load_radiance_text(path.read_text(), path.name, report)
+            try:
+                text = path.read_text()
+            except (OSError, UnicodeError) as error:
+                report(f"{path.name}: {error}")
+                continue
+            if path.stem in documents:
+                report(
+                    f"{path.name}: duplicate stem {path.stem!r}; keeping {first_seen[path.stem]}"
+                )
+                continue
+            first_seen[path.stem] = path.name
+            documents[path.stem] = _load_radiance_text(text, path.name, report)
 
     entries = {}
     for name in sorted(set(documents) | set(nix_docs)):
-        document = documents.get(name) or _load_radiance_text(nix_docs.get(name, ""), name, report)
-        server = document.get("server") or {}
+        document = (
+            documents[name]
+            if name in documents and documents[name]
+            else _load_radiance_text(nix_docs.get(name, ""), name, report)
+        )
+        server = _dict_or_empty(document.get("server"), f"{name}.server", report)
+        models = _dict_or_empty(document.get("models"), f"{name}.models", report)
         base_entry = _routing_entry(
             name,
             keep=keep,
@@ -276,15 +312,13 @@ def _write_radiance_fragment(
             ttl=ttl,
             proxy=f"http://{server.get('host', '127.0.0.1')}:{server.get('port', 8000)}",
         )
-        for served in list(document.get("models") or {}) or [name]:
+        for served in list(models) or [name]:
             if served in entries:
                 report(f"{served} is claimed by two documents")
                 continue
             entry = dict(base_entry)
-            served_model = (document.get("models") or {}).get(served) or {}
-            context = None
-            if isinstance(served_model, dict):
-                context = served_model.get("max-model-len")
+            served_model = _dict_or_empty(models.get(served), f"{name}.models.{served}", report)
+            context = served_model.get("max-model-len")
             if isinstance(context, int) and not isinstance(context, bool) and context > 0:
                 entry["capabilities"] = {"context": context}
             entries[served] = entry
@@ -359,18 +393,18 @@ def write_routing_fragment(
 def document_path(config_dir, instance):
     """Find one instance, refusing ambiguous YAML/JSON stems."""
     config_dir = Path(config_dir)
-    yaml_path = config_dir / f"{instance}.yaml"
-    json_path = config_dir / f"{instance}.json"
-    if yaml_path.exists() and json_path.exists():
+    paths = [config_dir / f"{instance}{suffix}" for suffix in _DOCUMENT_SUFFIXES]
+    found = [path for path in paths if path.is_file()]
+    if len(found) > 1:
         raise DocumentError(
-            f"{yaml_path} and {json_path}: duplicate instance stem {instance!r}"
+            " and ".join(str(path) for path in found)
+            + f": duplicate instance stem {instance!r}"
         )
-    for path in (yaml_path, json_path):
-        if path.is_file():
-            return path
+    if found:
+        return found[0]
     raise DocumentError(
         f"{config_dir}: no config for {instance} "
-        f"(expected {yaml_path.name} or {json_path.name})"
+        f"(expected {' or '.join(path.name for path in paths)})"
     )
 
 
@@ -384,7 +418,7 @@ def discover_documents(config_dir):
 
     documents = {}
     for path in paths:
-        if path.suffix not in (".yaml", ".json") or not path.is_file():
+        if path.suffix not in _DOCUMENT_SUFFIXES or not path.is_file():
             continue
         stem = path.stem
         if stem in documents:

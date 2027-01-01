@@ -614,6 +614,143 @@ models:
             self.assertEqual(out.read_text(), original)
 
 
+    def test_radiance_fragment_nested_wrong_shapes_fall_back(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "radiance"
+            config_dir.mkdir()
+            (config_dir / "badmodels.yml").write_text("models: [x]\n")
+            (config_dir / "badserver.yml").write_text("server: oops\n")
+            (config_dir / "badserved.yml").write_text("models:\n  badserved: 42\n")
+            out = root / "fragment" / "radiance.yaml"
+            errors = []
+            kwargs = dict(
+                config_dir=config_dir,
+                out_path=out,
+                default_port=8000,
+                extra_args=[],
+                keep="/keep",
+                systemctl="/systemctl",
+                unit="radiance-server@",
+                ttl=300,
+                report=errors.append,
+                format="radiance",
+                extra_docs={},
+            )
+            self.assertTrue(module.write_routing_fragment(**kwargs))
+            expected = {
+                "models": {
+                    name: {
+                        "cmd": f"/keep {name}",
+                        "cmdStop": f"/systemctl --user stop radiance-server@{name}.service",
+                        "proxy": "http://127.0.0.1:8000",
+                        "ttl": 300,
+                    }
+                    for name in ("badmodels", "badserver", "badserved")
+                }
+            }
+            self.assertEqual(out.read_text(), json.dumps(expected, sort_keys=True))
+            self.assertEqual(len(errors), 3)
+            self.assertTrue(all("not a mapping" in error for error in errors), errors)
+
+    def test_radiance_fragment_rejects_non_dict_extra_docs(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            kwargs = dict(
+                config_dir=root, out_path=root / "out.yaml", default_port=8000,
+                extra_args=[], keep="/keep", systemctl="/systemctl",
+                unit="radiance-server@", ttl=300, report=lambda e: None,
+                format="radiance",
+            )
+            for bad in ([], "x", 42):
+                with self.assertRaises(module.DocumentError, msg=repr(bad)):
+                    module.write_routing_fragment(**kwargs, extra_docs=bad)
+            for bad_json in ("[]", '"x"'):
+                result = subprocess.run(
+                    [sys.executable, APP, "--write-fragment", "--config-dir", str(root),
+                     "--out-path", str(root / "cli.yaml"), "--port-default", "9938",
+                     "--keep", "/k", "--systemctl", "/s", "--unit", "u", "--ttl", "300",
+                     "--format", "radiance", "--extra-docs", bad_json],
+                    text=True, capture_output=True)
+                self.assertEqual(result.returncode, 1, bad_json)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_write_fragment_non_utf8_old_is_rewritten(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / "fragment.yaml"
+            out.write_bytes(b"\xff\xfe not utf-8")
+            self.assertTrue(module._write_fragment(out, '{"models": {}}'))
+            self.assertEqual(out.read_text(), '{"models": {}}')
+
+    def test_radiance_unreadable_disk_doc_is_skipped(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "radiance"
+            config_dir.mkdir()
+            (config_dir / "bad.yml").write_bytes(b"\xff\xfe not utf-8")
+            (config_dir / "good.yaml").write_text("server:\n  port: 9935\n")
+            out = root / "fragment" / "radiance.yaml"
+            errors = []
+            kwargs = dict(
+                config_dir=config_dir, out_path=out, default_port=8000,
+                extra_args=[], keep="/keep", systemctl="/systemctl",
+                unit="radiance-server@", ttl=300, report=errors.append,
+                format="radiance", extra_docs={},
+            )
+            self.assertTrue(module.write_routing_fragment(**kwargs))
+            self.assertEqual(
+                out.read_text(),
+                json.dumps({"models": {"good": {
+                    "cmd": "/keep good",
+                    "cmdStop": "/systemctl --user stop radiance-server@good.service",
+                    "proxy": "http://127.0.0.1:9935",
+                    "ttl": 300,
+                }}}, sort_keys=True),
+            )
+            self.assertEqual(len(errors), 1)
+            self.assertIn("bad.yml", errors[0])
+
+    def test_radiance_duplicate_stem_first_sorted_wins(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_dir = root / "radiance"
+            config_dir.mkdir()
+            (config_dir / "a.yaml").write_text("server:\n  port: 1111\n")
+            (config_dir / "a.yml").write_text("server:\n  port: 2222\n")
+            out = root / "fragment" / "radiance.yaml"
+            errors = []
+            kwargs = dict(
+                config_dir=config_dir, out_path=out, default_port=8000,
+                extra_args=[], keep="/keep", systemctl="/systemctl",
+                unit="radiance-server@", ttl=300, report=errors.append,
+                format="radiance", extra_docs={},
+            )
+            self.assertTrue(module.write_routing_fragment(**kwargs))
+            self.assertIn("http://127.0.0.1:1111", out.read_text())
+            self.assertEqual(len(errors), 1)
+            self.assertIn("duplicate", errors[0])
+            self.assertIn("a.yml", errors[0])
+
+    def test_yml_is_a_repo_format_document(self):
+        module = app
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            yml = root / "demo.yml"
+            yml.write_text('model: /m\nport: 9101\nserveArgs: ["--ctx-size", "4096"]\n')
+            self.assertEqual(module.load_document(yml, 9938, "/engine")["model"], "/m")
+            self.assertEqual(module.document_path(root, "demo"), yml)
+            self.assertEqual(module.discover_documents(root), {"demo": yml})
+            (root / "demo.yaml").write_text("model: /other\n")
+            with self.assertRaises(module.DocumentError):
+                module.discover_documents(root)
+            with self.assertRaises(module.DocumentError):
+                module.document_path(root, "demo")
+
     def test_env_scalar_edge_cases(self):
         module = app
         with tempfile.TemporaryDirectory() as directory:
