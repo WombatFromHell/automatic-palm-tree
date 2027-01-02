@@ -12,7 +12,6 @@
       bats
       pkgs.unstable.diskwatch
       gh
-      pkgs.unstable.lazygit
       pkgs.unstable.lazydocker
       nil
       nixd

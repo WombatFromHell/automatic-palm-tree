@@ -12,6 +12,7 @@
     "home-manager": "github:nix-community/home-manager/release-26.05",
     "iets": "https://github.com/numtide/iets/releases/download/{tag}/iets-{version}-x86_64-linux",
     "kait2en": "github:kaiT2en/KaiT2en-NixOS",
+    "lazygit": "github:jesseduffield/lazygit?rev=2a736d528042221b74f27ffd9530989a245bbb1f",
     "mermaid": "https://cdn.jsdelivr.net/npm/@mermaid-js/tiny@12.4.0/dist/mermaid.tiny.js",
     "mitos": "https://github.com/mitos-editor/mitos/releases/download/v{version}/mitos_{version}-1_amd64.deb",
     "niri-spicy": "github:WombatFromHell/niri-spicy-builder",
@@ -128,6 +129,19 @@
     "rev": "6170869b25c1e98d688a65822ff62b5e89c6e7bb",
     "narHash": "sha256-Kxt6o9+W0S4H4oSgPfkGoXTRiTicar/l+7Ga2f0OqyQ=",
     "lastModified": 1797832827,
+    "public": true
+  },
+  "lazygit": {
+    "type": "github",
+    "owner": "jesseduffield",
+    "repo": "lazygit",
+    "rev": "2a736d528042221b74f27ffd9530989a245bbb1f",
+    "narHash": "sha256-l4gq5CG2SZ6i+YWgQdsLCLx1W41HP5bexQ2NLwDcyj4=",
+    "lastModified": 1798715568,
+    "archive": {
+      "hash": "sha256-oRKC60cWMzPfjzborBqG92GDnQYICU+8ZPOLR/4OweU=",
+      "outHash": "sha256-E1ZVRXzS2VaCNygKg1cSPSl+hUGq5IxOaD7R5RP3Wkc="
+    },
     "public": true
   },
   "mermaid": {
