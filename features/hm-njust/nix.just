@@ -225,8 +225,14 @@ rm-os *args: (_gens_profile "rm" sys_profile "os" args)
 list-profile profile *args: (_gens_profile "list" profile "profile" args)
 rm-profile profile *args: (_gens_profile "rm" profile "profile" args)
 
-# Store GC. `nix store gc` is the new CLI and touches no generations; `nix-collect-garbage` is the
-# pre-nix-command spelling that deletes generations too, with its own duration form.
+# Store GC. `nix store gc` deletes only unreachable paths: a gcroot link (a profile, a
+# generation, a direnv flake-input) is a root by definition, so `gc` alone runs a store GC
+# without unrooting anything -- the inputs/gcroots cache survives it. `nix-collect-garbage`
+# is the same GC core (bare, it deletes no generations at all), but with `--delete-old` /
+# `--delete-older-than` -- as `gc-old` and `gc-older-than` pass -- it deletes profile
+# generations first (unrooting their closures) and then GCs; `sweep` and `nh clean` build
+# on those unrooting steps, so neither is a gcroot-safe GC. Pin an input with no root of
+# its own with `add-root` below, then `gc`.
 gc *args:
     @just --justfile "{{ justfile() }}" _exec nix store gc {{ nix_opts }} {{ args }}
 gc-old *args:
@@ -243,6 +249,11 @@ list-roots *args:
     @just --justfile "{{ justfile() }}" _exec ls -la /nix/var/nix/gcroots/auto "$HOME/.local/state/nix/gcroots" {{ args }}
 prune-roots *args:
     @just --justfile "{{ justfile() }}" _exec find -L /nix/var/nix/gcroots/auto "$HOME/.local/state/nix/gcroots" -type l -delete {{ args }}
+# Pin a store path as a permanent gcroot (`nix-store --add-root`, the old-CLI spelling:
+# `nix store` has no add-root in 2.34). The auto dir is root-owned, so pass --sudo. Use it
+# for a flake input that no profile, generation or direnv root holds, then `gc` keeps it.
+add-root path *args:
+    @just --justfile "{{ justfile() }}" _exec nix-store --add-root {{ path }} {{ args }}
 
 # The full sweep, as the primitives above in order — every step is runnable on its own.
 # Root steps (rm-os, gc-old, optimise) only elevate when you pass --sudo.

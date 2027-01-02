@@ -510,6 +510,30 @@ njust() { PATH="$stubs:$PATH" HOME="$stubs" XDG_RUNTIME_DIR="$stubs" just --just
   assert_out 'would run: nix-collect-garbage --delete-older-than 14d'
 }
 
+# `nix store gc` deletes only unreachable paths: every gcroot link (profiles, generations,
+# direnv flake-inputs) is a root by definition and survives it. The recipes that unroot
+# first -- nix-collect-garbage (generations) and nh clean (gcroots) -- are not gc's clients,
+# so a store GC can run without wiping the inputs/gcroots cache.
+@test "gc is store-only: it reaches no unrooting client" {
+  run njust gc
+  assert_call '^nix-argv\[store\]\[gc\]'
+  assert_no_call 'nix-collect-garbage'
+  assert_no_call '^nh '
+  assert_no_call 'nix-store.*--optimise'
+}
+
+# Pin a store path (a flake input with no root of its own) as a permanent gcroot, so a
+# later `gc` keeps it. The gcroot dir is root-owned, so --sudo elevates.
+@test "add-root pins a store path as a gcroot" {
+  run njust add-root /nix/store/0000-input-source --dry-run
+  assert_out 'would run: nix-store --add-root /nix/store/0000-input-source'
+  assert_no_call 'nix-store'
+  run njust add-root /nix/store/0000-input-source --sudo --dry-run
+  grep -q 'would run: sudo env PATH=[^ ]*\.nix-profile/bin:.*nix-store --add-root /nix/store/0000-input-source$' <<<"$output"
+  run njust add-root /nix/store/0000-input-source --sudo
+  assert_call '^nix-store-argv\[--add-root\]\[/nix/store/0000-input-source\]$'
+}
+
 @test "list-user lists the user profile with no --profile" {
   run njust list-user --dry-run
   assert_out 'would run: nix-env --list-generations'
