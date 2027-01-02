@@ -171,30 +171,30 @@
     "type": "github",
     "owner": "xddxdd",
     "repo": "nix-cachyos-kernel",
-    "rev": "70bd3dadd8a7f919029743463e5256865c00b23d",
-    "narHash": "sha256-2liMWpyZrp/mq1OVZ93TomMK7CzCnGRvG+BHn9dKmiM=",
-    "lastModified": 1798150888,
+    "rev": "63be2a58be0f5a3502dd7c5c23f68037ee1c8f38",
+    "narHash": "sha256-rhnu6Gi4Wh1Im5x8Phyq/OuGA2utYO4R8hRbFpFopHI=",
+    "lastModified": 1798844580,
     "public": true
   },
   "nixpkgs": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1020176+rev-d80303f81960ce9fb2a936d5346dc2d84b847b6f/01a29c3e-0bfd-7d63-875b-31daca4eca7e/source.tar.gz?rev=d80303f81960ce9fb2a936d5346dc2d84b847b6f&revCount=1020176",
-    "narHash": "sha256-qKfKNbrQdLlr6oLhAnLBy0DauTxLahtUDAolnDLX+2s=",
-    "lastModified": 1797917644
+    "url": "https://api.flakehub.com/f/pinned/DeterminateSystems/nixpkgs-26.05-chilled/0.1.1020479+rev-9412c2842aee838d1bcee360844529da829c1c21/01a2c04f-105a-7d22-8344-a5fe4e68eb63/source.tar.gz?rev=9412c2842aee838d1bcee360844529da829c1c21&revCount=1020479",
+    "narHash": "sha256-H5FnbjfEJTvkQucHt5CnEaFY4FJnNf8LvGdkVTjKRNI=",
+    "lastModified": 1798522738
   },
   "nixpkgs-unstable": {
     "type": "tarball",
-    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1152056+rev-08188e72276848880a783b2a36619fe3766f3173/01a2b5d2-df45-7e91-aa34-272eaf16c61f/source.tar.gz?rev=08188e72276848880a783b2a36619fe3766f3173&revCount=1152056",
-    "narHash": "sha256-RyqXT19cGiIB62mtaHsO+FqelbvC+LbF0q211xQyCxY=",
-    "lastModified": 1798346827
+    "url": "https://api.flakehub.com/f/pinned/NixOS/nixpkgs/0.1.1156132+rev-11059ad89cac3bcc4be50a035eeceb52e0545eec/01a2d252-a639-7c90-ab2a-6f4bd255a8ee/source.tar.gz?rev=11059ad89cac3bcc4be50a035eeceb52e0545eec&revCount=1156132",
+    "narHash": "sha256-TbqgSnCgbXo0j6r/7eFWSHj5cYQFL4CGfG7kNivfRgU=",
+    "lastModified": 1798824963
   },
   "pi": {
     "type": "fixed",
-    "url": "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.3/pi-bolt-linux-x64.tar.gz",
-    "sha256": "sha256-rQGX11kWsuJuj6agCVHT821NghrzP3FMN3kreE7GmmU=",
+    "url": "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.7.4/pi-bolt-linux-x64.tar.gz",
+    "sha256": "sha256-BqVqRd5mRclxAopC1SMWfLpolVmEIbk+l5HGQOUkSq8=",
     "unpack": "tarball",
-    "tag": "pi-bolt-v1.7.3",
-    "version": "1.7.3"
+    "tag": "pi-bolt-v1.7.4",
+    "version": "1.7.4"
   },
   "pyroclast": {
     "type": "github",
@@ -327,19 +327,19 @@
   },
   "valinor": {
     "type": "fixed",
-    "url": "https://github.com/chaples55/valinor-llm/releases/download/v1.1.10/valinor-linux-x64-hip.tar.gz",
-    "sha256": "sha256-f2lO9zHe4iJTVdjXCQrIJQEO8+pGFonVqSea/zwk/WU=",
+    "url": "https://github.com/chaples55/valinor-llm/releases/download/v1.3.2/valinor-linux-x64-hip.tar.gz",
+    "sha256": "sha256-bIU7WbO1EivngRhDDX2AXkpZBe8RYWf8PkMczbiHva0=",
     "unpack": "file",
-    "tag": "v1.1.10",
-    "version": "1.1.10"
+    "tag": "v1.3.2",
+    "version": "1.3.2"
   },
   "valinor-checksum": {
     "type": "fixed",
-    "url": "https://github.com/chaples55/valinor-llm/releases/download/v1.1.10/valinor-linux-x64-hip.tar.gz.sha256",
-    "sha256": "sha256-3XWgKT5tQFXTOu2zcOEPrVVmeCqinkEl8TQC/f4kp2A=",
+    "url": "https://github.com/chaples55/valinor-llm/releases/download/v1.3.2/valinor-linux-x64-hip.tar.gz.sha256",
+    "sha256": "sha256-86XIlkJBtHheht1sCvmcQwsVHwGI/pnhUwcxeYEVaM4=",
     "unpack": "file",
-    "tag": "v1.1.10",
-    "version": "1.1.10"
+    "tag": "v1.3.2",
+    "version": "1.3.2"
   },
   "xilo": {
     "type": "fixed",
